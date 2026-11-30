@@ -488,6 +488,16 @@ amortizes compaction over five requests per unchanged skill. It also reports
 the LLM-compaction overhead and the direct executor's failed payload, rather
 than presenting either as an unqualified saving.
 
+Caveats added 2026-11-30 (the text above is unchanged):
+
+- 90.47%: from `../docs/archive/BENCHMARK_CORRECTION_20260921.md`. It spreads one compaction cost
+  over 20 attempts, uses simulated tool actions, and leaves out cases the gate refuted that would
+  have succeeded. The later 400-trial measurement found a net loss; see `../docs/TOKEN_ECONOMICS.md`.
+- 52.34%: same source and same limits as 90.47%, for one invocation per skill.
+- 46.74%: the cited source `../docs/LIVE_BACKEND_BENCHMARK_20260921.md` does not exist in the
+  repository, and no file in `../runs/20260921_133023Z_live_backends` contains the figure, so it
+  cannot be re-derived here. The same 400-trial net loss applies to any gate that uses model compaction.
+
 Evidence comes from `../docs/LIVE_BACKEND_BENCHMARK_20260921.md`,
 `../docs/archive/COMPACTION_PRECISION_ASSESSMENT_20260921.md`, the real-skill and semantic
 validation reports, and their saved run artifacts. The 36-skill snapshot,
@@ -545,7 +555,7 @@ The existing Azure OpenAI/MCP experiments are not labeled as framework tests.
 Figures are retained in `figures/mlads_*.png`, with editable SVG versions of
 the new architecture and case diagrams. Live chart values are aggregated from
 saved trials and reconciled against provider-usage ledgers. The overall 46.74%
-reduction uses summed tokens, not the mean of per-family percentages. The
+reduction uses summed tokens, not the mean of per-family percentages (46.74%: source file missing, see the caveats above). The
 direct executor's failed extraction and the single-pass sampling limitation
 remain explicit. Figure 1 redraws the supplied graph with distinct trust zones,
 aligned process cards, and color-coded verdicts; its editable source is

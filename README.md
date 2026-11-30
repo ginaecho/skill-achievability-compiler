@@ -262,10 +262,21 @@ and goal. Catching risky intent from free-form reasoning, with no model, general
 
 ### Checker cost and modeled savings
 
+**Measured net result: in the best measurement we have, the gate cost more tokens than it saved.**
+In a 400-trial study (20 public-skill tasks, 6 unreachable and 14 reachable, 4 models, 5 repeats, every execution really run), the gate avoided about 1,436k of about 2,260k wasted
+execution tokens (64%). The gate itself used about 3,964k tokens, so it spent about 2,528k more than
+it saved. Break-even needs a failed run to cost about 6 times one check; we measured about 1.9. On the
+unreachable tasks alone, the net was negative for two models and slightly positive for two. See
+[`paper/real_skills_evaluation.tex`](paper/real_skills_evaluation.tex) and the "Measured net result"
+section of [`docs/TOKEN_ECONOMICS.md`](docs/TOKEN_ECONOMICS.md).
+
+The figures below are **modelled upper bounds from the token model, not measurements.**
+
 * **The checker spends zero model tokens.** The only token cost is optional model compaction of
-  prose, paid once per skill version.
+  prose, paid once per skill version. (In the 400-trial study the gate did use model compaction, and
+  that cost is what outweighed the saving.)
 * **Modeled savings for a median real skill** (tokens wasted by a prevented run ÷ tokens spent
-  checking):
+  checking; a modelled upper bound):
 
 | Reason | How long the agent runs before it stops | Leverage |
 |---|---|---|
@@ -274,7 +285,8 @@ and goal. Catching risky intent from free-form reasoning, with no model, general
 | Protocol rejected (deadlocked hand-off) | 6–15–30 turns, two agents billed | 91× |
 | `BLOCKED_GUARD` | 12–25–50 turns, retrying until the turn cap | 106× |
 
-Runtime waste is a model, not a measurement. `UNKNOWN` claims no savings. Run `skillc cost`, and see
+Runtime waste is a model, not a measurement, and the model overstates it: in a 62-document
+simulation its typical waste was about 23 times the measured median. `UNKNOWN` claims no savings. Run `skillc cost`, and see
 [`docs/TOKEN_ECONOMICS.md`](docs/TOKEN_ECONOMICS.md).
 
 ## Limitations

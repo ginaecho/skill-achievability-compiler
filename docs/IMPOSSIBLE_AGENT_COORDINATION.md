@@ -188,7 +188,9 @@ deadlocking run still wastes its tokens):
 | `NON_PROJECTABLE` | 2,778 | 261,900 | 94x |
 | `NON_CONFORMANT` | 2,778 | 261,900 | 94x |
 
-These figures are estimates, not measurements of interacting agent runs.
+These figures are modelled estimates, not measurements of interacting agent runs. The best token
+measurement in this repository (400 single-agent trials) found a net loss; see the "Measured net
+result (read this first)" section of [`TOKEN_ECONOMICS.md`](TOKEN_ECONOMICS.md).
 
 ### Measured pilot limitation
 

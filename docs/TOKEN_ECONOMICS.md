@@ -1,5 +1,23 @@
 # Token economics: what the check costs, and what it saves
 
+## Measured net result (read this first)
+
+The best measurement in this repository is a 400-trial study (20 public-skill tasks, 6 unreachable and 14 reachable, 4 models, 5 repeats, every execution really run). The numbers are in
+[`paper/figures/eval/skillc_value_numbers.tex`](../paper/figures/eval/skillc_value_numbers.tex) and the
+discussion is in [`paper/real_skills_evaluation.tex`](../paper/real_skills_evaluation.tex).
+
+- Without the gate, the unreachable tasks spent about 2,260k execution tokens. The gate avoided about
+  1,436k of them (64%).
+- The gate itself used about 3,964k tokens over the 400 trials. It spent about 2,528k more than it saved.
+- On unreachable tasks, the net per trial was negative for two models (about -7.1k and -3.7k) and
+  slightly positive for two (about +1.6k and +1.9k). On reachable tasks nothing can be avoided, so every
+  model lost the full gate cost.
+- Break-even needs a failed run to cost about 6 times one check (3.3 times at perfect recall). We
+  measured about 1.9.
+- Every figure from section 2 onward is **modelled**, an upper bound from the token model, not a
+  measurement. In the 62-document simulation of section 1, the model's typical waste was about 23 times
+  the measured median (217,044 against 9,486 tokens).
+
 The paper's broader-impact section says pre-execution refutation "can reduce
 wasted computation." This document asks two questions: **how many tokens does
 checking a skill cost, and how many does an unchecked run of a skill that cannot
@@ -76,6 +94,9 @@ median of per-document ratios [1.01, 2.11], and **1.51x** as the ratio of
 medians [0.96, 1.96]. On the 15 BLOCKED documents that the gate actually
 refuted, the median per-document ratio is 1.69x. **The measured ratio is below
 the modelled 87x by a factor of about 55 to 58.**
+Caveat: the raw run folders for this experiment (`runs/20261015_cost` and
+`runs/20261015_review_response`) are not in the working tree, so these figures cannot be re-derived
+here. Tool results in these runs were stubbed, not real.
 
 **Overhead on ACHIEVABLE documents** (same label): (b)/(a) is **0.36** as the
 median of per-document ratios [0.29, 0.45], and **0.38** as the ratio of
@@ -242,6 +263,8 @@ not move.
 
 ## 4. What each refutation reason prevents
 
+(All leverage figures in this section are modelled, not measured.)
+
 In the model, each verdict reason maps to a distinct flailing profile: how
 long an agent runs before that structural failure stops it, and how many agents
 are billed for it. The turn bands are engineering judgement, not measurements;
@@ -321,8 +344,10 @@ all.
 
 ## 7. Corpus results
 
-Every waste and leverage figure in these outputs is **modelled** (section 1
-shows how far the defaults sit from measurement). The "tokens spent checking"
+Every waste and leverage figure in these outputs is **modelled**, an upper
+bound from the token model and not a measurement (section 1 shows how far the
+defaults sit from measurement, and the top of this file gives the measured net
+result). The "tokens spent checking"
 lines are modelled too, unless the run used `--llm`.
 
 ### The 15-spec evaluation corpus (`skillc cost --corpus --price-llm`)

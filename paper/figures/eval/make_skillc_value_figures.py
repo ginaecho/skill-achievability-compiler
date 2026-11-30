@@ -1,4 +1,4 @@
-r"""Build the evaluation's figures, task table and macros for three models.
+r"""Build the evaluation's figures, task table and macros for four models.
 
 Run from the repository root:
     python paper\figures\eval\make_skillc_value_figures.py

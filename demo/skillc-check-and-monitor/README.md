@@ -142,11 +142,13 @@ workspace in the run's own Copilot home, because `--trust-folder` cannot be comb
 outputs.
 
 Cost per Play, measured in the proving runs (all on `gpt-6.2-sol`): one lane took 50 to 175
-seconds and about 100,000 to 300,000 input tokens and 2,000 to 5,000 output tokens. Act 2 with an
+seconds and 77,683 to 298,849 input tokens and 1,636 to 5,234 output tokens (six recorded runs). Act 2 with an
 IMPOSSIBLE static check runs one lane (the agent alone); with ACHIEVABLE, and in Act 3, two lanes
 run in parallel, about 380,000 tokens per Play. With skillc in the tool path each hook decision
 costs about 0.3 to 0.5 seconds (one Python process per event); in Act 3 that was 49 decisions,
-18.8 seconds in all, and the lane took 175 seconds against 110 for the agent alone. The "claim"
+18.8 seconds in all, and the lane took 175 seconds against 110 for the agent alone. In the two
+recorded monitor runs the lane with skillc used more tokens than the agent alone: 222,634 against
+172,356 input tokens in one, and 201,346 against 176,014 in the other. The "claim"
 in the result row is a heuristic reading of the agent's final message; the outcome is the
 independent check.
 

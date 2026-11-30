@@ -99,6 +99,7 @@ try {
     assert.equal(duration, 6);
     const stats = await page.evaluate(() => window.animation.stateAt(5));
     assert.equal(stats.runs, 46);
+    assert.equal(await page.locator("#caveat").isVisible(), true, "The caveat must be visible on the page.");
     assert.equal(stats.correctResults, 0);
     assert.equal(stats.without, 15841106);
     assert.equal(stats.withSkillC, 209195);

@@ -455,7 +455,8 @@ These are snapshot results, not a guarantee of concrete success. Watch the
 
 The trusted core spends **zero tokens**; the only token cost is the optional
 LLM compaction, paid once per skill version. Modeled leverage (wasted tokens per
-prevented run ÷ tokens spent checking) for a median real skill:
+prevented run ÷ tokens spent checking) for a median real skill. These are modelled
+upper bounds, not measurements:
 
 | reason | turns before it stops the agent | leverage |
 |---|---|---|
@@ -464,8 +465,9 @@ prevented run ÷ tokens spent checking) for a median real skill:
 | `NON_PROJECTABLE` / `NON_CONFORMANT` (protocol rejection, not a goal refutation) | 6–15–30, **two** agents billed | 91× |
 | `BLOCKED_GUARD` | 12–25–50 — retry-forever runs to the turn cap | 106× |
 
-`UNKNOWN` claims no savings. Runtime waste is a **model**, not a measurement.
-See [`docs/TOKEN_ECONOMICS.md`](https://github.com/ginaecho/skill-achievability-compiler/blob/main/docs/TOKEN_ECONOMICS.md).
+`UNKNOWN` claims no savings. Runtime waste is a **model**, not a measurement, and the
+best measurement (a 400-trial study) found a net loss: see the "Measured net result"
+section of [`docs/TOKEN_ECONOMICS.md`](https://github.com/ginaecho/skill-achievability-compiler/blob/main/docs/TOKEN_ECONOMICS.md).
 
 ## Honest limitations
 
