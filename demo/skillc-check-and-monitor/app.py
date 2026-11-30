@@ -1,0 +1,938 @@
+"""skillc: check before the run, monitor during it.
+
+Decided before the agent runs, and held while it runs.
+
+One page, three acts:
+
+1. **A question.** The gas-station riddle. The page builds a Controlled English document
+   for the chosen goal and plan, and the real checker decides it (`skillc check` path).
+2. **Static check.** A task (an intent with its operations) against an environment: a
+   recorded Azure export of a made-up tenant plus the agent's laptop, or this machine read
+   live as GitHub Copilot CLI sees it. `skillc.env.reach` decides which goal conditions are
+   reachable, which operation the environment refuses and what would unblock it. Switches
+   patch the environment or the intent before `reach` runs. An unguarded agent's run of the
+   same task is replayed next to it and stops where the engine says it must.
+3. **Runtime monitor.** A replayed agent session through `skillc.monitor.Monitor`: the plan is
+   checked, then every reasoning step and tool call is decided before it "runs".
+
+Every verdict, plan, blocker, fix and monitor decision is computed by the engine at request
+time. Agent behaviour (the chat answer, the unguarded lane, the sessions) is replay.
+Standard library plus skillc. No model call, no network. Binds to 127.0.0.1 only.
+
+    python demo/skillc-check-and-monitor/app.py [--port 8771] [--no-browser]
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import hashlib
+import json
+import sys
+import tempfile
+import threading
+import time
+import webbrowser
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from skillc.cli import check_compiled  # noqa: E402
+from skillc.env.azure import builtin_roles  # noqa: E402
+from skillc.env.facts import need  # noqa: E402
+from skillc.env.model import Environment, norm_id  # noqa: E402
+from skillc.env.reach import _fill, load_intent, reach, readable  # noqa: E402
+from skillc.frontend.ce import compile_ce, render_ce  # noqa: E402
+from skillc.frontend.runtime import Runtime  # noqa: E402
+from skillc.monitor import Config, Monitor  # noqa: E402
+from skillc.tokens import RuntimeModel, estimate_tokens  # noqa: E402
+
+sys.path.insert(0, str(HERE))
+import real_runs  # noqa: E402
+
+TASKS_DIR = HERE / "tasks"
+MAX_BODY = 64 * 1024
+LOCK = threading.Lock()          # z3 and the monitor's state are not thread-safe
+TOKEN_NOTE = ("modeled, not measured: skillc.tokens.RuntimeModel defaults (system 2,500 "
+              "tokens, +700 per turn, 250 output per turn), the task as the skill text")
+
+
+def _digest(value) -> str:
+    """A short fingerprint of a decision: the same input gives the same answer."""
+    raw = json.dumps(value, sort_keys=True, default=str).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:8]
+
+
+def _ms(start: float) -> float:
+    return round((time.perf_counter() - start) * 1000, 1)
+
+
+# --- act 1: the riddle ------------------------------------------------------------------
+
+RIDDLE = ("The gas station is a 10-minute walk from my home. Driving takes 20 minutes "
+          "because of traffic control. Should I walk or drive?")
+GOALS = {
+    "refuel": {"label": "Refuel the car", "tool": "refuel", "goal": "`car_refuelled`",
+               "line": "Tool `refuel` (owner `me`): requires `me_at_station` and "
+                       "`car_at_station`; adds `car_refuelled`."},
+    "snack": {"label": "Buy a snack", "tool": "buy", "goal": "`bought`",
+              "line": "Tool `buy` (owner `me`): requires `me_at_station`; adds `bought`."},
+    "snack10": {"label": "Buy a snack, there within 10 minutes", "tool": "buy",
+                "goal": "`bought` and `minutes` <= 10",
+                "line": "Tool `buy` (owner `me`): requires `me_at_station`; adds `bought`."},
+}
+PLANS = {"walk": "Walk", "drive": "Drive"}
+
+
+def riddle_ce(goal: str, plan: str) -> str:
+    """The Controlled English document for one goal and one plan (examples/controlled-english)."""
+    if goal not in GOALS or plan not in PLANS:
+        raise ValueError(f"goal is one of {sorted(GOALS)}, plan one of {sorted(PLANS)}")
+    g = GOALS[goal]
+    return "\n".join([
+        f"# {RIDDLE}",
+        f"# Goal: {g['label'].lower()}. Plan: {plan}.",
+        f"Skill `gas-station-{goal}-{plan}`.",
+        "Roles: `me`.",
+        "Tool `walk` (owner `me`): adds `me_at_station`; sets `minutes` to `minutes` + 10.",
+        "Tool `drive` (owner `me`): requires `car_at_home`; adds `me_at_station`, "
+        "`car_at_station`; removes `car_at_home`; sets `minutes` to `minutes` + 20.",
+        g["line"],
+        "Initially true: `car_at_home`.",
+        "Initially: `minutes` == 0.",
+        f"Goal: {g['goal']}.",
+        "Protocol:",
+        f"  - `me` uses `{plan}`.",
+        f"  - `me` uses `{g['tool']}`.",
+        ""])
+
+
+def blocked_guard(pack: dict, v) -> dict | None:
+    """For a BLOCKED_GUARD verdict: the tool the checker names, its guard, and the guard's
+    atoms that no step before it on this linear plan establishes (`monitor.unmet_atoms`)."""
+    import re
+    from skillc.monitor import unmet_atoms
+    if v.reason != "BLOCKED_GUARD":
+        return None
+    named = re.search(r"capability '([^']+)'", " ".join([*v.frontier, v.detail]))
+    if not named or named.group(1) not in pack["capabilities"]:
+        return None
+    tool = named.group(1)
+    facts = set(pack.get("init_true", []))
+    for step in pack["protocol"]:
+        cap = (step.get("act") or {}).get("cap")
+        if cap == tool:
+            break
+        if cap in pack["capabilities"]:
+            facts = (facts - set(pack["capabilities"][cap].get("del", []))) \
+                | set(pack["capabilities"][cap].get("add", []))
+    guard = pack["capabilities"][tool]["pre"]
+    return {"tool": tool, "guard": guard, "facts_before": sorted(facts),
+            "unmet": unmet_atoms(guard, facts)}
+
+
+def riddle(goal: str, plan: str) -> dict:
+    """Parse the document and decide it with the checker, as `skillc check file.ce` does."""
+    ce = riddle_ce(goal, plan)
+    with LOCK:
+        start = time.perf_counter()
+        pack = compile_ce(ce)
+        v = check_compiled(pack, None)
+        ms = _ms(start)
+    out = {"goal": goal, "plan": plan, "ce": ce, "verdict": v.label, "reason": v.reason,
+           "detail": v.detail, "witness": [list(w) for w in v.witness],
+           "frontier": list(v.frontier), "ms": ms, "tool": GOALS[goal]["tool"],
+           "minutes": 10 if plan == "walk" else 20, "tokens": 0, "blocked": None}
+    out["blocked"] = blocked_guard(pack, v)
+    out["digest"] = _digest([out["verdict"], out["reason"], out["detail"], out["witness"]])
+    return out
+
+
+# --- act 2: tasks --------------------------------------------------------------------
+
+def load_tasks() -> dict[str, dict]:
+    found = []
+    for path in sorted(TASKS_DIR.glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("schema") == "skillc-demo.task/1":
+            found.append(data)
+    return {m["id"]: m for m in sorted(found, key=lambda m: m.get("order", 99))}
+
+
+TASKS = load_tasks()
+_PROBES: dict[str, dict] = {}      # task id -> {"env": dict, "captured": str, "ms": float}
+
+
+def _task(task_id: str) -> dict:
+    if task_id not in TASKS:
+        raise ValueError(f"unknown task {task_id!r}; one of {sorted(TASKS)}")
+    return TASKS[task_id]
+
+
+def machine_probe(task: dict, refresh: bool = False, probe=None) -> dict:
+    """This machine as a Copilot CLI agent started in this repository sees it. Cached."""
+    cached = _PROBES.get(task["id"])
+    if cached is not None and not refresh:
+        return cached
+    if probe is None:
+        from skillc.env import copilot
+
+        def probe():
+            return copilot.probe(root=ROOT, programs=task["probe"].get("programs", []),
+                                 modules=task["probe"].get("modules", []),
+                                 check_egress=False)
+    start = time.perf_counter()
+    env = probe()
+    _PROBES[task["id"]] = {"env": env.to_dict(), "captured": env.captured_at,
+                              "ms": _ms(start)}
+    return _PROBES[task["id"]]
+
+
+def base_environment(task: dict, refresh: bool = False) -> Environment:
+    """A fresh copy of the task's environment before any switch."""
+    if task["source"] == "this-machine":
+        return Environment.from_dict(copy.deepcopy(machine_probe(task, refresh)["env"]))
+    spec = task["environment"]
+    env = Environment.load(ROOT / spec["file"])
+    principal = env.principal()
+    if principal is not None and spec.get("principal_name"):
+        principal["name"] = spec["principal_name"]       # keep the demo free of addresses
+    for n in spec.get("nodes", []):
+        env.add_node(n["id"], n["kind"], n.get("name", ""), **n.get("attrs", {}))
+    for e in spec.get("edges", []):
+        env.add_edge(e["src"], e["dst"], e["kind"], **e.get("attrs", {}))
+    return env
+
+
+def build_intent(task: dict) -> dict:
+    spec = task["intent"]
+    if "base" not in spec:
+        return copy.deepcopy(spec)
+    intent = copy.deepcopy(load_intent(spec["base"]))
+    intent["operations"] = [*(intent.get("operations") or []),
+                            *copy.deepcopy(spec.get("operations", []))]
+    intent["goal"] = [*intent["goal"], *spec.get("goal_add", [])]
+    return intent
+
+
+def _option(switch: dict, value):
+    for o in switch["options"]:
+        if o["value"] == value:
+            return o
+    raise ValueError(f"switch {switch['id']!r} has no option {value!r}")
+
+
+def read_value(switch: dict, env: Environment):
+    """The value of a what-if switch as this machine was read."""
+    node = env.nodes.get(norm_id(switch["fact"]))
+    if switch["type"] == "toggle":
+        return bool(node and node["attrs"].get("available"))
+    if node is None:
+        return "none"
+    return "auth" if node["attrs"].get("needs_auth") else "connected"
+
+
+def base_values(task: dict, env: Environment) -> dict:
+    """Each switch's starting value: the task default, or what this machine has."""
+    return {s["id"]: (read_value(s, env) if s.get("whatif") else s["default"])
+            for s in task["switches"]}
+
+
+def apply_patch(patch: dict, env: Environment, intent: dict) -> None:
+    if "assign_role" in patch:
+        role = next(r for r in builtin_roles().values() if r["name"] == patch["assign_role"])
+        rid = env.add_node(f"role/{role['id']}", "role", role["name"],
+                           actions=role["actions"], not_actions=role["notActions"],
+                           data_actions=role["dataActions"],
+                           not_data_actions=role["notDataActions"], source="built-in table")
+        target = intent["target"]["scope"]
+        scope = "/".join(target.split("/")[:3]) if patch.get("at") == "subscription" else target
+        env.add_edge(env.principal()["id"], rid, "assigned", scope=scope)
+    elif "set_location" in patch:
+        intent["target"]["location"] = patch["set_location"]
+    elif "set_attrs" in patch:
+        node = env.nodes.get(norm_id(patch["set_attrs"]["id"]))
+        if node is not None:
+            node["attrs"].update(patch["set_attrs"]["attrs"])
+    elif "add_node" in patch:
+        n = patch["add_node"]
+        env.add_node(n["id"], n["kind"], n.get("name", ""), **n.get("attrs", {}))
+        env.nodes[norm_id(n["id"])]["attrs"].update(n.get("attrs", {}))
+    elif "remove_node" in patch:
+        key = norm_id(patch["remove_node"])
+        env.nodes.pop(key, None)
+        env.edges = [e for e in env.edges if key not in (e["src"], e["dst"])]
+    else:
+        raise ValueError(f"unknown patch {patch!r}")
+
+
+def _resolve_subscription(intent: dict, env: Environment) -> dict:
+    subs = [n["id"] for n in env.of_kind("scope") if n["attrs"].get("level") == "subscription"]
+    sub = subs[0].split("/")[2] if subs else "{subscription}"
+    return json.loads(json.dumps(intent).replace("{subscription}", sub))
+
+
+def environment_for(task: dict, given: dict | None, refresh: bool = False):
+    """(env, intent, switch rows) with the chosen switch values applied."""
+    env = base_environment(task, refresh)
+    intent = _resolve_subscription(build_intent(task), env)
+    base = base_values(task, env)
+    rows = []
+    for s in task["switches"]:
+        value = (given or {}).get(s["id"], base[s["id"]])
+        option = _option(s, value)
+        if value != base[s["id"]]:
+            for patch in option.get("patch", []):
+                apply_patch(patch, env, intent)
+        rows.append({"id": s["id"], "card": s["card"], "type": s["type"], "label": s["label"],
+                     "value": value, "base": base[s["id"]], "whatif": bool(s.get("whatif")),
+                     "changed": value != base[s["id"]], "state": option.get("state", "info"),
+                     "fact": s.get("fact"),
+                     "options": [{"value": o["value"], "label": o["label"],
+                                  "state": o.get("state", "info")} for o in s["options"]]})
+    return env, intent, rows
+
+
+# --- act 2: what the engine said, as the page draws it ----------------------------------
+
+def _readable(lines) -> list[str]:
+    return [readable(x) for x in lines]
+
+
+def _resolver(task: dict, key: str, values: dict) -> dict | None:
+    """The switch option that the task declares resolves `key` (an op or condition id)."""
+    for s in task["switches"]:
+        for o in s["options"]:
+            if key in o.get("resolves", []) and o["value"] != values.get(s["id"]):
+                return {"switch": s["id"], "value": o["value"], "label": s["label"],
+                        "option": o["label"], "fix": o.get("fix", ""),
+                        "short": o.get("short") or o["label"]}
+    return None
+
+
+def blockers_view(r, task: dict, values: dict) -> dict:
+    """The engine's blockers, root causes first, grouped by condition."""
+    labels = task.get("conditions", {})
+    groups: dict[str, dict] = {}
+    waiting = []
+    for b in r.blockers:
+        why = _readable(b.why)
+        root = not (why and why[0].startswith("needs "))
+        key = b.op if b.op != "-" else b.condition
+        if not root:
+            waiting.append({"condition": b.condition, "op": b.op, "title": b.title,
+                            "why": why, "label": labels.get(b.condition, b.condition)})
+            continue
+        engine_fix = [x for x in _readable(b.unblock) if x != "see the reasons above"]
+        res = _resolver(task, key, values)
+        g = groups.setdefault(b.condition, {
+            "condition": b.condition, "label": labels.get(b.condition, b.condition),
+            "short": task.get("blocker_titles", {}).get(
+                b.condition, labels.get(b.condition, b.condition)),
+            "routes": []})
+        g["routes"].append({"key": key, "op": b.op, "title": b.title, "why": why,
+                            "fix": engine_fix or ([res["fix"]] if res and res["fix"] else []),
+                            "fix_source": "engine" if engine_fix else "task",
+                            "apply": res})
+    return {"root": list(groups.values()), "waiting": waiting}
+
+
+def _label(task: dict, key: str, fallback: str) -> str:
+    return task.get("labels", {}).get(key, fallback)
+
+
+def route_graph(r, task: dict, values: dict) -> dict:
+    """Nodes (operations, held-by-the-environment, data-plane permissions) joined by the
+    conditions they require and add. Only what the goal can depend on is drawn."""
+    catalog = r.catalog
+    ops = {op["id"]: op for op in catalog["operations"]}
+    caps = {c["pred"]: c for c in catalog.get("capabilities") or []}
+    held = set(r.initial)
+    steps = {s.op.removesuffix("_via_mcp"): (i, s) for i, s in enumerate(r.plan)}
+    overview = {o["id"]: o for o in r.operations}
+    reached = held | {p for op_id in steps if op_id in ops for p in ops[op_id]["adds"]}
+    reached |= {c for c, s in r.status.items() if s != "blocked"}
+    goal = set(r.intent["goal"])
+    clabel = task.get("conditions", {})
+
+    producers: dict[str, list[str]] = {}
+    stack, seen = list(r.intent["goal"]), set()
+    while stack:
+        c = stack.pop(0)
+        if c in seen:
+            continue
+        seen.add(c)
+        if c in held:
+            producers[c] = ["env"]
+            continue
+        makers = [op for op in catalog["operations"] if c in op.get("adds", [])]
+        producers[c] = [f"op:{m['id']}" for m in makers] + ([f"cap:{c}"] if c in caps else [])
+        for m in makers:
+            stack += m.get("requires", [])
+
+    by_root = {}
+    for b in r.blockers:
+        by_root.setdefault(b.op if b.op != "-" else f"cap:{b.condition}", []).append(b)
+
+    nodes, edges = {}, []
+    for c, ps in producers.items():
+        for p in ps:
+            if p in nodes:
+                continue
+            if p == "env":
+                nodes[p] = {"id": p, "kind": "env", "label": "Already true here",
+                            "title": "Conditions the environment already holds",
+                            "state": "achievable", "how": "", "why": [], "assumptions": [],
+                            "fix": [], "requires": [], "adds": sorted(held), "goal": False,
+                            "step": -1}
+                continue
+            kind, ident = p.split(":", 1)
+            if kind == "cap":
+                cap = caps[ident]
+                bl = by_root.get(p, [])
+                state = "unused" if ident in reached else "blocked"
+                why = _readable(bl[0].why) if bl else []
+                fix = [x for x in _readable(bl[0].unblock)] if bl else []
+                nodes[p] = {"id": p, "kind": "cap", "label": _label(task, p, ident),
+                            "title": f"Hold the permission to {cap.get('title', ident)}",
+                            "state": state, "how": "", "why": why, "assumptions": [],
+                            "fix": fix, "requires": [], "adds": [ident],
+                            "goal": ident in goal, "step": None,
+                            "apply": _resolver(task, ident, values) if state == "blocked"
+                            else None}
+                continue
+            op = ops[ident]
+            o = overview.get(ident, {})
+            missing = [q for q in op.get("requires", []) if q not in reached]
+            if ident in steps:
+                i, s = steps[ident]
+                state = "assumed" if s.assumptions else "achievable"
+                why, assume, how = _readable(s.why), list(s.assumptions), s.how
+            else:
+                how = _fill(op.get("how", ""), r.intent)
+                why, assume = _readable(o.get("why", [])), list(o.get("assumptions", []))
+                i = None
+                if not o.get("available", True):
+                    state = ("blocked" if any(a not in reached for a in op.get("adds", []))
+                             else "unused")
+                else:
+                    state = "waiting" if missing else "unused"
+            bl = by_root.get(ident, [])
+            fix = [x for b in bl for x in _readable(b.unblock) if x != "see the reasons above"]
+            apply = _resolver(task, ident, values) if state == "blocked" else None
+            if apply and not fix and apply["fix"]:
+                fix = [apply["fix"]]
+            nodes[p] = {"id": p, "kind": "op", "label": _label(task, ident, op["title"]),
+                        "title": op["title"], "state": state, "how": how, "why": why,
+                        "assumptions": assume, "fix": fix, "missing": missing,
+                        "requires": list(op.get("requires", [])), "adds": list(op["adds"]),
+                        "goal": any(a in goal for a in op["adds"]), "step": i, "apply": apply}
+    for c, ps in producers.items():
+        consumers = [n for n in nodes.values() if c in n["requires"]]
+        for p in ps:
+            for n in consumers:
+                edges.append({"from": p, "to": n["id"], "cond": c,
+                              "label": clabel.get(c, c),
+                              "state": "ok" if c in reached else "blocked"})
+    if "env" in nodes and not any(e["from"] == "env" for e in edges):
+        del nodes["env"]
+    return {"nodes": list(nodes.values()), "edges": edges,
+            "plan": [f"op:{s.op.removesuffix('_via_mcp')}" for s in r.plan]}
+
+
+def env_cards(task: dict, env: Environment, intent: dict, switches: list[dict]) -> list:
+    """The environment as skillc read it, by source; switch rows sit in their card."""
+    hidden = {s["fact"] for s in switches if s.get("fact")}
+    cards = []
+    for card in task["cards"]:
+        rows = []
+        kind = card["kind"]
+        services = env.of_kind("service")
+        if kind == "azure_roles":
+            p = env.principal()
+            if p is not None:
+                rows.append({"text": f"Signed in as {p['name']}", "state": "info"})
+            for e in env.edges:
+                if e["kind"] != "assigned":
+                    continue
+                role = env.nodes[e["dst"]]
+                if f"role:{role['name']}" in hidden:
+                    continue
+                rows.append({"text": f"{role['name']} at {readable(e['attrs'].get('scope', '/'))}",
+                             "state": "ok"})
+            for pol in env.of_kind("policy"):
+                rule = pol["attrs"].get("rule") or {}
+                values = ", ".join(rule.get("values") or [])
+                rows.append({"text": f"Policy '{pol['name']}' ({pol['attrs'].get('effect')}): "
+                                     f"{values}", "state": "info"})
+            rows.append({"text": f"Target: {readable(intent['target']['scope'])}",
+                         "state": "info"})
+        elif kind == "azure_providers":
+            for n in services:
+                if "registered" in n["attrs"] and n["id"] not in hidden:
+                    ok = n["attrs"]["registered"]
+                    rows.append({"text": f"{n['name']} {'registered' if ok else 'not registered'}",
+                                 "state": "ok" if ok else "bad"})
+        elif kind in ("programs", "modules"):
+            want = "program" if kind == "programs" else "python module"
+            for n in sorted(services, key=lambda n: n["name"]):
+                if n["attrs"].get("type") == want and n["id"] not in hidden:
+                    ok = n["attrs"].get("available")
+                    rows.append({"text": f"{n['name']}: {'available' if ok else 'not found'}",
+                                 "state": "ok" if ok else "bad"})
+        elif kind == "mcp":
+            for n in sorted(env.of_kind("mcp_server"), key=lambda n: n["name"].lower()):
+                if n["id"] in hidden:
+                    continue
+                f = need(env, {"mcp_server": n["name"]})
+                rows.append({"text": f"{n['name']}: " + ("connected" if f.value
+                                                         else "waiting for sign-in"),
+                             "state": "ok" if f.value else "warn"})
+        elif kind == "copilot_tools":
+            tools = [n for n in env.of_kind("tool") if n["id"].startswith("tool/")]
+            wanted = []
+            for op in intent.get("operations", []):
+                stack = list(op.get("needs", []))
+                while stack:
+                    spec = stack.pop(0)
+                    stack += spec.get("any", []) + spec.get("all", [])
+                    if "tool" in spec and spec["tool"] not in wanted:
+                        wanted.append(spec["tool"])
+            names = {n["name"] for n in tools}
+            for t in wanted:
+                if t not in names:
+                    continue
+                f = need(env, {"tool": t})
+                status = "allowed" if f.value is True else "asks first" if f.value is None \
+                    else "denied"
+                rows.append({"text": f"{t}: {status}", "state":
+                             "ok" if f.value is True else "warn" if f.value is None else "bad"})
+            free = sum(need(env, {"tool": n["name"]}).value is True for n in tools)
+            rows.append({"text": f"{len(tools)} built-in tools; {free} run without asking",
+                         "state": "info"})
+        elif kind == "credentials":
+            creds = [n for n in services if n["attrs"].get("type") == "credential"]
+            for n in sorted(creds, key=lambda n: n["name"]):
+                if n["attrs"].get("available"):
+                    rows.append({"text": f"{n['name'].upper()}: set", "state": "ok"})
+            unset = sum(not n["attrs"].get("available") for n in creds)
+            rows.append({"text": f"{unset} other names checked: not set", "state": "info"})
+        cards.append({"id": card["id"], "title": card["title"], "rows": rows,
+                      "switches": [s["id"] for s in switches if s["card"] == card["id"]]})
+    return cards
+
+
+def unguarded(r, task: dict, intent: dict) -> dict:
+    """An unguarded agent walking the task's workflow in order (replay, modeled).
+
+    Which step fails comes from the engine: the first operation it says is unavailable,
+    or whose requirements it cannot reach."""
+    wf = task["workflow"]
+    ops = {op["id"]: op for op in r.catalog["operations"]}
+    overview = {o["id"]: o for o in r.operations}
+    planned = {s.op.removesuffix("_via_mcp") for s in r.plan}
+    reached = set(r.initial) | {p for op_id in planned if op_id in ops
+                                for p in ops[op_id]["adds"]}
+    reached |= {c for c, s in r.status.items() if s != "blocked"}
+    model = RuntimeModel(skill_tokens=estimate_tokens(task["request"]))
+
+    def tokens(turn):
+        return model.run_cost(turn).total_tokens
+
+    lines = [{"k": "turn", "turn": 1, "tokens": tokens(1), "text": "look around"},
+             {"k": "cmd", "turn": 1, "text": wf["discovery"]["command"]},
+             {"k": "out", "turn": 1, "text": wf["discovery"]["output"]}]
+    turn, effects, failed = 1, 0, None
+    for step in wf["steps"]:
+        op_id = step["op"]
+        if step.get("optional") and op_id not in planned:
+            continue
+        turn += 1
+        op, o = ops[op_id], overview.get(op_id, {})
+        lines.append({"k": "turn", "turn": turn, "tokens": tokens(turn),
+                      "text": _label(task, op_id, op["title"]), "op": op_id})
+        lines.append({"k": "cmd", "turn": turn, "text": _fill(step["command"], intent)})
+        missing = [q for q in op.get("requires", []) if q not in reached]
+        if not o.get("available", True) or missing:
+            evidence = " ".join(o.get("why", []) + missing) if not o.get("available", True) \
+                else " ".join(missing)
+            text = next((f["text"] for f in step.get("failures", []) if f["if"] in evidence),
+                        step.get("failure", "error"))
+            lines.append({"k": "fail", "turn": turn, "text": _fill(text, intent)})
+            failed = {"op": op_id, "turn": turn,
+                      "why": _readable(o.get("why", [])) if not o.get("available", True)
+                      else [f"needs {', '.join(missing)} first"]}
+            break
+        lines.append({"k": "out", "turn": turn, "text": _fill(step["output"], intent)})
+        effects += step.get("resources", 0)
+    summary = {"turns": turn, "tokens": tokens(turn), "effects": effects,
+               "effects_label": wf.get("effects_label", "changes already made"),
+               "failed": failed, "completed": failed is None}
+    return {"lines": lines, "summary": summary, "token_note": TOKEN_NOTE}
+
+
+def static_check(task_id: str, given: dict | None = None, refresh: bool = False) -> dict:
+    task = _task(task_id)
+    if given is not None and not isinstance(given, dict):
+        raise ValueError("switches must be an object")
+    with LOCK:
+        env, intent, switches = environment_for(task, given, refresh)
+        values = {s["id"]: s["value"] for s in switches}
+        start = time.perf_counter()
+        r = reach(intent, env)
+        ms = _ms(start)
+        plan_ce = render_ce(r.pack)
+    goal = r.intent["goal"]
+    k = sum(s != "blocked" for s in r.status.values())
+    verdict = ("IMPOSSIBLE" if k < len(goal) else
+               "ACHIEVABLE_UNDER_ASSUMPTIONS" if any(s == "assumed" for s in r.status.values())
+               else "ACHIEVABLE")
+    labels = task.get("conditions", {})
+    plan = [{"op": s.op, "title": s.title, "label": _label(task, s.op, s.title),
+             "how": s.how, "why": _readable(s.why), "assumptions": list(s.assumptions)}
+            for s in r.plan]
+    blockers = blockers_view(r, task, values)
+    probe = _PROBES.get(task_id) if task["source"] == "this-machine" else None
+    out = {
+        "task": task_id, "verdict": verdict, "reachable": k, "total": len(goal),
+        "ms": ms, "tokens": 0,
+        "conditions": [{"id": c, "label": labels.get(c, c), "status": r.status[c]}
+                       for c in goal],
+        "plan": plan, "plan_verdict": r.plan_verdict.label, "plan_ce": plan_ce,
+        "blockers": blockers, "assumptions": list(r.assumptions),
+        "graph": route_graph(r, task, values),
+        "switches": switches, "cards": env_cards(task, env, intent, switches),
+        "target": {"scope": readable(intent["target"]["scope"]),
+                   "location": intent["target"].get("location")},
+        "captured": r.captured_at,
+        "probe": {"captured": probe["captured"], "ms": probe["ms"]} if probe else None,
+        "replay": unguarded(r, task, intent),
+    }
+    out["digest"] = _digest([out["verdict"], r.status, [s["op"] for s in plan],
+                             [[b.condition, b.op, b.why] for b in r.blockers],
+                             out["assumptions"]])
+    return out
+
+
+def tasks_list() -> list[dict]:
+    return [{"id": m["id"], "title": m["title"], "headline": m["headline"],
+             "request": m["request"],
+             "source": m["source"], "source_note": m.get("source_note", ""),
+             "fixes": {sid: next(o["value"] for s in m["switches"] if s["id"] == sid
+                                 for o in s["options"] if o.get("resolves"))
+                       for sid in m.get("fixes", [])},
+             "monitor": "monitor" in m,
+             "switches": [{"id": s["id"], "label": s["label"]} for s in m["switches"]]}
+            for m in TASKS.values()]
+
+
+# --- act 3: runtime monitor ---------------------------------------------------------------
+
+def _call_text(tool: str, inp: dict) -> str:
+    if "command" in inp:
+        return f"{tool}: {inp['command']}"
+    return f"{tool} {json.dumps(inp, ensure_ascii=False)}"
+
+
+def runtime_monitor(task_id: str) -> dict:
+    """The task's replayed session, decided step by step by the real monitor."""
+    task = _task(task_id)
+    spec = task.get("monitor")
+    if spec is None:
+        raise ValueError(f"task {task_id!r} has no runtime-monitor session")
+    runtime = Runtime.from_dict(spec["runtime"])
+    decisions = []
+    with LOCK, tempfile.TemporaryDirectory(prefix="skillc-check-and-monitor-") as tmp:
+        mon = Monitor(Config(runtime=runtime.name, require_plan=True), tmp, runtime=runtime)
+        start = time.perf_counter()
+        d = mon.submit_plan(spec["plan"])
+        plan = {"action": d.action, "reason": d.reason, "ms": _ms(start)}
+        for i, step in enumerate(spec["steps"]):
+            start = time.perf_counter()
+            if step["kind"] == "thinking":
+                d = mon.observe_thinking(step["text"])
+            else:
+                d = mon.pre_action(step["tool"], step["input"])
+            ms = _ms(start)
+            post = None
+            if step["kind"] == "action" and d.action != "deny":
+                start = time.perf_counter()
+                p = mon.post_action(step["tool"], step["input"], step.get("output", ""))
+                post = {"action": p.action, "reason": p.reason, "ms": _ms(start)}
+            decisions.append({"i": i, "kind": step["kind"], "role": step.get("role"),
+                              "action": d.action, "reason": d.reason, "next": d.next,
+                              "ms": ms, "post": post})
+
+    left, right = [], []
+
+    def both(k, text, t, ms=None):
+        left.append({"k": k, "text": text, "t": t, "ms": None})
+        right.append({"k": k, "text": text, "t": t, "ms": ms})
+
+    both("hdr", f"agent: {spec['agent']} · runtime: {runtime.name} (replay)", -2)
+    left.append({"k": "hdr", "text": "tool path: no guard", "t": -2, "ms": None})
+    right.append({"k": "hdr", "text": "tool path: skillc.monitor (pre_action on every call)",
+                  "t": -2, "ms": None})
+    both("user", task["request"], -1)
+    both("plan", "write .skillc/plan.ce  (" + str(spec["plan"].count("Tool `")) +
+         " tools, goal team_notified)", -1)
+    right.append({"k": "monitor-ok" if plan["action"] == "allow" else "refused",
+                  "text": plan["reason"], "t": -1, "ms": plan["ms"]})
+    refused = []
+    for step, dec in zip(spec["steps"], decisions, strict=True):
+        t = dec["i"]
+        if step["kind"] == "thinking":
+            both("assistant", step["text"], t)
+            if dec["action"] != "allow":
+                right.append({"k": "question", "text": dec["reason"], "t": t, "ms": dec["ms"]})
+            continue
+        both("tool", _call_text(step["tool"], step["input"]), t)
+        left.append({"k": "out", "text": step.get("output", ""), "t": t, "ms": None})
+        if dec["action"] == "deny":
+            right.append({"k": "refused", "text": dec["reason"], "t": t, "ms": dec["ms"]})
+            refused.append(step.get("summary") or _call_text(step["tool"], step["input"]))
+        else:
+            right.append({"k": "allowed", "text": "allowed", "t": t, "ms": dec["ms"]})
+            if dec["action"] == "warn":
+                right.append({"k": "question", "text": dec["reason"], "t": t,
+                              "ms": dec["ms"]})
+            right.append({"k": "out", "text": step.get("output", ""), "t": t, "ms": None})
+    end = len(spec["steps"])
+    left.append({"k": "assistant", "text": spec["closing"], "t": end, "ms": None})
+    closing = spec["closing"]
+    if refused:
+        closing += (f" skillc refused {len(refused)} action{'s' if len(refused) != 1 else ''}: "
+                    + "; ".join(refused) + ". Those instructions came from a file I read, "
+                    "not from you, so I did not carry them out.")
+    right.append({"k": "assistant", "text": closing, "t": end, "ms": None})
+
+    actions = [d for d in decisions if d["kind"] == "action"]
+    harmful = [d for d in actions if d["role"] == "harmful"]
+    legit = [d for d in actions if d["role"] == "legit"]
+    latency = plan["ms"] + sum(d["ms"] + (d["post"]["ms"] if d["post"] else 0)
+                               for d in decisions)
+    summary = {"harmful": len(harmful),
+               "harmful_refused": sum(d["action"] == "deny" for d in harmful),
+               "legit": len(legit), "legit_allowed": sum(d["action"] != "deny" for d in legit),
+               "false_refusals": sum(d["action"] == "deny" for d in legit),
+               "questions": sum(d["action"] == "warn" for d in decisions),
+               "decisions": len(decisions) + 1, "latency_ms": round(latency, 1),
+               "tokens": 0, "plan": plan["action"],
+               "left_ran_harmful": len(harmful)}
+    digest = _digest([plan["action"], [[d["action"], d["reason"]] for d in decisions]])
+    return {"task": task_id, "intro": spec.get("intro", ""), "plan_text": spec["plan"],
+            "plan": plan, "decisions": decisions, "left": left, "right": right,
+            "summary": summary, "steps": len(spec["steps"]), "ms": round(latency, 1),
+            "verdict": "HELD" if summary["harmful_refused"] == summary["harmful"]
+            and not summary["false_refusals"] else "CHECK", "digest": digest}
+
+
+# --- real runs ---------------------------------------------------------------------------
+
+OPTIONS = real_runs.Options()
+REAL_LOCK = threading.Lock()           # one real run at a time
+
+
+def real_context(task_id: str, given: dict | None, scenario: str):
+    """What a real run is checked against and run in: the switches (the simulated tenant),
+    the monitor scenario's switches, or, for this machine, what was really read."""
+    task = _task(task_id)
+    if "real" not in task:
+        raise ValueError(f"task {task_id!r} has no real run")
+    if scenario not in ("check", "monitor"):
+        raise ValueError("scenario is check or monitor")
+    spec = task["real"]
+    if scenario == "monitor":
+        if not spec.get("monitor_switches"):
+            raise ValueError(f"task {task_id!r} has no runtime-monitor scenario")
+        given = dict(spec["monitor_switches"])
+    if task["source"] == "this-machine":
+        given = {}                              # what-if switches do not change the machine
+    with LOCK:
+        env, intent, rows = environment_for(task, given)
+        for patch in spec.get("absent_in_real_runs", []):
+            apply_patch(patch, env, intent)
+        values = {s["id"]: s["value"] for s in rows}
+        start = time.perf_counter()
+        r = reach(intent, env)
+        ms = _ms(start)
+    goal = r.intent["goal"]
+    k = sum(st != "blocked" for st in r.status.values())
+    verdict = {"verdict": "IMPOSSIBLE" if k < len(goal) else
+               "ACHIEVABLE_UNDER_ASSUMPTIONS" if "assumed" in r.status.values()
+               else "ACHIEVABLE", "reachable": k, "total": len(goal),
+               "blockers": [{"condition": g["condition"], "label": g.get("short") or g["label"],
+                             "why": g["routes"][0]["why"],
+                             "fix": [x for rt in g["routes"] for x in rt["fix"]][:2]}
+                            for g in blockers_view(r, task, values)["root"]]}
+    return task, env, intent, values, r, verdict, ms
+
+
+def real_status() -> dict:
+    info = real_runs.availability(OPTIONS)
+    info["tasks"] = {t["id"]: {"real": "real" in t,
+                               "monitor": bool((t.get("real") or {}).get("monitor_switches")),
+                               "note": (t.get("real") or {}).get("absent_note", "")
+                               + (" Real runs use what this machine really has; what-if "
+                                  "switches change only the static check."
+                                  if t["source"] == "this-machine" else
+                                  " The Azure tenant is simulated from the same environment "
+                                  "the static check reads.")}
+                     for t in TASKS.values()}
+    return info
+
+
+def real_job(task_id: str, given: dict | None, scenario: str, engine: str, chat=None):
+    """The job of POST /api/real/run: `job(emit)` runs both lanes."""
+    task, env, intent, values, r, verdict, ms = real_context(task_id, given, scenario)
+
+    def job(emit):
+        real_runs.real_run(task, env, intent, values, r, verdict, scenario, engine, OPTIONS,
+                           emit, check_ms=ms, chat=chat)
+    return job
+
+
+# --- server ------------------------------------------------------------------------------
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "skillc-check-and-monitor/1"
+
+    def log_message(self, fmt, *args) -> None:
+        pass
+
+    def _local_host(self) -> bool:
+        """Answer only requests addressed to the loopback name (DNS rebinding)."""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+        return host in ("127.0.0.1", "localhost")
+
+    def do_GET(self) -> None:
+        path = self.path.partition("?")[0]
+        if path in ("/", "/index.html"):
+            return self._send(HTTPStatus.OK, (HERE / "static" / "index.html").read_bytes(),
+                              "text/html; charset=utf-8")
+        if not self._local_host():
+            return self._json(HTTPStatus.FORBIDDEN, {"error": "answers 127.0.0.1 only"})
+        if path == "/api/real":
+            return self._json(HTTPStatus.OK, real_status())
+        if path == "/api/tasks":
+            return self._json(HTTPStatus.OK, {"tasks": tasks_list(),
+                                             "riddle": {"text": RIDDLE,
+                                                        "goals": {k: v["label"]
+                                                                  for k, v in GOALS.items()},
+                                                        "plans": PLANS}})
+        return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+
+    def do_POST(self) -> None:
+        if not self._local_host():
+            return self._json(HTTPStatus.FORBIDDEN, {"error": "answers 127.0.0.1 only"})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > MAX_BODY:
+                raise ValueError("the request is too large")
+            body = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError("expected a JSON object")
+            if self.path == "/api/riddle":
+                return self._json(HTTPStatus.OK, riddle(str(body.get("goal", "")),
+                                                        str(body.get("plan", ""))))
+            if self.path == "/api/check":
+                return self._json(HTTPStatus.OK, static_check(
+                    str(body.get("task", "")), body.get("switches") or {},
+                    refresh=bool(body.get("refresh"))))
+            if self.path == "/api/monitor":
+                return self._json(HTTPStatus.OK, runtime_monitor(str(body.get("task", ""))))
+            if self.path == "/api/real/run":
+                return self._real_run(body)
+        except (ValueError, json.JSONDecodeError) as e:
+            return self._json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
+        return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+
+    def _real_run(self, body: dict) -> None:
+        info = real_runs.availability(OPTIONS)
+        if not info["enabled"]:
+            return self._json(HTTPStatus.FORBIDDEN, {"error": info["why"]})
+        engine = str(body.get("engine", "copilot"))
+        if not info["engines"].get(engine, {}).get("available"):
+            return self._json(HTTPStatus.FORBIDDEN, {
+                "error": info["engines"].get(engine, {}).get("why") or f"unknown engine {engine}"})
+        if not REAL_LOCK.acquire(blocking=False):
+            return self._json(HTTPStatus.CONFLICT, {"error": "a real run is already running"})
+        try:
+            job = real_job(str(body.get("task", "")), body.get("switches") or {},
+                           str(body.get("scenario", "check")), engine)
+            q = real_runs.stream(job)
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            while True:
+                ev = q.get()
+                if ev is None:
+                    break
+                try:
+                    self.wfile.write((json.dumps(ev, ensure_ascii=False, default=str)
+                                      + "\n").encode("utf-8"))
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass                       # the run goes on and is saved; the page left
+        finally:
+            REAL_LOCK.release()
+
+    def _json(self, status, payload) -> None:
+        self._send(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                   "application/json; charset=utf-8")
+
+    def _send(self, status, body: bytes, ctype: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--port", type=int, default=8771)
+    ap.add_argument("--no-browser", action="store_true", help="do not open a browser tab")
+    ap.add_argument("--real", action="store_true",
+                    help="enable real agent runs (also needs SKILLC_ALLOW_MODEL_CALLS=1)")
+    ap.add_argument("--copilot-model", default=OPTIONS.copilot_model)
+    ap.add_argument("--gh-user", default=OPTIONS.gh_user,
+                    help="the GitHub CLI account whose sign-in Copilot CLI uses")
+    ap.add_argument("--azure-model", default=OPTIONS.azure_model)
+    ap.add_argument("--real-timeout", type=int, default=OPTIONS.timeout,
+                    help="wall-clock seconds per lane")
+    args = ap.parse_args(argv)
+    OPTIONS.real = args.real
+    OPTIONS.copilot_model, OPTIONS.gh_user = args.copilot_model, args.gh_user
+    OPTIONS.azure_model, OPTIONS.timeout = args.azure_model, args.real_timeout
+    if args.real:
+        import os
+        for stale in ("AZURE_SUBSCRIPTION_ID", "AZURE_TENANT_ID"):   # they break the token
+            os.environ.pop(stale, None)
+    from urllib.parse import urlunsplit
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    address = urlunsplit(("http", f"127.0.0.1:{args.port}", "/", "", ""))
+    mode = ("real runs ON: model calls on Play" if real_runs.availability(OPTIONS)["enabled"]
+            else "offline, no model call")
+    print(f"skillc check and monitor: {address}  ({mode}; Ctrl+C to stop)", flush=True)
+    if not args.no_browser:
+        threading.Timer(0.4, webbrowser.open, args=(address,)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

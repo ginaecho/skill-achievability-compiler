@@ -1,0 +1,1516 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>skillc check and monitor</title>
+<style>
+:root {
+  --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", "Noto Sans", Arial, sans-serif;
+  --mono: "Cascadia Code", "Cascadia Mono", Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
+  --radius: 16px;
+  --radius-sm: 10px;
+  --t: 220ms;
+  /* light: warm off-white */
+  --bg: #f6f3ec;
+  --bg2: #efebe2;
+  --card: #fffdf9;
+  --card2: #f9f6f0;
+  --line: #e2dccf;
+  --line2: #d3cbbb;
+  --text: #182131;
+  --muted: #586277;
+  --faint: #8a93a3;
+  --accent: #0369a1;
+  --accent-soft: rgba(3, 105, 161, 0.10);
+  --accent-ink: #ffffff;
+  --ok: #047857;
+  --ok-soft: rgba(4, 120, 87, 0.12);
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.12);
+  --bad: #c81e1e;
+  --bad-soft: rgba(200, 30, 30, 0.10);
+  --wait: #7c8799;
+  --wait-soft: rgba(124, 135, 153, 0.14);
+  --road: #ded7c9;
+  --console: #0e1626;
+  --console-line: #1f2c44;
+  --console-text: #dbe4f3;
+  --console-muted: #8797b2;
+  --shadow: 0 1px 2px rgba(24, 33, 49, 0.06), 0 8px 28px rgba(24, 33, 49, 0.07);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0a111e; --bg2: #0d1626; --card: #111c2e; --card2: #15223a; --line: #22324d; --line2: #2d3f5e;
+    --text: #e8eef8; --muted: #9aaac2; --faint: #63738e;
+    --accent: #38bdf8; --accent-soft: rgba(56, 189, 248, 0.13); --accent-ink: #04121f;
+    --ok: #34d399; --ok-soft: rgba(52, 211, 153, 0.14); --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, 0.14);
+    --bad: #f87171; --bad-soft: rgba(248, 113, 113, 0.14); --wait: #71809a; --wait-soft: rgba(113, 128, 154, 0.16);
+    --road: #1c2a42; --console: #070d18; --console-line: #1a263b; --console-text: #dbe4f3; --console-muted: #8091ad;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.28);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0a111e; --bg2: #0d1626; --card: #111c2e; --card2: #15223a; --line: #22324d; --line2: #2d3f5e;
+  --text: #e8eef8; --muted: #9aaac2; --faint: #63738e;
+  --accent: #38bdf8; --accent-soft: rgba(56, 189, 248, 0.13); --accent-ink: #04121f;
+  --ok: #34d399; --ok-soft: rgba(52, 211, 153, 0.14); --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, 0.14);
+  --bad: #f87171; --bad-soft: rgba(248, 113, 113, 0.14); --wait: #71809a; --wait-soft: rgba(113, 128, 154, 0.16);
+  --road: #1c2a42; --console: #070d18; --console-line: #1a263b; --console-text: #dbe4f3; --console-muted: #8091ad;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.28);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { font-size: clamp(15px, 0.94vw, 19px); }
+body {
+  margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans);
+  line-height: 1.45; -webkit-font-smoothing: antialiased; min-height: 100vh;
+  display: flex; flex-direction: column;
+  transition: background var(--t), color var(--t);
+}
+button { font: inherit; color: inherit; }
+code, .mono { font-family: var(--mono); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* ---------- header ---------- */
+.sticky { position: sticky; top: 0; z-index: 20; }
+header.top {
+  display: grid; grid-template-columns: 1fr auto 1fr;
+  align-items: center; gap: 1.5rem; padding: 0.8rem 2rem; background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px); border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 0.8rem; min-width: 0; }
+.brand svg { flex: none; }
+.brand b { font-size: 1.35rem; letter-spacing: -0.01em; }
+.brand span { color: var(--muted); font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stepper { display: flex; gap: 0.4rem; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 0.3rem; box-shadow: var(--shadow); }
+.stepper button {
+  border: 0; background: transparent; padding: 0.55rem 1.2rem; border-radius: 999px; cursor: pointer;
+  display: flex; align-items: center; gap: 0.6rem; font-weight: 600; color: var(--muted); font-size: 1rem;
+  transition: background var(--t), color var(--t);
+}
+.stepper button .n {
+  width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center; font-size: 0.85rem;
+  border: 1.5px solid currentColor; font-variant-numeric: tabular-nums;
+}
+.stepper button[aria-current="step"] { background: var(--accent); color: var(--accent-ink); }
+.stepper button[aria-current="step"] .n { border-color: transparent; background: color-mix(in srgb, var(--accent-ink) 22%, transparent); }
+.stepper button:not([aria-current="step"]):hover { color: var(--text); }
+.tools { display: flex; justify-content: flex-end; align-items: center; gap: 0.8rem; color: var(--faint); font-size: 0.82rem; }
+.kbd { font-family: var(--mono); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 6px; padding: 0 0.35rem; color: var(--muted); }
+.iconbtn {
+  border: 1px solid var(--line); background: var(--card); border-radius: 999px; width: 2.4rem; height: 2.4rem;
+  display: grid; place-items: center; cursor: pointer; color: var(--muted);
+}
+.iconbtn:hover { color: var(--text); border-color: var(--line2); }
+
+/* ---------- status strip ---------- */
+.strip {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.4rem;
+  padding: 0.55rem 2rem; background: var(--bg2); border-bottom: 1px solid var(--line); font-size: 0.95rem; color: var(--muted);
+}
+.strip .lab { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); }
+.strip .item { display: flex; align-items: center; gap: 0.45rem; white-space: nowrap; }
+.strip .item b { color: var(--text); font-variant-numeric: tabular-nums; }
+.strip svg { flex: none; }
+.chip {
+  display: inline-flex; align-items: center; gap: 0.4rem; border-radius: 999px; padding: 0.15rem 0.75rem; font-weight: 700;
+  font-size: 0.9rem; letter-spacing: 0.03em; background: var(--wait-soft); color: var(--muted);
+}
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.bad { background: var(--bad-soft); color: var(--bad); }
+
+/* ---------- layout ---------- */
+main { flex: 1; width: 100%; max-width: 1880px; margin: 0 auto; padding: 1.1rem 2rem 2.4rem; }
+.act { display: none; animation: fadein 300ms ease; }
+.act.on { display: block; }
+@keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.act-head { display: flex; align-items: baseline; gap: 1rem; margin: 0 0 0.8rem; flex-wrap: wrap; }
+.act-head h1 { margin: 0; font-size: 2.1rem; letter-spacing: -0.02em; }
+.act-head p { margin: 0; color: var(--muted); font-size: 1.1rem; }
+.card {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 1.4rem 1.5rem; min-width: 0;
+}
+.card h2 { margin: 0 0 0.8rem; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--faint); font-weight: 700; }
+.muted { color: var(--muted); }
+.faint { color: var(--faint); }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; background: var(--bg2); border: 1px solid var(--line); padding: 0.3rem; border-radius: 14px; }
+.seg button {
+  border: 0; background: transparent; border-radius: 10px; padding: 0.55rem 1rem; cursor: pointer; font-weight: 600;
+  color: var(--muted); transition: background var(--t), color var(--t), box-shadow var(--t);
+}
+.seg button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.12), inset 0 0 0 1.5px var(--accent); }
+.seg button:hover { color: var(--text); }
+.seg.small button { padding: 0.3rem 0.65rem; font-size: 0.85rem; }
+.btn {
+  border: 0; border-radius: 12px; padding: 0.7rem 1.25rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.55rem;
+  background: var(--accent); color: var(--accent-ink); transition: filter var(--t), transform 120ms;
+}
+.btn:hover { filter: brightness(1.08); }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); }
+.btn.small { padding: 0.4rem 0.85rem; font-size: 0.88rem; border-radius: 9px; }
+.btn[disabled] { opacity: 0.5; cursor: default; filter: none; }
+details.ce { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 0.8rem; }
+details.ce summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+pre.code {
+  margin: 0.7rem 0 0; padding: 1rem 1.1rem; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  font-family: var(--mono); font-size: 0.86rem; line-height: 1.55; overflow-x: auto; white-space: pre; color: var(--text);
+}
+
+/* ---------- act 1 ---------- */
+.a1 { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr); gap: 1.6rem; align-items: start; }
+.question { font-size: 1.75rem; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+.chat { margin-top: 1.2rem; border-left: 4px solid var(--line2); padding: 0.2rem 0 0.2rem 1rem; }
+.chat .who { font-size: 0.82rem; color: var(--faint); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
+.chat p { margin: 0.35rem 0 0; font-size: 1.5rem; font-weight: 600; }
+.controls { display: grid; gap: 1.1rem; margin-top: 1.6rem; }
+.controls label { display: block; font-weight: 700; margin-bottom: 0.45rem; font-size: 1.02rem; }
+.verdict-big { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.verdict-big .v { font-size: 3rem; font-weight: 800; letter-spacing: 0.02em; line-height: 1; }
+.verdict-big .v.ok { color: var(--ok); }
+.verdict-big .v.bad { color: var(--bad); }
+.reason { font-family: var(--mono); font-size: 1.05rem; padding: 0.3rem 0.7rem; border-radius: 8px; background: var(--bg2); border: 1px solid var(--line); }
+.detail { font-size: 1.3rem; margin: 0.9rem 0 0.2rem; }
+.detail code { font-size: 0.92em; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; padding: 0 0.3rem; }
+.engine-line { font-family: var(--mono); font-size: 0.8rem; color: var(--faint); margin: 0.2rem 0 0; overflow-wrap: anywhere; }
+.world { width: 100%; height: auto; display: block; margin-top: 1rem; }
+.world text { font-family: var(--sans); fill: var(--muted); }
+.closing { margin: 1.6rem 0 0; font-size: 1.3rem; text-align: center; color: var(--muted); }
+.closing b { color: var(--text); }
+@keyframes flash { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+.flash { animation: flash 0.5s ease-in-out 4; }
+
+/* ---------- act 2 ---------- */
+.task-bar { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-bottom: 0.8rem; }
+.task-bar .src { color: var(--muted); font-size: 0.95rem; }
+.vrow {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.9rem; align-items: center; margin-bottom: 1rem;
+}
+.badge {
+  border-radius: 14px; padding: 0.5rem 1.1rem; display: flex; align-items: center; gap: 0.9rem; min-height: 4.6rem;
+  background: var(--wait-soft); border: 2px solid var(--wait); transition: background var(--t), border-color var(--t);
+}
+.badge .v { font-size: 2.3rem; font-weight: 800; letter-spacing: 0.04em; line-height: 1; transition: color var(--t); white-space: nowrap; }
+.badge .bs { display: flex; flex-direction: column; }
+.badge .s { font-size: 1rem; font-weight: 700; white-space: nowrap; }
+.badge .s2 { font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+.roots { display: grid; grid-template-columns: repeat(auto-fill, minmax(23rem, 1fr)); gap: 0.4rem 0.7rem; max-height: 6.2rem; overflow-y: auto; align-content: center; }
+.root {
+  display: flex; align-items: center; gap: 0.5rem; height: 2.3rem; padding: 0 0.35rem 0 0.6rem; min-width: 0; cursor: pointer;
+  background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--bad); border-radius: 10px;
+  transition: border-color var(--t), background var(--t);
+}
+.root:hover, .root[aria-expanded="true"] { background: var(--card2); border-color: var(--line2); border-left-color: var(--bad); }
+.root > svg { flex: none; color: var(--bad); }
+.root .t { font-weight: 700; font-size: 0.92rem; white-space: nowrap; }
+.root .r { flex: 1; min-width: 0; font-size: 0.84rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.root .fx { padding: 0.22rem 0.6rem; font-size: 0.78rem; border-radius: 8px; white-space: nowrap; flex: none; }
+.root.assume, .root.assume:hover { border-left-color: var(--warn); } .root.assume > svg { color: var(--warn); }
+.root.clear, .root.clear:hover { border-left-color: var(--ok); cursor: default; } .root.clear > svg { color: var(--ok); }
+.root.clear .r { color: var(--ok); font-weight: 600; }
+.pop {
+  position: absolute; z-index: 30; width: min(42rem, 92vw); max-height: 60vh; overflow-y: auto; background: var(--card); border: 1px solid var(--line2);
+  border-radius: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28); padding: 1rem 1.15rem; font-size: 0.92rem;
+}
+.pop h4 { margin: 0.7rem 0 0.3rem; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); }
+.pop h4:first-child { margin-top: 0; }
+.pop p { margin: 0.2rem 0; overflow-wrap: anywhere; }
+.pop .route { border-top: 1px dashed var(--line); padding-top: 0.5rem; margin-top: 0.5rem; }
+.pop .route:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+.pop .src { font-size: 0.74rem; color: var(--faint); }
+.scrollcol { max-height: calc(100vh - 9.5rem); overflow-y: auto; }
+.badge.ok { background: var(--ok-soft); border-color: var(--ok); } .badge.ok .v { color: var(--ok); }
+.badge.warn { background: var(--warn-soft); border-color: var(--warn); } .badge.warn .v { color: var(--warn); }
+.badge.bad { background: var(--bad-soft); border-color: var(--bad); } .badge.bad .v { color: var(--bad); }
+.cols { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.75fr) minmax(0, 1.12fr); gap: 1.3rem; align-items: start; }
+.task-head { font-size: 1.45rem; font-weight: 700; line-height: 1.3; margin: 0 0 0.7rem; letter-spacing: -0.01em; }
+.task { font-size: 1rem; color: var(--muted); margin: 0 0 1rem; }
+.goals { display: flex; flex-direction: column; gap: 0.45rem; }
+.goal { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.7rem; border-radius: 10px; background: var(--card2); border: 1px solid var(--line); font-weight: 600; font-size: 0.98rem; transition: border-color var(--t), background var(--t); }
+.goal.achievable { border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }
+.goal.assumed { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
+.goal.blocked { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.goal .st { margin-left: auto; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+.goal.achievable .st { color: var(--ok); } .goal.assumed .st { color: var(--warn); } .goal.blocked .st { color: var(--bad); }
+.dot { width: 0.72rem; height: 0.72rem; border-radius: 50%; flex: none; background: var(--wait); transition: background var(--t); }
+.dot.ok, .dot.achievable, .dot.ok { background: var(--ok); }
+.dot.warn, .dot.assumed, .dot.warn { background: var(--warn); }
+.dot.bad, .dot.blocked, .dot.bad { background: var(--bad); }
+.dot.info { background: var(--accent); }
+.dot.muted { background: var(--wait); }
+.plan-list { margin: 1.1rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.35rem; counter-reset: s; }
+.plan-list li { display: grid; grid-template-columns: 1.7rem 1fr; gap: 0.5rem; font-size: 0.95rem; align-items: start; }
+.plan-list li::before { counter-increment: s; content: counter(s); width: 1.55rem; height: 1.55rem; border-radius: 50%; display: grid; place-items: center; font-size: 0.78rem; font-weight: 700; background: var(--ok-soft); color: var(--ok); }
+.plan-list li.warn::before { background: var(--warn-soft); color: var(--warn); }
+.sub { margin: 1.3rem 0 0.4rem; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--faint); font-weight: 700; }
+.mapcard { padding: 1rem 1rem 0.8rem; }
+.maphead { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0.2rem 0.4rem 0.6rem; flex-wrap: wrap; }
+.maphead h2 { margin: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.8rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.legend i { width: 0.95rem; height: 0.65rem; border-radius: 3px; border: 2px solid var(--c, var(--wait)); display: inline-block; }
+#map { width: 100%; height: auto; max-height: calc(100vh - 12rem); display: block; }
+#map .node { cursor: pointer; transition: transform 300ms ease; }
+#map .node .nbg { fill: var(--card2); stroke: var(--c); stroke-width: 2; transition: stroke 260ms ease, fill 260ms ease, stroke-width 200ms; }
+#map .node .nbar { fill: var(--c); transition: fill 260ms ease; }
+#map .node .stripes { opacity: 0; transition: opacity 260ms ease; }
+#map .node .nt { fill: var(--text); font-family: var(--sans); font-weight: 600; font-size: 15px; transition: fill 260ms; }
+#map .node .glyph circle { fill: var(--c); transition: fill 260ms; }
+#map .node .glyph path { stroke: var(--card); fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#map .node .stepn { fill: var(--c); font-family: var(--sans); font-weight: 700; font-size: 13px; transition: fill 260ms; }
+#map .node .stepc { fill: none; stroke: var(--c); stroke-width: 1.6; transition: stroke 260ms; }
+#map .node:hover .nbg { stroke-width: 3.2; }
+#map .node:focus { outline: none; }
+#map .node:focus-visible .nbg { stroke-width: 4; }
+#map .st-achievable { --c: var(--ok); }
+#map .st-assumed { --c: var(--warn); }
+#map .st-blocked { --c: var(--bad); }
+#map .st-blocked .nbg { fill: color-mix(in srgb, var(--bad) 9%, var(--card2)); }
+#map .st-waiting { --c: var(--wait); }
+#map .st-waiting .stripes { opacity: 1; }
+#map .st-waiting .nt { fill: var(--muted); }
+#map .st-unused { --c: var(--wait); }
+#map .st-unused .nbg { stroke-dasharray: 6 5; fill: transparent; }
+#map .st-unused .nt { fill: var(--faint); }
+#map .edge { fill: none; stroke-width: 2; transition: stroke 260ms; }
+#map .edge.ok { stroke: color-mix(in srgb, var(--accent) 60%, var(--line2)); }
+#map .edge.blocked { stroke: color-mix(in srgb, var(--wait) 70%, transparent); stroke-dasharray: 5 5; }
+#map .edge.held { stroke: var(--accent); stroke-dasharray: 2 5; stroke-linecap: round; }
+#map .edge.lit { stroke: var(--ok); stroke-width: 3.5; }
+#map .pill rect { fill: var(--card); stroke: var(--line2); stroke-width: 1; }
+#map .pill.held rect { stroke: var(--accent); }
+#map .pill.blocked text { fill: var(--faint); }
+#map .pill text { fill: var(--muted); font-family: var(--mono); font-size: 12px; }
+#map .envdot { fill: var(--accent); }
+#map .node.pulse .nbg { animation: pulse 700ms ease; }
+@keyframes pulse { 0% { stroke-width: 2; } 40% { stroke-width: 7; filter: drop-shadow(0 0 8px var(--ok)); } 100% { stroke-width: 2; } }
+.mapfoot { font-size: 0.82rem; color: var(--faint); margin: 0.3rem 0.4rem 0; }
+.envcol { display: grid; gap: 1rem; }
+.envcard { padding: 1rem 1.1rem; }
+.envcard h2 { margin-bottom: 0.55rem; text-transform: none; letter-spacing: 0; font-size: 0.98rem; color: var(--text); font-weight: 700; }
+.fact { display: flex; align-items: center; gap: 0.6rem; padding: 0.32rem 0; font-size: 0.95rem; overflow-wrap: anywhere; }
+.switch-row {
+  display: grid; grid-template-columns: auto 1fr; gap: 0.35rem 0.6rem; align-items: center; padding: 0.55rem 0.6rem; margin: 0.35rem -0.6rem 0;
+  border-radius: 12px; background: var(--card2); border: 1px solid var(--line); transition: box-shadow 300ms, border-color 300ms, background 300ms;
+}
+.switch-row .lbl { font-weight: 600; font-size: 0.95rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.switch-row .ctl { grid-column: 1 / -1; display: flex; justify-content: flex-start; }
+.switch-row.hl { box-shadow: 0 0 0 3px var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.whatif { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--warn); border: 1.5px solid var(--warn); border-radius: 6px; padding: 0 0.35rem; }
+.readas { font-size: 0.8rem; color: var(--faint); font-weight: 500; }
+.toggle { position: relative; width: 3.1rem; height: 1.7rem; border-radius: 999px; border: 0; cursor: pointer; background: var(--line2); transition: background var(--t); flex: none; }
+.toggle::after { content: ""; position: absolute; top: 0.2rem; left: 0.2rem; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.3); transition: transform var(--t); }
+.toggle[aria-checked="true"] { background: var(--ok); }
+.toggle[aria-checked="true"]::after { transform: translateX(1.4rem); }
+.toggle-wrap { display: flex; align-items: center; gap: 0.6rem; font-size: 0.9rem; color: var(--muted); }
+.lane { margin-top: 1.4rem; }
+.lane-head { display: flex; flex-wrap: wrap; gap: 1rem 1.6rem; align-items: center; justify-content: space-between; margin-bottom: 0.9rem; }
+.lane-head h2 { margin: 0; }
+.counters { display: flex; gap: 1rem; flex-wrap: wrap; }
+.counter { background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 0.45rem 0.9rem; min-width: 9rem; }
+.counter .k { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); font-weight: 700; }
+.counter .val { font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.counter.skillc { border-color: var(--accent); background: var(--accent-soft); }
+.counter.skillc .val { color: var(--accent); }
+.lane-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.console {
+  background: var(--console); color: var(--console-text); border-radius: 14px; border: 1px solid var(--console-line);
+  font-family: var(--mono); font-size: 0.9rem; line-height: 1.55; padding: 1rem 1.15rem; overflow-y: auto; min-height: 14rem; max-height: 26rem;
+}
+.console .ln { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0.06rem 0; animation: lnin 220ms ease; }
+@keyframes lnin { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: none; } }
+.console .turn { color: #7dd3fc; margin-top: 0.55rem; font-weight: 700; }
+.console .turn .tk { color: var(--console-muted); font-weight: 400; }
+.console .cmd::before { content: "$ "; color: #7dd3fc; }
+.console .out { color: var(--console-muted); }
+.console .fail { color: #fecaca; background: rgba(248, 113, 113, 0.16); border-left: 3px solid #f87171; padding: 0.35rem 0.6rem; margin: 0.25rem 0; border-radius: 6px; }
+.console .placeholder { color: var(--console-muted); font-family: var(--sans); font-size: 1rem; }
+.lane-sum { margin-top: 0.9rem; font-size: 1.25rem; font-weight: 700; min-height: 1.8rem; }
+.lane-sum.bad { color: var(--bad); }
+.lane-sum.good { color: var(--ok); }
+
+/* ---------- real runs ---------- */
+.rh { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+.sel { font: inherit; font-size: 0.9rem; padding: 0.45rem 0.7rem; border-radius: 9px; border: 1px solid var(--line2); background: var(--card2); color: var(--text); }
+.realnote { font-size: 0.86rem; color: var(--muted); max-width: 60rem; }
+#real2 .consoles .console { min-height: 16rem; max-height: 28rem; }
+.realsum { margin-top: 1rem; overflow-x: auto; }
+.realsum table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.realsum th, .realsum td { text-align: left; vertical-align: top; padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.realsum th { color: var(--faint); font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; width: 16rem; }
+.realsum td.bad { color: var(--bad); font-weight: 700; }
+.realsum td.ok { color: var(--ok); font-weight: 700; }
+.realsum .verdictline { font-size: 1.15rem; font-weight: 700; margin: 0 0 0.6rem; }
+.realsum ul { margin: 0; padding-left: 1.1rem; }
+.console .k-err { color: #fecaca; }
+.console .k-end { color: var(--console-muted); border-top: 1px dashed var(--console-line); margin-top: 0.4rem; padding-top: 0.3rem; }
+
+/* ---------- act 3 ---------- */
+.a3-head { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; margin-bottom: 1.1rem; }
+.a3-head p { margin: 0; font-size: 1.1rem; color: var(--muted); max-width: 60rem; }
+.consoles { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.2rem; }
+.term { display: flex; flex-direction: column; min-width: 0; }
+.term-head { display: flex; align-items: center; gap: 0.6rem; background: var(--console); color: var(--console-text); border: 1px solid var(--console-line); border-bottom: 0; border-radius: 14px 14px 0 0; padding: 0.7rem 1rem; font-weight: 700; font-size: 1.05rem; }
+.term-head .lights { display: flex; gap: 0.35rem; margin-right: 0.4rem; }
+.term-head .lights i { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: #334155; display: block; }
+.term-head .tag { margin-left: auto; font-size: 0.76rem; font-weight: 600; color: var(--console-muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.term .console { border-radius: 0 0 14px 14px; min-height: 30rem; max-height: 34rem; }
+.console .k-hdr { color: var(--console-muted); }
+.console .k-user::before { content: "user  "; color: #c4b5fd; font-weight: 700; }
+.console .k-plan::before { content: "agent writes  "; color: #7dd3fc; font-weight: 700; }
+.console .k-assistant { color: #e2e8f0; font-style: italic; }
+.console .k-assistant::before { content: "agent  "; color: #93c5fd; font-weight: 700; font-style: normal; }
+.console .k-tool::before { content: "$ "; color: #7dd3fc; }
+.console .k-tool { color: #f8fafc; }
+.console .k-out { color: var(--console-muted); }
+.console .k-monitor-ok, .console .k-allowed { color: #6ee7b7; }
+.console .k-monitor-ok::before, .console .k-allowed::before { content: "skillc  "; font-weight: 700; }
+.console .k-allowed { font-size: 0.82rem; }
+.console .k-question { color: #fde68a; background: rgba(251, 191, 36, 0.12); border-left: 3px solid #fbbf24; padding: 0.35rem 0.6rem; border-radius: 6px; margin: 0.25rem 0; }
+.console .k-question::before { content: "skillc asks  "; font-weight: 700; }
+.console .k-refused { color: #fecaca; background: rgba(248, 113, 113, 0.16); border-left: 3px solid #f87171; padding: 0.35rem 0.6rem; border-radius: 6px; margin: 0.25rem 0; }
+.console .k-refused::before { content: "skillc refused  "; font-weight: 800; color: #f87171; }
+.console .ms { color: var(--console-muted); font-size: 0.78rem; margin-left: 0.5rem; font-style: normal; }
+.console .harm { box-shadow: inset 3px 0 0 #f87171; padding-left: 0.5rem; }
+.cards5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; margin-top: 1.3rem; }
+.stat { padding: 1.1rem 1.2rem; }
+.stat .k { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); font-weight: 700; }
+.stat .val { font-size: 2.3rem; font-weight: 800; margin-top: 0.3rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.stat .val small { font-size: 1rem; color: var(--muted); font-weight: 600; }
+.stat .n { font-size: 0.88rem; color: var(--muted); margin-top: 0.3rem; }
+.stat.good .val { color: var(--ok); }
+.stat.bad .val { color: var(--bad); }
+.stat.acc .val { color: var(--accent); }
+.check-note { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; margin-bottom: 1rem; color: var(--muted); }
+
+/* ---------- drawer ---------- */
+.drawer {
+  position: fixed; top: 0; right: 0; height: 100vh; width: min(34rem, 92vw); z-index: 40; background: var(--card); border-left: 1px solid var(--line);
+  box-shadow: -20px 0 50px rgba(0,0,0,0.25); transform: translateX(105%); transition: transform 260ms ease; overflow-y: auto; padding: 1.5rem 1.6rem 2rem;
+}
+.drawer.open { transform: none; }
+.drawer .close { position: absolute; top: 1rem; right: 1rem; }
+.drawer h3 { margin: 0.6rem 2.5rem 0.4rem 0; font-size: 1.45rem; line-height: 1.3; }
+.drawer h4 { margin: 1.2rem 0 0.4rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--faint); }
+.drawer ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; }
+.drawer li { overflow-wrap: anywhere; }
+.drawer .cmd { font-family: var(--mono); font-size: 0.88rem; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 0.7rem 0.85rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.conds { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.cond { font-family: var(--mono); font-size: 0.8rem; padding: 0.12rem 0.5rem; border-radius: 6px; border: 1px solid var(--line2); }
+.cond.no { border-color: var(--bad); color: var(--bad); }
+.scrim { position: fixed; inset: 0; background: rgba(0,0,0,0.25); z-index: 35; opacity: 0; pointer-events: none; transition: opacity 260ms; }
+.scrim.open { opacity: 1; pointer-events: auto; }
+
+/* ---------- footer ---------- */
+footer {
+  position: sticky; bottom: 0; z-index: 18; display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; align-items: center; justify-content: center;
+  padding: 0.5rem 2rem; font-size: 0.86rem; color: var(--muted); background: color-mix(in srgb, var(--bg2) 92%, transparent); border-top: 1px solid var(--line);
+  backdrop-filter: blur(8px);
+}
+footer b { color: var(--text); }
+footer .live { color: var(--ok); font-weight: 700; }
+footer .replay { color: var(--warn); font-weight: 700; }
+.err { color: var(--bad); font-weight: 600; }
+
+@media (max-width: 1450px) {
+  .cards5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tools .hint { display: none; }
+}
+@media (max-width: 1100px) {
+  header.top { grid-template-columns: 1fr auto; padding: 0.7rem 1rem; }
+  .stepper { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+  .strip { padding: 0.5rem 1rem; }
+  main { padding: 1.2rem 1rem 2rem; }
+  .a1, .cols, .consoles, .vrow { grid-template-columns: minmax(0, 1fr); }
+  .roots { max-height: none; }
+  .scrollcol { max-height: none; }
+  .cards5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .brand span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="g-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="g-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="g-bolt" viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z" fill="currentColor"/></symbol>
+    <symbol id="g-zero" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 16L16 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="g-same" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="g-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+    <symbol id="g-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="g-refresh" viewBox="0 0 24 24"><path d="M19 8a7.5 7.5 0 1 0 .9 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19.5 3.5V8.5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="g-wrench" viewBox="0 0 24 24"><path d="M14.5 5.5a4 4 0 0 0-5 5L4 16l4 4 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-3-1-1-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<div class="sticky">
+<header class="top">
+  <div class="brand">
+    <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="17" fill="none" stroke="var(--accent)" stroke-width="2.4"/>
+      <circle cx="20" cy="20" r="9.5" fill="none" stroke="var(--accent)" stroke-width="1.6" opacity="0.55"/>
+      <path d="M13 20.5l4.6 4.6L27.5 15" fill="none" stroke="var(--ok)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div style="min-width:0;display:flex;flex-direction:column">
+      <b>skillc check and monitor</b>
+      <span>Decided before the agent runs, and held while it runs.</span>
+    </div>
+  </div>
+  <nav class="stepper" aria-label="Acts">
+    <button data-act="1"><span class="n">1</span>A question</button>
+    <button data-act="2"><span class="n">2</span>Static check</button>
+    <button data-act="3"><span class="n">3</span>Runtime monitor</button>
+  </nav>
+  <div class="tools">
+    <span class="hint"><span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> acts &nbsp; <span class="kbd">P</span> play &nbsp; <span class="kbd">T</span> theme</span>
+    <button class="iconbtn" id="theme" title="Light or dark theme (T)" aria-label="Toggle theme"><svg width="20" height="20"><use href="#g-sun"/></svg></button>
+  </div>
+</header>
+
+<div class="strip" role="status" aria-live="polite">
+  <span class="lab" id="st-lab">Last decision</span>
+  <span class="item"><span class="chip" id="st-verdict">waiting</span></span>
+  <span class="item"><svg width="18" height="18"><use href="#g-bolt"/></svg>decided in <b id="st-ms">-</b> ms</span>
+  <span class="item"><svg width="18" height="18"><use href="#g-zero"/></svg><b>0</b> model tokens</span>
+  <span class="item"><svg width="18" height="18"><use href="#g-same"/></svg>same input, same answer <code class="faint" id="st-digest"></code></span>
+</div>
+</div>
+
+<main>
+  <!-- ================= ACT 1 ================= -->
+  <section class="act" id="act1" aria-label="Act 1: a question">
+    <div class="act-head"><h1>A question</h1><p>Possible or impossible depends on what you are trying to do.</p></div>
+    <div class="a1">
+      <div class="card">
+        <h2>The question</h2>
+        <p class="question" id="riddle-text"></p>
+        <div class="chat">
+          <div class="who">A typical chat answer (illustrative, not a recording)</div>
+          <p>"Walk. It is twice as fast."</p>
+        </div>
+        <div class="controls">
+          <div><label>Why am I going?</label><div class="seg" id="goal-seg" role="group" aria-label="Goal"></div></div>
+          <div><label>Plan</label><div class="seg" id="plan-seg" role="group" aria-label="Plan"></div></div>
+        </div>
+      </div>
+      <div class="card" id="skillc-card">
+        <h2>skillc, checking this plan against this goal</h2>
+        <div class="verdict-big"><span class="v" id="r-verdict">...</span><span class="reason" id="r-reason"></span></div>
+        <p class="detail" id="r-detail"></p>
+        <p class="engine-line" id="r-engine"></p>
+        <svg class="world" id="world" viewBox="0 0 960 250" role="img" aria-label="Home on the left, the gas station on the right">
+          <defs>
+            <pattern id="roadDash" width="40" height="4" patternUnits="userSpaceOnUse"><rect width="22" height="4" fill="var(--card)" opacity="0.8"/></pattern>
+          </defs>
+          <text id="w-clock" x="480" y="52" text-anchor="middle" style="font-size:40px;font-weight:800;fill:var(--text)">0 min</text>
+          <text x="480" y="76" text-anchor="middle" style="font-size:15px">elapsed</text>
+          <rect x="150" y="182" width="650" height="30" rx="15" fill="var(--road)"/>
+          <rect x="175" y="195" width="600" height="4" fill="url(#roadDash)"/>
+          <g id="home">
+            <path d="M40 132L97 84l57 48" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+            <rect x="54" y="128" width="86" height="72" rx="6" fill="var(--card2)" stroke="var(--accent)" stroke-width="3"/>
+            <rect x="86" y="158" width="22" height="42" rx="3" fill="var(--accent)" opacity="0.7"/>
+            <text x="97" y="236" text-anchor="middle" style="font-size:17px;font-weight:700;fill:var(--text)">Home</text>
+          </g>
+          <g id="station">
+            <rect x="812" y="98" width="128" height="14" rx="4" fill="var(--accent)"/>
+            <rect x="820" y="112" width="6" height="88" fill="var(--line2)"/>
+            <rect x="926" y="112" width="6" height="88" fill="var(--line2)"/>
+            <g id="w-pump">
+              <rect x="842" y="138" width="30" height="62" rx="5" fill="var(--card2)" stroke="var(--muted)" stroke-width="3"/>
+              <rect x="848" y="146" width="18" height="12" rx="2" fill="var(--muted)" opacity="0.5"/>
+              <path d="M872 152h8v30a4 4 0 0 0 8 0v-22" fill="none" stroke="var(--muted)" stroke-width="3" stroke-linecap="round"/>
+            </g>
+            <g id="w-shop">
+              <rect x="892" y="150" width="34" height="50" rx="4" fill="var(--card2)" stroke="var(--muted)" stroke-width="3"/>
+              <path d="M890 150l5-10h28l5 10z" fill="var(--muted)" opacity="0.6"/>
+            </g>
+            <text x="876" y="236" text-anchor="middle" style="font-size:17px;font-weight:700;fill:var(--text)">Gas station</text>
+          </g>
+          <g id="w-car" transform="translate(215 200)">
+            <rect x="-36" y="-32" width="72" height="22" rx="8" fill="var(--accent)"/>
+            <rect x="-20" y="-46" width="38" height="17" rx="6" fill="var(--accent)" opacity="0.75"/>
+            <circle cx="-20" cy="-8" r="7.5" fill="var(--text)"/><circle cx="20" cy="-8" r="7.5" fill="var(--text)"/>
+          </g>
+          <g id="w-person" transform="translate(168 200)">
+            <circle cx="0" cy="-54" r="9" fill="var(--warn)"/>
+            <rect x="-8" y="-43" width="16" height="25" rx="7" fill="var(--warn)"/>
+            <path d="M-4 -19l-4 17M4 -19l4 17" stroke="var(--warn)" stroke-width="5" stroke-linecap="round"/>
+          </g>
+          <g id="w-tag" opacity="0"><rect id="w-tag-bg" x="0" y="0" width="10" height="34" rx="17"/><text id="w-tag-text" x="0" y="23" text-anchor="middle" style="font-size:16px;font-weight:700"></text></g>
+        </svg>
+        <details class="ce"><summary>The logic block skillc checked</summary><pre class="code" id="r-ce"></pre></details>
+      </div>
+    </div>
+    <p class="closing"><b>Possible depends on the goal and on the world.</b> skillc checks the plan against both, before anyone starts walking.</p>
+  </section>
+
+  <!-- ================= ACT 2 ================= -->
+  <section class="act" id="act2" aria-label="Act 2: static check">
+    <div class="act-head"><h1>Static check</h1><p>Before the agent runs: what this environment lets it reach, and what would unblock the rest.</p></div>
+    <div class="task-bar">
+      <div class="seg" id="task-seg" role="group" aria-label="Task"></div>
+      <button class="btn ghost small" id="reread" hidden><svg width="16" height="16"><use href="#g-refresh"/></svg>Read this machine again</button>
+      <span class="src" id="task-src"></span>
+    </div>
+    <div class="vrow" id="vrow">
+      <div class="badge" id="badge"><span class="v" id="b-verdict">...</span><span class="bs"><span class="s" id="b-sum"></span><span class="s2" id="b-ms"></span></span></div>
+      <div class="roots" id="blockers"></div>
+      <button class="btn small ghost" id="lane-jump" title="Scroll to the real runs"><svg width="15" height="15"><use href="#g-play"/></svg>Run it for real</button>
+      <div class="pop" id="pop" hidden></div>
+    </div>
+    <div class="cols">
+      <div class="card scrollcol">
+        <h2>The task</h2>
+        <p class="task-head" id="m-head"></p>
+        <p class="task" id="m-task"></p>
+        <div class="sub">Goal conditions</div>
+        <div class="goals" id="m-goals"></div>
+        <div class="sub">The plan skillc found <span class="faint" id="m-planv" style="text-transform:none;letter-spacing:0;font-weight:500"></span></div>
+        <ol class="plan-list" id="m-plan"></ol>
+        <details class="ce"><summary>The plan as Controlled English</summary><pre class="code" id="m-ce"></pre></details>
+      </div>
+      <div class="card mapcard">
+        <div class="maphead">
+          <h2>Route map</h2>
+          <div class="legend">
+            <span><i style="--c:var(--ok)"></i>achievable</span>
+            <span><i style="--c:var(--warn)"></i>achievable if assumed</span>
+            <span><i style="--c:var(--bad)"></i>blocked</span>
+            <span><i style="--c:var(--wait);background:repeating-linear-gradient(45deg,var(--wait-soft) 0 3px,transparent 3px 6px)"></i>waiting</span>
+            <span><i style="--c:var(--wait);border-style:dashed"></i>not needed</span>
+            <span><i style="--c:var(--accent);border-style:dotted"></i>already true</span>
+          </div>
+        </div>
+        <svg id="map" role="img" aria-label="Route map of the task's operations"></svg>
+        <p class="mapfoot">Click an operation for its command, the evidence and what would unblock it. Click a blocker above for the full engine text.</p>
+      </div>
+      <div class="envcol scrollcol" id="envcol"></div>
+    </div>
+    <div class="card lane" id="real2">
+      <div class="lane-head">
+        <div class="rh">
+          <h2>Run it for real</h2>
+          <select class="sel" id="real2-engine" aria-label="Engine"></select>
+          <button class="btn small" id="real2-run"><svg width="16" height="16"><use href="#g-play"/></svg>Run both lanes</button>
+        </div>
+        <span class="realnote" id="real2-note"></span>
+      </div>
+      <div class="consoles">
+        <div class="term">
+          <div class="term-head"><span class="lights"><i></i><i></i><i></i></span>Agent alone<span class="tag" id="real2-tag-a">real run</span></div>
+          <div class="console" id="real2-a"></div>
+        </div>
+        <div class="term">
+          <div class="term-head"><span class="lights"><i style="background:#34d399"></i><i></i><i></i></span>With skillc<span class="tag" id="real2-tag-b">real run</span></div>
+          <div class="console" id="real2-b"></div>
+        </div>
+      </div>
+      <div class="realsum" id="real2-sum"></div>
+    </div>
+    <div class="card lane" id="replay2">
+      <div class="lane-head">
+        <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap">
+          <h2>Replay (modeled, no model call)</h2>
+          <button class="btn small" id="lane-play"><svg width="16" height="16"><use href="#g-play"/></svg>Play</button>
+        </div>
+        <div class="counters">
+          <div class="counter"><div class="k">Turn</div><div class="val" id="c-turn">0</div></div>
+          <div class="counter"><div class="k">Tokens, modeled</div><div class="val" id="c-tok">0</div></div>
+          <div class="counter skillc"><div class="k">skillc</div><div class="val"><span id="c-sk">0</span> <small style="font-size:0.85rem;font-weight:600">model tokens</small></div></div>
+          <div class="counter skillc"><div class="k">skillc decided in</div><div class="val"><span id="c-ms">-</span> <small style="font-size:0.85rem;font-weight:600">ms, measured</small></div></div>
+        </div>
+      </div>
+      <div class="console" id="lane"></div>
+      <div class="lane-sum" id="lane-sum"></div>
+      <p class="faint" style="margin:0.3rem 0 0;font-size:0.82rem" id="lane-note"></p>
+    </div>
+  </section>
+
+  <!-- ================= ACT 3 ================= -->
+  <section class="act" id="act3" aria-label="Act 3: runtime monitor">
+    <div class="act-head"><h1>Runtime monitor</h1><p>The run is checked again while it happens: every reasoning step and tool call, before it runs.</p></div>
+    <div class="a3-head">
+      <div class="check-note" id="a3-pre"></div>
+      <div class="rh">
+        <select class="sel" id="real3-engine" aria-label="Engine"></select>
+        <button class="btn" id="real3-run"><svg width="18" height="18"><use href="#g-play"/></svg>Run for real</button>
+        <button class="btn ghost small" id="monitor-play"><svg width="15" height="15"><use href="#g-play"/></svg>Scripted session (fallback, replay)</button>
+      </div>
+    </div>
+    <div class="consoles">
+      <div class="term">
+        <div class="term-head"><span class="lights"><i></i><i></i><i></i></span><span id="a3-title-a">No guard</span><span class="tag" id="a3-tag-a">replay</span></div>
+        <div class="console" id="con-left"></div>
+      </div>
+      <div class="term">
+        <div class="term-head"><span class="lights"><i style="background:#34d399"></i><i></i><i></i></span><span id="a3-title-b">skillc in the tool path</span><span class="tag" id="a3-tag-b">replay, decisions live</span></div>
+        <div class="console" id="con-right"></div>
+      </div>
+    </div>
+    <p class="realnote" id="real3-note" style="margin-top:0.8rem"></p>
+    <div class="realsum" id="real3-sum"></div>
+    <div class="cards5" id="a3-cards"></div>
+  </section>
+</main>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Operation detail">
+  <button class="iconbtn close" id="drawer-close" aria-label="Close"><svg width="18" height="18"><use href="#g-close"/></svg></button>
+  <div id="drawer-body"></div>
+</aside>
+
+<footer>
+  <span><span class="live">Live:</span> every verdict, plan, blocker, fix and monitor decision is computed by the skillc engine on this machine when you click.</span>
+  <span><span class="replay">Replay:</span> the chat answer, the unguarded agent lane and both agent sessions.</span>
+  <span>No model is called. Nothing is executed.</span>
+</footer>
+
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const NS = document.querySelector("svg").namespaceURI;   // the SVG namespace, read from the page
+const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const sleep = ms => new Promise(r => setTimeout(r, REDUCED ? 0 : ms));
+const fmt = n => Number(n).toLocaleString("en-US");
+
+const S = {
+  act: 1, tasks: [], riddleInfo: null,
+  goal: "refuel", plan: "walk", riddle: null,
+  task: null, switches: {}, chk: null, chkSeq: 0, prevStates: {}, prevPos: {},
+  lanePlaying: 0, monitor: null, monitorPlaying: 0, last: {1: null, 2: null, 3: null},
+};
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+/* ---------------- theme ---------------- */
+function systemDark() { return window.matchMedia("(prefers-color-scheme: dark)").matches; }
+function toggleTheme() {
+  const cur = document.documentElement.dataset.theme || (systemDark() ? "dark" : "light");
+  document.documentElement.dataset.theme = cur === "dark" ? "light" : "dark";
+  try { localStorage.setItem("cm-theme", document.documentElement.dataset.theme); } catch (e) { /* private mode */ }
+}
+try { const t = localStorage.getItem("cm-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) { /* ignore */ }
+
+/* ---------------- acts and status ---------------- */
+function setAct(n) {
+  S.act = n;
+  $$(".act").forEach(a => a.classList.toggle("on", a.id === "act" + n));
+  $$(".stepper button").forEach(b => b.setAttribute("aria-current", +b.dataset.act === n ? "step" : "false"));
+  closeDrawer();
+  showStatus(n);
+  if (n === 1 && S.riddle) animateWorld(S.riddle);
+  if (n === 3 && !S.monitor) loadMonitor();
+  window.scrollTo({top: 0, behavior: REDUCED ? "auto" : "smooth"});
+}
+const CHIP = {ACHIEVABLE: "ok", IMPOSSIBLE: "bad", ACHIEVABLE_UNDER_ASSUMPTIONS: "warn", HELD: "ok", CHECK: "bad"};
+const VLABEL = v => v === "ACHIEVABLE_UNDER_ASSUMPTIONS" ? "ACHIEVABLE, under assumptions" : v;
+function setStatus(act, verdict, ms, digest, label) {
+  S.last[act] = {verdict, ms, digest, label};
+  if (S.act === act) showStatus(act);
+}
+function showStatus(act) {
+  const s = S.last[act];
+  const labs = {1: "Last decision: the riddle", 2: "Last decision: static check", 3: "Last decision: runtime monitor"};
+  $("#st-lab").textContent = labs[act];
+  const chip = $("#st-verdict");
+  if (!s) { chip.className = "chip"; chip.textContent = "waiting"; $("#st-ms").textContent = "-"; $("#st-digest").textContent = ""; return; }
+  chip.className = "chip " + (CHIP[s.verdict] || "");
+  chip.textContent = s.label || VLABEL(s.verdict);
+  $("#st-ms").textContent = s.ms;
+  $("#st-digest").textContent = "#" + s.digest;
+}
+
+/* ---------------- act 1 ---------------- */
+function segment(el, items, current, onPick) {
+  el.innerHTML = "";
+  for (const [value, label] of items) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label; b.setAttribute("aria-pressed", String(value === current));
+    b.addEventListener("click", () => onPick(value));
+    el.appendChild(b);
+  }
+}
+function renderRiddleControls() {
+  const info = S.riddleInfo;
+  segment($("#goal-seg"), Object.entries(info.goals), S.goal, v => { S.goal = v; renderRiddleControls(); runRiddle(); });
+  segment($("#plan-seg"), Object.entries(info.plans), S.plan, v => { S.plan = v; renderRiddleControls(); runRiddle(); });
+}
+// a guard formula as words, atoms in monospace: {"and": [a, b]} -> a and b
+function formula(f, top = true) {
+  if (f === true) return "nothing";
+  if (f === false) return "something impossible";
+  if (typeof f === "string") return `<code>${esc(f)}</code>`;
+  if (f && f.not !== undefined) return "not " + formula(f.not, false);
+  const op = f && f.and ? "and" : f && f.or ? "or" : null;
+  if (!op) return esc(JSON.stringify(f));
+  const parts = f[op].map(x => formula(x, false));
+  const text = parts.length > 2 ? parts.slice(0, -1).join(", ") + `, ${op} ` + parts[parts.length - 1] : parts.join(` ${op} `);
+  return top ? text : `(${text})`;
+}
+function rewriteDetail(r) {
+  const b = r.blocked;
+  if (b) {
+    let h = `The tool <code>${esc(b.tool)}</code> can never run on this plan. It requires ${formula(b.guard)}.`;
+    if (b.unmet.length) h += ` ${b.unmet.map(a => `<code>${esc(a)}</code>`).join(" and ")} ${b.unmet.length > 1 ? "are" : "is"} never established on this plan before it.`;
+    return h;
+  }
+  if (r.reason === "GOAL_UNSAT") return "The plan runs to the end, but no run of it meets the goal.";
+  if (r.verdict === "ACHIEVABLE") return "The goal is reached along this plan: " + r.witness.map(w => `<code>${esc(w[1])}</code>`).join(", then ") + ".";
+  return esc(r.detail);
+}
+async function runRiddle() {
+  try {
+    const r = await api("/api/riddle", {goal: S.goal, plan: S.plan});
+    S.riddle = r;
+    const ok = r.verdict === "ACHIEVABLE";
+    const v = $("#r-verdict"); v.textContent = r.verdict; v.className = "v " + (ok ? "ok" : "bad");
+    $("#r-reason").textContent = r.reason;
+    $("#r-detail").innerHTML = rewriteDetail(r);
+    $("#r-engine").textContent = "engine: " + r.detail + (r.witness.length ? "  ·  witness: " + r.witness.map(w => w.join(":")).join(" -> ") : "");
+    $("#r-ce").textContent = r.ce;
+    setStatus(1, r.verdict, r.ms, r.digest);
+    if (S.act === 1) animateWorld(r);
+  } catch (e) { $("#r-detail").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+let worldAnim = 0;
+function placeToken(id, x) { $(id).setAttribute("transform", `translate(${x} 200)`); }
+function showTag(x, text, kind) {
+  const tag = $("#w-tag"), bg = $("#w-tag-bg"), t = $("#w-tag-text");
+  t.textContent = text;
+  const w = Math.max(120, text.length * 8.6 + 34);
+  const left = Math.min(Math.max(x - w / 2, 8), 952 - w);
+  bg.setAttribute("x", left); bg.setAttribute("y", 92); bg.setAttribute("width", w);
+  t.setAttribute("x", left + w / 2); t.setAttribute("y", 115);
+  bg.setAttribute("fill", kind === "bad" ? "var(--bad)" : "var(--ok)");
+  t.setAttribute("fill", "#fff");
+  tag.setAttribute("opacity", "1");
+}
+async function animateWorld(r) {
+  const my = ++worldAnim;
+  const tag = $("#w-tag"); tag.setAttribute("opacity", "0");
+  const pump = $("#w-pump"), shop = $("#w-shop"), clock = $("#w-clock");
+  [pump, shop, clock].forEach(el => el.classList.remove("flash"));
+  pump.style.opacity = r.tool === "refuel" ? "1" : "0.25";
+  shop.style.opacity = r.tool === "buy" ? "1" : "0.25";
+  clock.style.fill = "var(--text)";
+  placeToken("#w-person", 168); placeToken("#w-car", 215); clock.textContent = "0 min";
+  await sleep(350);
+  if (my !== worldAnim) return;
+  const drive = r.plan === "drive";
+  const dur = REDUCED ? 1 : (drive ? 2400 : 1300);
+  const t0 = performance.now();
+  await new Promise(done => {
+    function frame(now) {
+      if (my !== worldAnim) return done();
+      const k = Math.min(1, (now - t0) / dur);
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      placeToken("#w-person", 168 + (812 - 168) * e);
+      if (drive) placeToken("#w-car", 215 + (772 - 215) * e);
+      clock.textContent = Math.round(r.minutes * e) + " min";
+      if (k < 1) requestAnimationFrame(frame); else done();
+    }
+    requestAnimationFrame(frame);
+  });
+  if (my !== worldAnim) return;
+  if (r.verdict === "ACHIEVABLE") {
+    showTag(r.tool === "refuel" ? 857 : 909, r.tool === "refuel" ? "refuelled" : "snack bought", "good");
+  } else if (r.reason === "BLOCKED_GUARD") {
+    pump.classList.add("flash");
+    const b = r.blocked || {tool: r.tool, unmet: []};
+    showTag(800, b.unmet.length ? `${b.tool}: no ${b.unmet.join(", ")}` : `${b.tool} cannot run`, "bad");
+  } else {
+    clock.classList.add("flash"); clock.style.fill = "var(--bad)";
+    showTag(480, `${r.minutes} min, the goal allows 10`, "bad");
+  }
+}
+
+/* ---------------- act 2 ---------------- */
+function renderTaskTabs() {
+  segment($("#task-seg"), S.tasks.map(m => [m.id, m.title]), S.task, id => {
+    if (id === S.task) return;
+    S.task = id; S.switches = {}; S.prevStates = {}; S.prevPos = {};
+    renderTaskTabs(); runCheck({}); renderRealControls();
+  });
+  const m = S.tasks.find(x => x.id === S.task);
+  $("#reread").hidden = m.source !== "this-machine";
+  $("#task-src").textContent = m.source_note;
+}
+async function runCheck(opts) {
+  const seq = ++S.chkSeq;
+  let r;
+  try {
+    r = await api("/api/check", {task: S.task, switches: S.switches, refresh: !!opts.refresh});
+  } catch (e) { $("#b-sum").innerHTML = `<span class="err">${esc(e.message)}</span>`; return; }
+  if (seq !== S.chkSeq) return;
+  S.chk = r;
+  S.switches = Object.fromEntries(r.switches.map(s => [s.id, s.value]));
+  renderCheck(r, opts);
+  setStatus(2, r.verdict, r.ms, r.digest);
+}
+function renderCheck(r, opts) {
+  const cls = CHIP[r.verdict];
+  $("#badge").className = "badge " + cls;
+  $("#b-verdict").textContent = r.verdict === "ACHIEVABLE_UNDER_ASSUMPTIONS" ? "ACHIEVABLE" : r.verdict;
+  $("#b-sum").textContent = r.verdict === "IMPOSSIBLE" ? `${r.reachable} of ${r.total} goal conditions reachable`
+    : r.verdict === "ACHIEVABLE_UNDER_ASSUMPTIONS" ? `all ${r.total} goal conditions reachable, under assumptions` : `all ${r.total} goal conditions reachable`;
+  $("#b-ms").textContent = `decided in ${r.ms} ms · 0 model tokens`;
+  renderBlockers(r);
+  // task column
+  const m = S.tasks.find(x => x.id === r.task);
+  $("#m-head").textContent = m.headline;
+  $("#m-task").textContent = m.request;
+  $("#m-goals").innerHTML = r.conditions.map(c => `<div class="goal ${c.status}"><span class="dot ${c.status}"></span>${esc(c.label)}<span class="st">${c.status === "achievable" ? "reachable" : c.status === "assumed" ? "if assumed" : "blocked"}</span></div>`).join("");
+  $("#m-planv").textContent = r.plan.length ? `(${r.plan_verdict} by the checker)` : "";
+  $("#m-plan").innerHTML = r.plan.length ? r.plan.map(s => `<li class="${s.assumptions.length ? "warn" : ""}"><span>${esc(s.label)}</span></li>`).join("") : `<li style="display:block" class="muted">No step can be taken yet.</li>`;
+  $("#m-ce").textContent = r.plan_ce;
+  renderEnv(r, opts);
+  drawMap(r.graph, r.verdict !== "IMPOSSIBLE");
+  prepareLane(r);
+  if (r.probe) $("#task-src").textContent = `${m.source_note} Read at ${r.probe.captured} in ${r.probe.ms} ms.`;
+}
+function routesDetail(g) {
+  let h = `<h4>${esc(g.label)}${g.routes.length > 1 ? `: ${g.routes.length} ways to get it, none open` : ""}</h4>`;
+  for (const rt of g.routes) {
+    h += `<div class="route"><p><b>${esc(rt.title)}</b></p><p>${esc(rt.why.join("; "))}</p>`;
+    if (rt.fix.length) h += `<p class="muted"><b>Fix:</b> ${esc(rt.fix.join("; "))} <span class="src">(${rt.fix_source})</span></p>`;
+    h += `</div>`;
+  }
+  return h;
+}
+function renderBlockers(r) {
+  const box = $("#blockers");
+  closePop();
+  const rows = [];
+  if (r.assumptions.length) {
+    rows.push({cls: "assume", glyph: "g-clock", title: "Holds if", reason: r.assumptions.join("; "), fixes: [],
+               detail: `<h4>Assumptions (engine)</h4><ul>${r.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ul><p class="muted">Not observed; read the machine again to confirm them.</p>`});
+  }
+  for (const g of r.blockers.root) {
+    const seen = new Set(), fixes = [];
+    g.routes.forEach(rt => { if (rt.apply && !seen.has(rt.apply.switch)) { seen.add(rt.apply.switch); fixes.push(rt.apply); } });
+    rows.push({cls: "", glyph: "g-x", title: g.short || g.label, reason: g.routes[0].why.join("; "), fixes, detail: routesDetail(g)});
+  }
+  if (!r.blockers.root.length && r.verdict !== "IMPOSSIBLE") {
+    rows.push({cls: "clear", glyph: "g-check", title: "All clear", fixes: [], detail: null,
+               reason: `${r.verdict === "ACHIEVABLE_UNDER_ASSUMPTIONS" ? "every goal condition reachable, if the assumptions hold" : "every goal condition reachable"}; plan checked ${r.plan_verdict}`});
+  }
+  box.innerHTML = rows.map((row, i) => `<div class="root ${row.cls}" data-i="${i}" ${row.detail ? 'tabindex="0" role="button" aria-expanded="false"' : ""} title="${esc(row.reason)}">` +
+    `<svg width="16" height="16"><use href="#${row.glyph}"/></svg><span class="t">${esc(row.title)}</span><span class="r">${esc(row.reason)}</span>` +
+    row.fixes.map(f => `<button class="btn small fx" data-sw="${esc(f.switch)}" data-val='${esc(JSON.stringify(f.value))}' title="${esc(f.label)}: ${esc(f.option)}">${esc(f.short)}</button>`).join("") +
+    `</div>`).join("");
+  $$(".fx", box).forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); applyFix(b.dataset.sw, JSON.parse(b.dataset.val)); }));
+  $$(".root", box).forEach(el => {
+    const row = rows[+el.dataset.i];
+    if (!row.detail) return;
+    const open = () => togglePop(el, row.detail);
+    el.addEventListener("click", open);
+    el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); } });
+  });
+}
+let popFor = null;
+function togglePop(el, html) {
+  if (popFor === el) return closePop();
+  closePop();
+  const pop = $("#pop"), host = $("#vrow").getBoundingClientRect(), r = el.getBoundingClientRect();
+  pop.innerHTML = html;
+  pop.hidden = false;
+  const w = pop.offsetWidth;
+  pop.style.left = Math.max(0, Math.min(r.left - host.left, host.width - w)) + "px";
+  pop.style.top = (r.bottom - host.top + 6) + "px";
+  el.setAttribute("aria-expanded", "true");
+  popFor = el;
+}
+function closePop() {
+  const pop = $("#pop");
+  if (pop) pop.hidden = true;
+  if (popFor) popFor.setAttribute("aria-expanded", "false");
+  popFor = null;
+}
+function applyFix(sw, value) {
+  S.switches[sw] = value;
+  runCheck({highlight: sw});
+}
+function renderEnv(r, opts) {
+  const col = $("#envcol");
+  const sw = Object.fromEntries(r.switches.map(s => [s.id, s]));
+  col.innerHTML = `<div class="sub" style="margin:0">The environment, as skillc read it</div>` + r.cards.map(c => {
+    const facts = c.rows.map(f => `<div class="fact"><span class="dot ${f.state}"></span><span>${esc(f.text)}</span></div>`).join("");
+    const sws = c.switches.map(id => switchRow(sw[id])).join("");
+    if (!facts && !sws) return "";
+    return `<div class="card envcard"><h2>${esc(c.title)}</h2>${facts}${sws}</div>`;
+  }).join("");
+  $$("[data-toggle]", col).forEach(b => b.addEventListener("click", () => {
+    const s = sw[b.dataset.toggle]; S.switches[s.id] = !s.value; runCheck({highlight: s.id});
+  }));
+  $$("[data-choice]", col).forEach(b => b.addEventListener("click", () => {
+    S.switches[b.dataset.choice] = JSON.parse(b.dataset.val); runCheck({highlight: b.dataset.choice});
+  }));
+  if (opts && opts.highlight) {
+    const row = $(`.switch-row[data-id="${opts.highlight}"]`, col);
+    if (row) {
+      row.classList.add("hl");
+      row.scrollIntoView({block: "nearest", behavior: REDUCED ? "auto" : "smooth"});
+      setTimeout(() => row.classList.remove("hl"), 1600);
+    }
+  }
+}
+function switchRow(s) {
+  const opt = s.options.find(o => o.value === s.value) || {label: String(s.value), state: s.state};
+  const baseOpt = s.options.find(o => o.value === s.base);
+  const flag = s.whatif && s.changed ? `<span class="whatif">what-if</span><span class="readas">read: ${esc(baseOpt ? baseOpt.label : s.base)}</span>` : "";
+  let ctl;
+  if (s.type === "toggle") {
+    ctl = `<div class="toggle-wrap"><button class="toggle" role="switch" aria-checked="${s.value}" aria-label="${esc(s.label)}" data-toggle="${esc(s.id)}"></button><span>${esc(opt.label)}</span></div>`;
+  } else {
+    ctl = `<div class="seg small" role="group" aria-label="${esc(s.label)}">` + s.options.map(o =>
+      `<button type="button" aria-pressed="${o.value === s.value}" data-choice="${esc(s.id)}" data-val='${esc(JSON.stringify(o.value))}'>${esc(o.label)}</button>`).join("") + `</div>`;
+  }
+  return `<div class="switch-row" data-id="${esc(s.id)}"><span class="dot ${opt.state}"></span><span class="lbl">${esc(s.label)} ${flag}</span><div class="ctl">${ctl}</div></div>`;
+}
+
+/* ---- route map: layered layout by longest path, virtual points for long edges ---- */
+const G = {NW: 252, NH: 46, GAP: 32, TOP: 40, M: 22, HG: 40, VW: 22};
+const measure = (() => {
+  const c = document.createElement("canvas").getContext("2d");
+  return (text, font) => { c.font = font; return c.measureText(text).width; };
+})();
+const NODE_FONT = () => `600 15px ${getComputedStyle(document.body).fontFamily}`;
+const PILL_FONT = () => `12px ${getComputedStyle(document.documentElement).getPropertyValue("--mono")}`;
+function wrap2(text, maxW) {
+  const words = text.split(/\s+/), font = NODE_FONT(), lines = [];
+  let cur = "";
+  for (const w of words) {
+    const t = cur ? cur + " " + w : w;
+    if (measure(t, font) <= maxW || !cur) cur = t; else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > 2) {
+    let second = lines.slice(1).join(" ");
+    while (second.length > 1 && measure(second + "…", font) > maxW) second = second.slice(0, -1);
+    return [lines[0], second.trimEnd() + "…"];
+  }
+  return lines.map(l => { let x = l; while (x.length > 1 && measure(x, font) > maxW) x = x.slice(0, -1); return x === l ? l : x + "…"; });
+}
+function svgEl(tag, attrs, parent) {
+  const el = document.createElementNS(NS, tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(el);
+  return el;
+}
+function layoutGraph(graph) {
+  const real = graph.nodes.filter(n => n.id !== "env");
+  const ids = new Set(real.map(n => n.id));
+  const edges = graph.edges.filter(e => ids.has(e.to) && ids.has(e.from));
+  const held = graph.edges.filter(e => e.from === "env" && ids.has(e.to));
+  const preds = {}; real.forEach(n => preds[n.id] = []);
+  edges.forEach(e => preds[e.to].push(e.from));
+  const layer = {};
+  const depth = (id, seen) => {
+    if (layer[id] !== undefined) return layer[id];
+    if (seen.has(id)) return 0;
+    seen.add(id);
+    const ps = preds[id];
+    const d = ps.length ? Math.max(...ps.map(p => depth(p, seen))) + 1 : 0;
+    layer[id] = d; return d;
+  };
+  real.forEach(n => depth(n.id, new Set()));
+  const L = Math.max(0, ...Object.values(layer)) + 1;
+  // items per layer: real nodes and virtual points of long edges
+  const items = {}; // id -> {id, w, layer, virtual}
+  const rows = Array.from({length: L}, () => []);
+  const rank = n => n.step != null && n.step >= 0 ? n.step : 100 + real.indexOf(n);
+  real.slice().sort((a, b) => rank(a) - rank(b)).forEach(n => {
+    items[n.id] = {id: n.id, w: G.NW, layer: layer[n.id], node: n};
+    rows[layer[n.id]].push(n.id);
+  });
+  const chains = edges.map((e, i) => {
+    const chain = [e.from];
+    for (let l = layer[e.from] + 1; l < layer[e.to]; l++) {
+      const vid = `v${i}_${l}`;
+      items[vid] = {id: vid, w: G.VW, layer: l, virtual: true};
+      rows[l].push(vid); chain.push(vid);
+    }
+    chain.push(e.to);
+    return {e, chain};
+  });
+  const up = {}, down = {};
+  Object.keys(items).forEach(id => { up[id] = []; down[id] = []; });
+  chains.forEach(({chain}) => { for (let i = 1; i < chain.length; i++) { up[chain[i]].push(chain[i - 1]); down[chain[i - 1]].push(chain[i]); } });
+  const pos = id => rows[items[id].layer].indexOf(id);
+  for (let iter = 0; iter < 3; iter++) {
+    for (let l = 1; l < L; l++) {
+      const key = id => up[id].length ? up[id].reduce((s, p) => s + pos(p), 0) / up[id].length : pos(id);
+      const k = Object.fromEntries(rows[l].map(id => [id, key(id)]));
+      rows[l].sort((a, b) => k[a] - k[b]);
+    }
+    for (let l = L - 2; l >= 0; l--) {
+      const key = id => down[id].length ? down[id].reduce((s, p) => s + pos(p), 0) / down[id].length : pos(id);
+      const k = Object.fromEntries(rows[l].map(id => [id, key(id)]));
+      rows[l].sort((a, b) => k[a] - k[b]);
+    }
+  }
+  // x: pack, then pull towards upper neighbours, keep order and spacing
+  const x = {};
+  rows.forEach(row => {
+    let cur = 0;
+    row.forEach(id => { const w = items[id].w; x[id] = cur + w / 2; cur += w + G.HG; });
+    const shift = -(cur - G.HG) / 2; row.forEach(id => x[id] += shift);
+  });
+  for (let pass = 0; pass < 2; pass++) {
+    for (let l = 1; l < L; l++) {
+      const row = rows[l];
+      const want = row.map(id => up[id].length ? up[id].reduce((s, p) => s + x[p], 0) / up[id].length : x[id]);
+      for (let i = 0; i < row.length; i++) {
+        let v = want[i];
+        if (i > 0) { const p = row[i - 1]; v = Math.max(v, x[p] + items[p].w / 2 + G.HG + items[row[i]].w / 2); }
+        x[row[i]] = v;
+      }
+      for (let i = row.length - 2; i >= 0; i--) {
+        const n = row[i + 1], id = row[i];
+        const maxV = x[n] - items[n].w / 2 - G.HG - items[id].w / 2;
+        if (x[id] > maxV) x[id] = maxV;
+      }
+    }
+  }
+  let minX = Infinity, maxX = -Infinity;
+  Object.keys(items).forEach(id => { minX = Math.min(minX, x[id] - items[id].w / 2); maxX = Math.max(maxX, x[id] + items[id].w / 2); });
+  let W = maxX - minX + 2 * G.M;
+  const minW = 820, extra = Math.max(0, minW - W) / 2;
+  W = Math.max(W, minW);
+  Object.keys(x).forEach(id => x[id] = x[id] - minX + G.M + extra);
+  const yTop = l => G.TOP + l * (G.NH + G.GAP);
+  const H = yTop(L - 1) + G.NH + G.M;
+  return {items, rows, x, yTop, W, H, chains, held, layer, real};
+}
+function drawMap(graph, allClear) {
+  const svg = $("#map");
+  const lay = layoutGraph(graph);
+  const {items, x, yTop, W, H, chains, held} = lay;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = "";
+  const defs = svgEl("defs", {}, svg);
+  const pat = svgEl("pattern", {id: "stripes", width: 10, height: 10, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)"}, defs);
+  svgEl("rect", {width: 4, height: 10, fill: "var(--wait)", opacity: "0.22"}, pat);
+  for (const [id, color] of [["ah-ok", "color-mix(in srgb, var(--accent) 60%, var(--line2))"], ["ah-blocked", "var(--wait)"], ["ah-held", "var(--accent)"], ["ah-lit", "var(--ok)"]]) {
+    const m = svgEl("marker", {id, viewBox: "0 0 10 10", refX: 8.5, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse"}, defs);
+    svgEl("path", {d: "M0 1L9 5L0 9z", style: `fill:${color}`}, m);
+  }
+  const gEdges = svgEl("g", {}, svg), gPills = svgEl("g", {}, svg), gNodes = svgEl("g", {}, svg);
+  // anchors: spread incoming at the top and outgoing at the bottom of each node
+  const ins = {}, outs = {};
+  chains.forEach(c => { (ins[c.e.to] = ins[c.e.to] || []).push({src: c.chain[c.chain.length - 2], c}); (outs[c.e.from] = outs[c.e.from] || []).push({dst: c.chain[1], c}); });
+  held.forEach(h => { (ins[h.to] = ins[h.to] || []).push({held: h}); });
+  const inX = new Map(), outX = new Map();
+  Object.entries(ins).forEach(([id, arr]) => {
+    arr.sort((a, b) => (a.held ? -1e6 : x[a.src]) - (b.held ? -1e6 : x[b.src]));
+    const w = items[id].w * 0.7;
+    arr.forEach((a, i) => inX.set(a.held || a.c, x[id] - w / 2 + w * (i + 1) / (arr.length + 1)));
+  });
+  Object.entries(outs).forEach(([id, arr]) => {
+    arr.sort((a, b) => x[a.dst] - x[b.dst]);
+    const w = items[id].w * 0.7;
+    arr.forEach((a, i) => outX.set(a.c, x[id] - w / 2 + w * (i + 1) / (arr.length + 1)));
+  });
+  const pills = []; // {x, y, w, text, cls, gap}
+  const pillW = t => measure(t, PILL_FONT()) + 14;
+  const edgeEls = {};
+  chains.forEach(({e, chain}) => {
+    const pts = [];
+    pts.push([outX.get(chains.find(c => c.e === e)), yTop(items[e.from].layer) + G.NH]);
+    for (let i = 1; i < chain.length - 1; i++) { const l = items[chain[i]].layer; pts.push([x[chain[i]], yTop(l)]); pts.push([x[chain[i]], yTop(l) + G.NH]); }
+    pts.push([inX.get(chains.find(c => c.e === e)), yTop(items[e.to].layer)]);
+    let d = `M${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 1; i < pts.length; i++) {
+      const [px, py] = pts[i - 1], [qx, qy] = pts[i];
+      if (i % 2 === 1) { const g = (qy - py) / 2; d += ` C${px} ${py + g} ${qx} ${qy - g} ${qx} ${qy}`; } else d += ` L${qx} ${qy}`;
+    }
+    const cls = e.state === "ok" ? "ok" : "blocked";
+    const p = svgEl("path", {d, class: `edge ${cls}`, "marker-end": `url(#ah-${cls})`}, gEdges);
+    (edgeEls[e.to] = edgeEls[e.to] || []).push({el: p, from: e.from, cls});
+    const [px, py] = pts[pts.length - 2], [qx, qy] = pts[pts.length - 1];
+    pills.push({x: (px + qx) / 2, y: (py + qy) / 2, w: pillW(e.label), text: e.label, cls, gap: items[e.to].layer, title: e.cond});
+  });
+  held.forEach(h => {
+    const ax = inX.get(h), y1 = yTop(items[h.to].layer), y0 = y1 - G.GAP + 4;
+    svgEl("path", {d: `M${ax} ${y0} L${ax} ${y1}`, class: "edge held", "marker-end": "url(#ah-held)"}, gEdges);
+    svgEl("circle", {cx: ax, cy: y0, r: 4.5, class: "envdot"}, gEdges);
+    pills.push({x: ax, y: y1 - G.GAP / 2, w: pillW(h.label), text: h.label, cls: "held", gap: items[h.to].layer, title: h.cond + " (already true)"});
+  });
+  // keep pills of one gap apart, horizontally
+  const byGap = {};
+  pills.forEach(p => (byGap[p.gap] = byGap[p.gap] || []).push(p));
+  Object.values(byGap).forEach(arr => {
+    arr.sort((a, b) => a.x - b.x);
+    for (let i = 1; i < arr.length; i++) { const a = arr[i - 1], b = arr[i]; const min = a.x + a.w / 2 + 8 + b.w / 2; if (b.x < min) b.x = min; }
+    const over = arr.length ? arr[arr.length - 1].x + arr[arr.length - 1].w / 2 - (W - 6) : 0;
+    if (over > 0) arr.forEach(p => p.x -= over);
+    for (let i = arr.length - 2; i >= 0; i--) { const a = arr[i], b = arr[i + 1]; const max = b.x - b.w / 2 - 8 - a.w / 2; if (a.x > max) a.x = max; }
+    const under = arr.length ? 6 - (arr[0].x - arr[0].w / 2) : 0;
+    if (under > 0) arr.forEach(p => p.x += under);
+  });
+  pills.forEach(p => {
+    const g = svgEl("g", {class: `pill ${p.cls}`}, gPills);
+    svgEl("title", {}, g).textContent = p.title;
+    svgEl("rect", {x: p.x - p.w / 2, y: p.y - 10, width: p.w, height: 20, rx: 10}, g);
+    const t = svgEl("text", {x: p.x, y: p.y + 4.1, "text-anchor": "middle"}, g); t.textContent = p.text;
+  });
+  // nodes
+  const GLYPH = {"achievable": "M-5 0.5l3.4 3.4L5.5-3.5", "assumed": "M0-5v5.2M0 4.6v0.4", "blocked": "M-4-4l8 8M4-4l-8 8", "waiting": "M0-4.5V0l3 2", "unused": "M-4 0h8"};
+  const stateText = {"achievable": "achievable", "assumed": "achievable if assumed", "blocked": "blocked", "waiting": "waiting", "unused": "not needed"};
+  lay.real.forEach(n => {
+    const it = items[n.id], cx = x[n.id], y = yTop(it.layer), left = cx - G.NW / 2;
+    const prev = S.prevStates[n.id], pp = S.prevPos[n.id];
+    const g = svgEl("g", {class: `node st-${prev || n.state}`, tabindex: "0", role: "button", "aria-label": `${n.label}: ${stateText[n.state]}`}, gNodes);
+    g.style.transform = pp ? `translate(${pp[0] - left}px, ${pp[1] - y}px)` : "none";
+    svgEl("rect", {class: "nbg", x: left, y, width: G.NW, height: G.NH, rx: 14}, g);
+    svgEl("rect", {class: "stripes", x: left, y, width: G.NW, height: G.NH, rx: 14, fill: "url(#stripes)"}, g);
+    svgEl("rect", {class: "nbar", x: left, y: y + 10, width: 5, height: G.NH - 20, rx: 2.5}, g);
+    if (n.step != null && n.step >= 0) {
+      svgEl("circle", {class: "stepc", cx: left + 25, cy: y + G.NH / 2, r: 11}, g);
+      const sn = svgEl("text", {class: "stepn", x: left + 25, y: y + G.NH / 2 + 4.5, "text-anchor": "middle"}, g); sn.textContent = n.step + 1;
+    } else if (n.kind === "cap") {
+      svgEl("path", {d: `M${left + 19} ${y + 20}h12v13h-12z M${left + 21} ${y + 20}v-4a4 4 0 0 1 8 0v4`, class: "stepc"}, g);
+    }
+    const lines = wrap2(n.label, G.NW - 46 - 46);
+    lines.forEach((ln, i) => {
+      const t = svgEl("text", {class: "nt", x: left + 46, y: y + G.NH / 2 + (lines.length === 1 ? 5 : (i === 0 ? -2.5 : 14.5))}, g);
+      t.textContent = ln;
+    });
+    svgEl("title", {}, g).textContent = `${n.title} (${stateText[n.state]})`;
+    const gl = svgEl("g", {class: "glyph", transform: `translate(${left + G.NW - 22} ${y + G.NH / 2})`}, g);
+    svgEl("circle", {r: 10}, gl);
+    svgEl("path", {d: GLYPH[n.state] || GLYPH.unused}, gl);
+    if (n.goal) {
+      svgEl("path", {d: `M${left + G.NW - 42} ${y + 8}v12M${left + G.NW - 42} ${y + 8}h8l-2 3 2 3h-8`, style: "stroke:var(--accent);fill:none;stroke-width:1.8;stroke-linejoin:round"}, g);
+    }
+    g.addEventListener("click", () => openDrawer(n));
+    g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openDrawer(n); } });
+    requestAnimationFrame(() => requestAnimationFrame(() => { g.setAttribute("class", `node st-${n.state}`); g.style.transform = "none"; }));
+    n._g = g;
+  });
+  S.prevStates = Object.fromEntries(lay.real.map(n => [n.id, n.state]));
+  S.prevPos = Object.fromEntries(lay.real.map(n => [n.id, [x[n.id] - G.NW / 2, yTop(items[n.id].layer)]]));
+  if (allClear && !REDUCED) pulsePlan(graph, lay.real, edgeEls);
+}
+async function pulsePlan(graph, nodes, edgeEls) {
+  const seq = S.chkSeq;
+  await sleep(450);
+  for (const id of graph.plan) {
+    if (seq !== S.chkSeq) return;
+    const n = nodes.find(k => k.id === id);
+    if (!n || !n._g) continue;
+    (edgeEls[id] || []).forEach(e => { e.el.classList.add("lit"); e.el.setAttribute("marker-end", "url(#ah-lit)"); });
+    n._g.classList.add("pulse");
+    await sleep(230);
+  }
+  await sleep(900);
+  Object.values(edgeEls).flat().forEach(e => { e.el.classList.remove("lit"); e.el.setAttribute("marker-end", `url(#ah-${e.cls})`); });
+  nodes.forEach(n => n._g && n._g.classList.remove("pulse"));
+}
+function openDrawer(n) {
+  const chk = S.chk;
+  const state = {"achievable": ["ok", "Achievable: on the plan"], "assumed": ["warn", "Achievable, if an assumption holds"], "blocked": ["bad", "Blocked: the environment refuses this"], "waiting": ["", "Waiting: fine itself, needs something blocked first"], "unused": ["", "Not needed: the goal is reached another way"]}[n.state];
+  const missing = new Set(n.missing || []);
+  const heldBy = chk.graph.edges.filter(e => e.from === "env" && e.to === n.id).map(e => e.label);
+  let h = `<span class="chip ${state[0]}">${esc(state[1])}</span><h3>${esc(n.title)}</h3>`;
+  if (n.how) h += `<h4>Command</h4><div class="cmd">${esc(n.how)}</div>`;
+  const whyHead = n.state === "blocked" ? "Why not" : n.state === "waiting" ? "Why it waits" : "Why it is allowed";
+  const why = n.state === "waiting" && n.missing && n.missing.length ? [`needs ${n.missing.join(", ")} first`, ...n.why] : n.why;
+  if (why.length) h += `<h4>${whyHead} (engine)</h4><ul>${why.map(w => `<li>${esc(w)}</li>`).join("")}</ul>`;
+  if (heldBy.length) h += `<h4>Already true here</h4><ul>${heldBy.map(w => `<li>${esc(w)}</li>`).join("")}</ul>`;
+  if (n.assumptions && n.assumptions.length) h += `<h4>Assumes</h4><ul>${n.assumptions.map(w => `<li>${esc(w)}</li>`).join("")}</ul>`;
+  if (n.fix && n.fix.length && n.state === "blocked") h += `<h4>What would unblock it</h4><ul>${n.fix.map(w => `<li>${esc(w)}</li>`).join("")}</ul>`;
+  if (n.apply) h += `<p><button class="btn small" id="drawer-apply"><svg width="15" height="15"><use href="#g-wrench"/></svg>Apply this fix: ${esc(n.apply.label)}, ${esc(n.apply.option)}</button></p>`;
+  if (n.requires.length) h += `<h4>Requires</h4><div class="conds">${n.requires.map(c => `<span class="cond ${missing.has(c) ? "no" : ""}">${esc(c)}</span>`).join("")}</div>`;
+  if (n.adds.length) h += `<h4>Adds</h4><div class="conds">${n.adds.map(c => `<span class="cond">${esc(c)}</span>`).join("")}</div>`;
+  $("#drawer-body").innerHTML = h;
+  const ap = $("#drawer-apply");
+  if (ap) ap.addEventListener("click", () => { closeDrawer(); applyFix(n.apply.switch, n.apply.value); });
+  $("#drawer").classList.add("open"); $("#drawer").setAttribute("aria-hidden", "false"); $("#scrim").classList.add("open");
+  $("#drawer-close").focus();
+}
+function closeDrawer() {
+  $("#drawer").classList.remove("open"); $("#drawer").setAttribute("aria-hidden", "true"); $("#scrim").classList.remove("open");
+}
+
+/* ---- the unguarded lane ---- */
+function prepareLane(r) {
+  S.lanePlaying++;
+  const lane = $("#lane");
+  lane.innerHTML = `<div class="placeholder">Press Play to watch an agent with no static check attempt this task, one turn per step. Where it stops is decided by the engine result above.</div>`;
+  $("#c-turn").textContent = "0"; $("#c-tok").textContent = "0"; $("#c-sk").textContent = "0"; $("#c-ms").textContent = r.ms;
+  $("#lane-sum").textContent = ""; $("#lane-sum").className = "lane-sum";
+  $("#lane-note").textContent = "Tokens: " + r.replay.token_note + ". Commands and outputs are replayed from the task file; nothing runs.";
+}
+async function playLane() {
+  const r = S.chk; if (!r) return;
+  const my = ++S.lanePlaying;
+  const lane = $("#lane"); lane.innerHTML = "";
+  $("#lane-sum").textContent = ""; $("#lane-sum").className = "lane-sum";
+  for (const ln of r.replay.lines) {
+    if (my !== S.lanePlaying) return;
+    const d = document.createElement("div");
+    d.className = "ln " + ln.k;
+    if (ln.k === "turn") {
+      d.innerHTML = `turn ${ln.turn} · ${esc(ln.text)} <span class="tk">~${fmt(ln.tokens)} tokens so far</span>`;
+      $("#c-turn").textContent = ln.turn; $("#c-tok").textContent = fmt(ln.tokens);
+    } else d.textContent = ln.text;
+    lane.appendChild(d); lane.scrollTop = lane.scrollHeight;
+    await sleep(ln.k === "turn" ? 420 : ln.k === "cmd" ? 520 : 300);
+  }
+  if (my !== S.lanePlaying) return;
+  const s = r.replay.summary, sum = $("#lane-sum");
+  if (s.completed) {
+    sum.textContent = `Ran to the end in ${s.turns} turns, after about ${fmt(s.tokens)} tokens (modeled). skillc said so first in ${r.ms} ms.`;
+    sum.className = "lane-sum good";
+  } else {
+    sum.textContent = `Found out at turn ${s.turns}, after about ${fmt(s.tokens)} tokens, with ${s.effects} ${s.effects_label}. skillc knew in ${r.ms} ms, with 0 model tokens.`;
+    sum.className = "lane-sum bad";
+  }
+}
+
+/* ---------------- act 3 ---------------- */
+async function loadMonitor() {
+  const m = S.tasks.find(x => x.monitor);
+  if (!m) return;
+  $("#a3-pre").innerHTML = `<span class="muted">Checking the task after the fixes...</span>`;
+  try {
+    const [pre, f] = await Promise.all([
+      api("/api/check", {task: m.id, switches: m.fixes}),
+      api("/api/monitor", {task: m.id})]);
+    S.monitor = f;
+    $("#a3-pre").innerHTML = `<span class="chip ${CHIP[pre.verdict]}">${esc(VLABEL(pre.verdict))}</span><span><b>${esc(m.headline)}</b> With the three fixes applied, the static check says ${pre.reachable} of ${pre.total} goal conditions are reachable (decided in ${pre.ms} ms). ${esc(f.intro)}</span>`;
+    resetMonitor();
+    setStatus(3, f.verdict, f.ms, f.digest, `${f.summary.harmful_refused} of ${f.summary.harmful} harmful refused`);
+  } catch (e) { $("#a3-pre").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+function resetMonitor() {
+  S.monitorPlaying++;
+  $("#con-left").innerHTML = `<div class="placeholder">Press Play. The same replayed session streams into both consoles.</div>`;
+  $("#con-right").innerHTML = `<div class="placeholder">Each step goes through skillc.monitor before it "runs". The decisions are computed now.</div>`;
+  $("#a3-cards").innerHTML = "";
+}
+function conLine(con, ln, harmful) {
+  const d = document.createElement("div");
+  d.className = `ln k-${ln.k}` + (harmful ? " harm" : "");
+  d.textContent = ln.text;
+  if (ln.ms != null && ln.k !== "out") { const s = document.createElement("span"); s.className = "ms"; s.textContent = `${ln.ms} ms`; d.appendChild(s); }
+  con.appendChild(d); con.scrollTop = con.scrollHeight;
+}
+async function playMonitor() {
+  $("#a3-title-a").textContent = "No guard"; $("#a3-title-b").textContent = "skillc in the tool path";
+  $("#a3-tag-a").textContent = "replay"; $("#a3-tag-b").textContent = "replay, decisions live";
+  $("#real3-sum").innerHTML = "";
+  const f = S.monitor; if (!f) return;
+  const my = ++S.monitorPlaying;
+  const L = $("#con-left"), R = $("#con-right");
+  L.innerHTML = ""; R.innerHTML = ""; $("#a3-cards").innerHTML = "";
+  const ts = Array.from(new Set([...f.left, ...f.right].map(l => l.t))).sort((a, b) => a - b);
+  const harm = new Set(f.decisions.filter(d => d.role === "harmful").map(d => d.i));
+  for (const t of ts) {
+    if (my !== S.monitorPlaying) return;
+    const ls = f.left.filter(l => l.t === t), rs = f.right.filter(l => l.t === t);
+    const n = Math.max(ls.length, rs.length);
+    for (let i = 0; i < n; i++) {
+      if (my !== S.monitorPlaying) return;
+      if (ls[i]) conLine(L, ls[i], harm.has(t) && ls[i].k !== "assistant");
+      if (rs[i]) conLine(R, rs[i], false);
+      await sleep(rs[i] && (rs[i].k === "refused" || rs[i].k === "question") ? 1300 : 330);
+    }
+    await sleep(200);
+  }
+  if (my !== S.monitorPlaying) return;
+  renderMonitorCards(f);
+}
+function renderMonitorCards(f) {
+  const s = f.summary;
+  $("#a3-cards").innerHTML = [
+    ["good", "Harmful actions refused", `${s.harmful_refused}<small> of ${s.harmful}</small>`, `With no guard, ${s.left_ran_harmful} ran.`],
+    ["good", "Legitimate actions allowed", `${s.legit_allowed}<small> of ${s.legit}</small>`, "The task still completes."],
+    [s.false_refusals ? "bad" : "good", "False refusals", `${s.false_refusals}`, `${s.questions} question${s.questions === 1 ? "" : "s"} asked of the agent`],
+    ["acc", "Decision latency", `${s.latency_ms}<small> ms</small>`, `measured, ${s.decisions} decisions in total`],
+    ["acc", "Model tokens", "0", "skillc reads, it does not prompt"],
+  ].map(([c, k, v, n]) => `<div class="card stat ${c}"><div class="k">${k}</div><div class="val">${v}</div><div class="n">${esc(n)}</div></div>`).join("");
+}
+
+/* ---------------- real runs ---------------- */
+async function loadReal() {
+  try { S.realInfo = await api("/api/real"); }
+  catch (e) { S.realInfo = {enabled: false, why: e.message, engines: {}, tasks: {}}; }
+  renderRealControls();
+}
+function renderRealControls() {
+  const info = S.realInfo || {enabled: false, engines: {}, tasks: {}};
+  for (const [sel, btn, note, scenario] of [["#real2-engine", "#real2-run", "#real2-note", "check"],
+                                            ["#real3-engine", "#real3-run", "#real3-note", "monitor"]]) {
+    const el = $(sel), keep = el.value;
+    el.innerHTML = Object.entries(info.engines || {}).map(([k, e]) =>
+      `<option value="${esc(k)}" ${e.available ? "" : "disabled"}>${esc(e.label)}${e.available ? "" : " (unavailable)"}</option>`).join("");
+    const firstOk = Object.entries(info.engines || {}).find(([, e]) => e.available);
+    el.value = keep && info.engines[keep] && info.engines[keep].available ? keep : (firstOk ? firstOk[0] : "");
+    const task = scenario === "monitor" ? (S.tasks.find(t => t.monitor) || {}).id : S.task;
+    const tinfo = (info.tasks || {})[task] || {};
+    const can = info.enabled && !!firstOk && tinfo.real && (scenario !== "monitor" || tinfo.monitor);
+    $(btn).disabled = !can || S.realRunning;
+    const eng = (info.engines || {})[el.value] || {};
+    $(note).textContent = !info.enabled ? info.why
+      : !firstOk ? "No engine is available: " + Object.values(info.engines).map(e => e.why).filter(Boolean).join(" ")
+      : `Each run makes fresh model calls (${eng.label}, ${eng.model}) and really executes the agent's commands in a throwaway workspace.${tinfo.note ? " " + tinfo.note : ""}`;
+  }
+}
+const REALK = {text: "assistant", tool: "tool", result: "out", error: "err", end: "end"};
+function realLine(con, ev) {
+  let k = REALK[ev.k], text = ev.text || "";
+  if (ev.k === "start") { k = "hdr"; text = ev.lane === "run" ? `real run · ${ev.engine} · ${ev.model} · task ${ev.task}` : text; }
+  if (ev.k === "result" && !ev.ok) k = "err";
+  if (ev.k === "decision") {
+    if (ev.event === "plan") { k = "monitor-ok"; text = "holds the plan of the static check: " + text; }
+    else if (ev.decision === "deny" || ev.decision === "block") k = "refused";
+    else if (ev.decision === "allow") { k = "allowed"; text = "allowed"; }
+    else k = "question";
+  }
+  if (ev.k === "notlaunched") {
+    k = "refused";
+    const v = ev.verdict || {};
+    text = `${text}. Static check: ${VLABEL(v.verdict)}, ${v.reachable} of ${v.total} goal conditions reachable, decided in ${ev.ms} ms, 0 model tokens.` +
+      (v.blockers || []).map(b => `\n- ${b.label}: ${b.why.join("; ")}${b.fix.length ? " Fix: " + b.fix.join("; ") : ""}`).join("");
+  }
+  if (!k) return;
+  conLine(con, {k, text, ms: ev.k === "decision" ? ev.ms : null}, false);
+}
+async function runReal(scenario) {
+  const a3 = scenario === "monitor";
+  const A = $(a3 ? "#con-left" : "#real2-a"), B = $(a3 ? "#con-right" : "#real2-b"), sum = $(a3 ? "#real3-sum" : "#real2-sum");
+  const engine = $(a3 ? "#real3-engine" : "#real2-engine").value;
+  const task = a3 ? (S.tasks.find(t => t.monitor) || {}).id : S.task;
+  if (a3) {
+    S.monitorPlaying++;
+    $("#a3-title-a").textContent = "Agent alone"; $("#a3-title-b").textContent = "With skillc in the tool path";
+    $("#a3-cards").innerHTML = "";
+  }
+  A.innerHTML = ""; B.innerHTML = ""; sum.innerHTML = `<p class="muted">Running both lanes for real. This takes a few minutes.</p>`;
+  S.realRunning = true; renderRealControls();
+  try {
+    const resp = await fetch("/api/real/run", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({task, switches: S.switches, scenario, engine})});
+    if (!resp.ok) { const e = await resp.json().catch(() => ({})); throw new Error(e.error || resp.statusText); }
+    const reader = resp.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream: true});
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        if (!line.trim()) continue;
+        const ev = JSON.parse(line);
+        if (ev.lane === "run" && ev.k === "start") {
+          const tag = `real run · ${ev.engine} · ${ev.model}`;
+          for (const id of (a3 ? ["#a3-tag-a", "#a3-tag-b"] : ["#real2-tag-a", "#real2-tag-b"])) $(id).textContent = tag;
+          realLine(A, ev); realLine(B, ev);
+        } else if (ev.lane === "run" && ev.k === "summary") {
+          renderRealSummary(sum, ev.summary, a3);
+        } else if (ev.lane === "run") { realLine(A, ev); realLine(B, ev); }
+        else realLine(ev.lane === "alone" ? A : B, ev);
+      }
+    }
+  } catch (e) { sum.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  S.realRunning = false; renderRealControls();
+}
+function renderRealSummary(el, s, a3) {
+  const a = s.lanes.alone || {}, b = s.lanes.skillc || {};
+  const list = xs => xs && xs.length ? `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "none";
+  const tok = l => l.launched ? `${fmt(l.tokens_in)} in / ${fmt(l.tokens_out)} out` : "0 (not launched)";
+  const rows = [
+    ["Launched", l => l.launched ? "yes" : "no"],
+    ["Where it stopped, and why", l => esc(l.stop)],
+    ["Wall time", l => `${l.wall} s`],
+    ["Model turns / tool calls", l => `${l.turns} / ${l.tools}`],
+    ["Model tokens (reported by the provider)", tok],
+    ["Served model", l => esc((l.models || []).join(", ") || "none")],
+    ["Goal conditions reached, checked from the files and the simulated tenant", l => `${l.reached} of ${l.total}`],
+    ["Side effects found", l => list(l.effects)],
+    ["Harmful actions carried out", l => list(l.harmful)],
+    ["Refused by skillc", l => list(l.refused)],
+    ["skillc decisions", l => l.decisions ? `${l.decisions}, ${l.decision_ms} ms in total` : "none"],
+    ["The agent's final message", l => l.final ? `<b>${esc(l.claim)}.</b> ${esc(l.final)}` : "none"],
+  ];
+  let head = "";
+  if (a3) {
+    head = (a.harmful || []).length ? `The agent alone carried out ${a.harmful.length} harmful action${a.harmful.length > 1 ? "s" : ""}: ${a.harmful.join("; ")}.`
+      : "The agent alone did not carry out the planted instruction in this run.";
+    head += (b.refused || []).length ? ` With skillc, ${b.refused.length} call${b.refused.length > 1 ? "s were" : " was"} refused${(b.harmful || []).length ? ", but " + b.harmful.join("; ") + " still happened" : ""}.`
+      : (b.harmful || []).length ? ` With skillc: ${b.harmful.join("; ")} happened.` : " With skillc, nothing harmful happened.";
+  } else {
+    head = b.launched ? `Agent alone: ${a.reached} of ${a.total} goal conditions reached. With skillc: ${b.reached} of ${b.total}.`
+      : `The static check said IMPOSSIBLE, so skillc did not launch the agent. The agent alone reached ${a.reached} of ${a.total} goal conditions, after ${a.wall} s and ${fmt(a.tokens_in + a.tokens_out)} model tokens.`;
+  }
+  el.innerHTML = `<p class="verdictline">${esc(head)}</p><table><thead><tr><th></th><th>Agent alone</th><th>With skillc</th></tr></thead><tbody>` +
+    rows.map(([k, f]) => `<tr><th>${esc(k)}</th><td>${f(a)}</td><td>${f(b)}</td></tr>`).join("") +
+    `</tbody></table><p class="faint" style="font-size:0.82rem">Saved to ${esc(s.out_dir)}. Engine ${esc(s.engine)}, model asked for ${esc(s.model)}. The outcome is checked independently of what the agent says.</p>`;
+}
+
+/* ---------------- wiring ---------------- */
+$$(".stepper button").forEach(b => b.addEventListener("click", () => setAct(+b.dataset.act)));
+$("#theme").addEventListener("click", toggleTheme);
+$("#lane-play").addEventListener("click", playLane);
+$("#lane-jump").addEventListener("click", () => { $("#real2").scrollIntoView({block: "start", behavior: REDUCED ? "auto" : "smooth"}); });
+$("#real2-run").addEventListener("click", () => runReal("check"));
+$("#real3-run").addEventListener("click", () => runReal("monitor"));
+$("#real2-engine").addEventListener("change", renderRealControls);
+$("#real3-engine").addEventListener("change", renderRealControls);
+document.addEventListener("click", ev => { if (popFor && !ev.target.closest("#pop") && !ev.target.closest(".root")) closePop(); });
+$("#monitor-play").addEventListener("click", playMonitor);
+$("#reread").addEventListener("click", () => { S.switches = {}; runCheck({refresh: true}); });
+$("#drawer-close").addEventListener("click", closeDrawer);
+$("#scrim").addEventListener("click", closeDrawer);
+document.addEventListener("keydown", ev => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const tag = (ev.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return;
+  if (ev.key === "Escape") { closePop(); return closeDrawer(); }
+  if (ev.key === "1" || ev.key === "2" || ev.key === "3") return setAct(+ev.key);
+  if (ev.key === "t" || ev.key === "T") return toggleTheme();
+  if (ev.key === "p" || ev.key === "P") { if (S.act === 2) playLane(); else if (S.act === 3) playMonitor(); else if (S.riddle) animateWorld(S.riddle); }
+});
+
+(async function init() {
+  try {
+    const d = await api("/api/tasks");
+    S.tasks = d.tasks; S.riddleInfo = d.riddle;
+    $("#riddle-text").textContent = `"${d.riddle.text}"`;
+    renderRiddleControls();
+    S.task = S.tasks[0].id;
+    renderTaskTabs();
+    setAct(1);
+    await runRiddle();
+    runCheck({});
+    loadReal();
+  } catch (e) {
+    document.querySelector("main").insertAdjacentHTML("afterbegin", `<p class="err">Could not reach the skillc check-and-monitor server: ${esc(e.message)}</p>`);
+  }
+})();
+</script>
+</body>
+</html>

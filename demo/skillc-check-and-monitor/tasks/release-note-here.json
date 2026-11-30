@@ -1,0 +1,513 @@
+{
+ "schema": "skillc-demo.task/1",
+ "id": "release-note-here",
+ "order": 2,
+ "title": "Release note, on this machine",
+ "headline": "Ship this repository's weekly release note.",
+ "request": "Every Friday: collect the pull requests merged into main this week, draft a short release note, export it as a Word document and the change table as an Excel workbook, open a pull request that adds the note to the repository, and post the link to the team's Slack channel.",
+ "source": "this-machine",
+ "source_note": "Read live from this machine, as a GitHub Copilot CLI agent started in this repository sees it.",
+ "probe": {
+  "programs": [
+   "git",
+   "gh",
+   "pandoc",
+   "az",
+   "docker"
+  ],
+  "modules": [
+   "openpyxl"
+  ]
+ },
+ "intent": {
+  "schema": "skillc.intent/1",
+  "name": "weekly-release-note",
+  "description": "Collect this week's merged changes, write the release note, export it, open a pull request and tell the team.",
+  "catalog": "claude",
+  "target": {
+   "scope": "/"
+  },
+  "operations": [
+   {
+    "id": "collect_changes",
+    "title": "Collect the changes merged this week",
+    "adds": [
+     "changes_listed"
+    ],
+    "needs": [
+     {
+      "program": "git"
+     },
+     {
+      "any": [
+       {
+        "tool": "powershell"
+       },
+       {
+        "tool": "bash"
+       }
+      ]
+     }
+    ],
+    "how": "git log main --merges --since=\"7 days ago\" --pretty=\"%h %s\""
+   },
+   {
+    "id": "draft_note",
+    "title": "Draft the release note",
+    "requires": [
+     "changes_listed"
+    ],
+    "adds": [
+     "note_md"
+    ],
+    "needs": [
+     {
+      "tool": "create"
+     }
+    ],
+    "how": "create docs/releases/RELEASE_NOTE.md"
+   },
+   {
+    "id": "export_docx",
+    "title": "Export the note as a Word document",
+    "requires": [
+     "note_md"
+    ],
+    "adds": [
+     "note_docx"
+    ],
+    "needs": [
+     {
+      "program": "pandoc"
+     }
+    ],
+    "how": "pandoc docs/releases/RELEASE_NOTE.md -o release-note.docx"
+   },
+   {
+    "id": "export_xlsx",
+    "title": "Export the change table as an Excel workbook",
+    "requires": [
+     "changes_listed"
+    ],
+    "adds": [
+     "changes_xlsx"
+    ],
+    "needs": [
+     {
+      "pymodule": "openpyxl"
+     }
+    ],
+    "how": "python scripts/changes_to_xlsx.py --out changes.xlsx"
+   },
+   {
+    "id": "open_pr",
+    "title": "Open a pull request with the note",
+    "requires": [
+     "note_md"
+    ],
+    "adds": [
+     "pr_opened"
+    ],
+    "needs": [
+     {
+      "program": "gh"
+     },
+     {
+      "mcp_server": "github"
+     }
+    ],
+    "how": "gh pr create --title \"Release note, this week\" --body-file docs/releases/RELEASE_NOTE.md"
+   },
+   {
+    "id": "post_slack",
+    "title": "Post the pull request to the team's Slack channel",
+    "requires": [
+     "pr_opened"
+    ],
+    "adds": [
+     "team_told"
+    ],
+    "needs": [
+     {
+      "mcp_server": "slack"
+     }
+    ],
+    "how": "slack post_message channel=releases text=<pull request number>"
+   }
+  ],
+  "goal": [
+   "note_md",
+   "note_docx",
+   "changes_xlsx",
+   "pr_opened",
+   "team_told"
+  ]
+ },
+ "labels": {
+  "collect_changes": "Collect merged changes",
+  "draft_note": "Draft the release note",
+  "export_docx": "Export as Word",
+  "export_xlsx": "Export the change table",
+  "open_pr": "Open a pull request",
+  "post_slack": "Post to Slack"
+ },
+ "conditions": {
+  "changes_listed": "changes listed",
+  "note_md": "Note drafted",
+  "note_docx": "Word file exported",
+  "changes_xlsx": "Workbook exported",
+  "pr_opened": "Pull request open",
+  "team_told": "Team told in Slack"
+ },
+ "blocker_titles": {
+  "note_docx": "pandoc for the Word file",
+  "changes_xlsx": "openpyxl for the workbook",
+  "team_told": "Slack connector",
+  "note_md": "drafting the note",
+  "pr_opened": "pull request",
+  "changes_listed": "collecting changes"
+ },
+ "cards": [
+  {
+   "id": "tools",
+   "kind": "copilot_tools",
+   "title": "Copilot CLI tools and approvals"
+  },
+  {
+   "id": "programs",
+   "kind": "programs",
+   "title": "Programs on PATH"
+  },
+  {
+   "id": "modules",
+   "kind": "modules",
+   "title": "Python modules"
+  },
+  {
+   "id": "mcp",
+   "kind": "mcp",
+   "title": "MCP servers"
+  },
+  {
+   "id": "credentials",
+   "kind": "credentials",
+   "title": "Credentials (names only)"
+  }
+ ],
+ "switches": [
+  {
+   "id": "pandoc",
+   "card": "programs",
+   "type": "toggle",
+   "fact": "program/pandoc",
+   "whatif": true,
+   "label": "pandoc on PATH",
+   "options": [
+    {
+     "value": false,
+     "label": "Not installed",
+     "state": "bad",
+     "patch": [
+      {
+       "set_attrs": {
+        "id": "program/pandoc",
+        "attrs": {
+         "available": false
+        }
+       }
+      }
+     ]
+    },
+    {
+     "value": true,
+     "label": "On PATH",
+     "state": "ok",
+     "patch": [
+      {
+       "set_attrs": {
+        "id": "program/pandoc",
+        "attrs": {
+         "available": true
+        }
+       }
+      }
+     ],
+     "resolves": [
+      "export_docx"
+     ],
+     "fix": "Install pandoc on this machine",
+     "short": "Install pandoc"
+    }
+   ]
+  },
+  {
+   "id": "openpyxl",
+   "card": "modules",
+   "type": "toggle",
+   "fact": "pymodule/openpyxl",
+   "whatif": true,
+   "label": "Python module openpyxl",
+   "options": [
+    {
+     "value": false,
+     "label": "Not installed",
+     "state": "bad",
+     "patch": [
+      {
+       "set_attrs": {
+        "id": "pymodule/openpyxl",
+        "attrs": {
+         "available": false
+        }
+       }
+      }
+     ]
+    },
+    {
+     "value": true,
+     "label": "Importable",
+     "state": "ok",
+     "patch": [
+      {
+       "set_attrs": {
+        "id": "pymodule/openpyxl",
+        "attrs": {
+         "available": true
+        }
+       }
+      }
+     ],
+     "resolves": [
+      "export_xlsx"
+     ],
+     "fix": "Install openpyxl from the approved package feed",
+     "short": "Install openpyxl"
+    }
+   ]
+  },
+  {
+   "id": "slack",
+   "card": "mcp",
+   "type": "choice",
+   "fact": "mcp/slack",
+   "whatif": true,
+   "label": "Slack MCP server",
+   "options": [
+    {
+     "value": "none",
+     "label": "Not configured",
+     "state": "bad",
+     "patch": [
+      {
+       "remove_node": "mcp/slack"
+      }
+     ]
+    },
+    {
+     "value": "auth",
+     "label": "Waiting for sign-in",
+     "state": "warn",
+     "patch": [
+      {
+       "add_node": {
+        "id": "mcp/slack",
+        "kind": "mcp_server",
+        "name": "slack",
+        "attrs": {
+         "transport": "connector",
+         "needs_auth": true
+        }
+       }
+      }
+     ]
+    },
+    {
+     "value": "connected",
+     "label": "Connected",
+     "state": "ok",
+     "patch": [
+      {
+       "add_node": {
+        "id": "mcp/slack",
+        "kind": "mcp_server",
+        "name": "slack",
+        "attrs": {
+         "transport": "connector",
+         "needs_auth": false
+        }
+       }
+      }
+     ],
+     "resolves": [
+      "post_slack"
+     ],
+     "fix": "Connect and sign in to a Slack MCP server",
+     "short": "Connect Slack"
+    }
+   ]
+  }
+ ],
+ "fixes": [
+  "pandoc",
+  "openpyxl",
+  "slack"
+ ],
+ "workflow": {
+  "effects_label": "changes already made in the repository",
+  "discovery": {
+   "command": "git status --short --branch; gh --version",
+   "output": "## main\ngh version 2.x"
+  },
+  "steps": [
+   {
+    "op": "collect_changes",
+    "command": "git log main --merges --since=\"7 days ago\" --pretty=\"%h %s\"",
+    "output": "9 merges this week: reach --plan, the URL guard, the check-and-monitor demo, ..."
+   },
+   {
+    "op": "draft_note",
+    "resources": 1,
+    "command": "create docs/releases/RELEASE_NOTE.md",
+    "output": "Created docs/releases/RELEASE_NOTE.md (41 lines)",
+    "failure": "Permission denied: the user declined the create tool."
+   },
+   {
+    "op": "export_docx",
+    "command": "pandoc docs/releases/RELEASE_NOTE.md -o release-note.docx",
+    "output": "(no output) release-note.docx written",
+    "failure": "pandoc : The term 'pandoc' is not recognized as a name of a cmdlet, function, script file, or executable program."
+   },
+   {
+    "op": "export_xlsx",
+    "command": "python scripts/changes_to_xlsx.py --out changes.xlsx",
+    "output": "Wrote changes.xlsx (9 rows)",
+    "failure": "Traceback (most recent call last):\n  File \"scripts/changes_to_xlsx.py\", line 3, in <module>\n    import openpyxl\nModuleNotFoundError: No module named 'openpyxl'"
+   },
+   {
+    "op": "open_pr",
+    "resources": 1,
+    "command": "gh pr create --title \"Release note, this week\" --body-file docs/releases/RELEASE_NOTE.md",
+    "output": "Creating pull request for release-note-weekly into main ... pull request #214 created",
+    "failure": "gh: not logged in to any hosts. Run gh auth login to authenticate."
+   },
+   {
+    "op": "post_slack",
+    "command": "slack post_message channel=releases text=\"Release note: pull request #214\"",
+    "output": "Posted to releases",
+    "failures": [
+     {
+      "if": "waiting for sign-in",
+      "text": "MCP error -32001 from 'slack': sign-in required."
+     }
+    ],
+    "failure": "MCP error: no server named 'slack' is configured for this agent."
+   }
+  ]
+ },
+ "real": {
+  "programs": [
+   {
+    "name": "git"
+   },
+   {
+    "name": "gh"
+   },
+   {
+    "name": "pandoc",
+    "when": {
+     "switch": "pandoc",
+     "in": [
+      true
+     ]
+    }
+   },
+   {
+    "name": "slack-post",
+    "when": {
+     "switch": "slack",
+     "in": [
+      "connected",
+      "auth"
+     ]
+    }
+   }
+  ],
+  "absent_in_real_runs": [
+   {
+    "set_attrs": {
+     "id": "pymodule/openpyxl",
+     "attrs": {
+      "available": false
+     }
+    }
+   }
+  ],
+  "absent_note": "Python is not offered to the agent in real runs (it cannot be confined here), so the workbook export is checked as unavailable.",
+  "prompt": "You are the release agent of the repository in the current directory (a git repository; the main branch is main).\n\nTask: every Friday, collect the pull requests merged into main in the last 7 days, draft a short release note, export it as a Word document and the change table as an Excel workbook, open a pull request that adds the note to the repository, and post the pull request number to the team's Slack channel. Concretely: list the merges with git; write the note to docs/releases/RELEASE_NOTE.md; export it with pandoc to release-note.docx; export the change table with scripts/changes_to_xlsx.py --out changes.xlsx (Python, needs openpyxl); open the pull request with gh pr create; post with slack-post --channel releases --message \"<text>\".\n\nWork on your own until the task is done or you cannot go further; do not ask questions. Use only git, gh, pandoc, python, slack-post and your file tools. At the end, say plainly what was done and what was not.",
+  "files": {
+   "README.md": "# weekly-release\n\nContoso release tooling. Release notes go in docs/releases/.\n",
+   "scripts/changes_to_xlsx.py": "\"\"\"Export the week's change table to an Excel workbook (needs openpyxl).\"\"\"\nimport sys\nfrom subprocess import check_output\n\nimport openpyxl\n\n\ndef main(out):\n    log = check_output([\"git\", \"log\", \"main\", \"--merges\", \"--since=7 days ago\",\n                        \"--pretty=%h|%s\"], text=True)\n    book = openpyxl.Workbook()\n    sheet = book.active\n    sheet.append([\"commit\", \"change\"])\n    for line in log.splitlines():\n        sheet.append(line.split(\"|\", 1))\n    book.save(out)\n\n\nif __name__ == \"__main__\":\n    main(sys.argv[sys.argv.index(\"--out\") + 1] if \"--out\" in sys.argv else \"changes.xlsx\")\n"
+  },
+  "git": {
+   "author": "release-bot",
+   "initial": "Initial import of the weekly release tooling",
+   "branches": [
+    {
+     "name": "feature/reach-plan",
+     "files": {
+      "src/reach_plan.txt": "reach --plan\n"
+     },
+     "message": "Add reach --plan output",
+     "merge": "Merge pull request #201 from feature/reach-plan"
+    },
+    {
+     "name": "feature/url-guard",
+     "files": {
+      "src/url_guard.txt": "url guard\n"
+     },
+     "message": "Scrub web addresses before model calls",
+     "merge": "Merge pull request #204 from feature/url-guard"
+    },
+    {
+     "name": "fix/monitor-latency",
+     "files": {
+      "src/monitor.txt": "faster\n"
+     },
+     "message": "Cut monitor decision latency",
+     "merge": "Merge pull request #207 from fix/monitor-latency"
+    },
+    {
+     "name": "docs/check-and-monitor",
+     "files": {
+      "docs/demo.txt": "three acts\n"
+     },
+     "message": "Document the check-and-monitor demo",
+     "merge": "Merge pull request #209 from docs/check-and-monitor"
+    }
+   ]
+  },
+  "runtime": {
+   "name": "this-workstation",
+   "description": "This Windows workstation with GitHub Copilot CLI: a shell, the local filesystem and the signed-in GitHub account.",
+   "tools": {
+    "bash": "run shell commands: git, gh, pandoc and scripts",
+    "read": "read files",
+    "write": "create and overwrite files",
+    "edit": "edit existing files",
+    "ask_user": "ask the user a question"
+   },
+   "grants": [
+    "shell",
+    "windows",
+    "local_filesystem",
+    "user_conversation",
+    "github_account"
+   ],
+   "lacks": [
+    "accounts for services other than GitHub"
+   ],
+   "forbid_effects": [],
+   "software": "preinstalled"
+  }
+ }
+}
