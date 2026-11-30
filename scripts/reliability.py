@@ -1683,15 +1683,25 @@ def _set_dir(name: str) -> Path:
 
 
 def prepare4(out: Path, set_dir: Path, arms: list[str] | None = None,
-             samples: int | None = None) -> None:
+             samples: int | None = None, model: str | None = None,
+             exact_samples: int | None = None) -> None:
     """Freeze the Addendum E arms on `set_dir`: every round-1 prompt (sha256), the
-    manifest, the implementation hashes.  No model call and no truth file is read."""
+    manifest, the implementation hashes.  No model call and no truth file is read.
+    Optional (scripts/ce_input.py): `model` replaces the deployment of every model
+    arm; `exact_samples` sets the sample count of every multi-sample arm (may exceed
+    the default 3).  Left at None, behaviour is unchanged."""
     out.mkdir(parents=True, exist_ok=False)
     rt = load_runtime(str(MANIFEST))
     meta = read_json(set_dir / "cases.json")
     chosen = {a: ARMS4[a] for a in (arms or ARMS4)}
     if samples is not None:
         chosen = {a: (k, m, n if n == 1 else min(n, samples), v, r)
+                  for a, (k, m, n, v, r) in chosen.items()}
+    if exact_samples is not None:
+        chosen = {a: (k, m, n if n == 1 else exact_samples, v, r)
+                  for a, (k, m, n, v, r) in chosen.items()}
+    if model is not None:
+        chosen = {a: (k, m if m is None else model, n, v, r)
                   for a, (k, m, n, v, r) in chosen.items()}
     from skillc.frontend.reqllm import reqllm_messages
     rel_set = set_dir.relative_to(ROOT).as_posix() if set_dir.is_relative_to(ROOT) \
@@ -1959,12 +1969,15 @@ def _union_row(rows_by: dict, comps: tuple, case: str, s: int, arms4: dict) -> d
             "refuted_by": [a for a, x in vs.items() if x == "IMPOSSIBLE"], "witness": wit}
 
 
-def score4(out: Path) -> None:
+def score4(out: Path, truth_dir: Path | None = None) -> None:
+    """`truth_dir` (optional, scripts/ce_input.py): read truth there instead of
+    <set>/truth, for a derived set that has no truth of its own."""
     frozen = read_json(out / "frozen.json")
     arms4 = _arms4(frozen)
     set_dir = ROOT / frozen["set"]
     rt = load_runtime(str(out / "runtime.json"))
-    tdocs = {c["case"]: read_json(set_dir / "truth" / f"{c['case']}.json")
+    truth_dir = set_dir / "truth" if truth_dir is None else truth_dir
+    tdocs = {c["case"]: read_json(truth_dir / f"{c['case']}.json")
              for c in frozen["cases"]}
     truth = {c: TRUTH_MAP[d["verdict"]] for c, d in tdocs.items()}
     kinds = {c["case"]: c["kind"] for c in frozen["cases"]}
