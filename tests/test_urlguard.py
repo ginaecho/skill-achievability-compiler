@@ -121,3 +121,12 @@ def test_every_benchmark_document_scrubs_clean(folder):
     for doc in docs:
         out, _ = scrub(doc.read_text(encoding="utf-8"))
         assert not find_urls(out), doc.name
+
+
+def test_decorator_at_line_start_is_not_an_address_but_a_real_one_still_is():
+    code = "```python\n@router.get(\"/items\")\ndef f(): ...\n```\n@spaces.GPU(duration=60)\n"
+    body, table = guarded_body({"messages": [{"role": "user", "content": code}]})
+    assert json.loads(body)["messages"][0]["content"] == code and not table
+    body, table = guarded_body({"messages": [{"role": "user",
+                                              "content": "x\nmail n@router.example.org now"}]})
+    assert "router.example.org" not in body.decode() and table

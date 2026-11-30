@@ -110,5 +110,23 @@ def guarded_body(payload: dict) -> tuple[bytes, dict[str, str]]:
     """Scrub a whole request payload, check it, and serialise it."""
     table: dict[str, str] = {}
     clean = scrub_json(payload, table)
-    assert_clean(json.dumps(clean, ensure_ascii=False))
+    # Check the strings the model will read, not the serialised bytes.  In the JSON
+    # text a line break is the two characters backslash-n, so a line that starts
+    # with "@name.attr" (a Python decorator) would read as an e-mail address.
+    for text in _strings(clean):
+        assert_clean(text)
     return json.dumps(clean).encode(), table
+
+
+def _strings(value):
+    """Every string inside a JSON-like value, keys included."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, list):
+        for v in value:
+            yield from _strings(v)
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            if isinstance(k, str):
+                yield k
+            yield from _strings(v)

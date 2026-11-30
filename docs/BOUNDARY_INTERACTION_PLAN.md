@@ -219,3 +219,13 @@ the pending calls.
   one request, so the manifest and the document still refer to the same host.
 - The same base appears in several families, so the families are not
   independent samples.
+
+
+## Amendment 1 (2026-11-30, before any scored result)
+
+The first start of this run was stopped after a few minutes and its folder was set
+aside unread: no verdict was scored and no truth file was opened. The URL guard had
+refused two set2 documents (c017 and c020). A line that starts with a Python decorator
+looked like an e-mail address in the serialised request. The guard now checks the
+strings the model reads (`src/skillc/frontend/urlguard.py`, with a test). No prompt,
+arm, metric or bar changed. The run starts again from `prepare` in a new folder.
