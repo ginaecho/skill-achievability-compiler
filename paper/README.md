@@ -327,8 +327,7 @@ Figure 4 (`fig_skillc_tokens.pdf`, token ledger and break-even model),
 Table 1 (`skillc_task_table.tex`, every task and model) and
 `skillc_value_numbers.tex`. It stops if the pooled counts differ from the
 frozen 119/14/5/0. The historical `make_eval_figures.py` generates neither.
-Then build `skillachievability.tex` as below; `main_submission.tex` includes
-the same source and should be rebuilt when its PDF is distributed.
+Then build `skillachievability.tex` as below.
 
 ## Source of truth for the core rules
 
@@ -465,7 +464,8 @@ revised documents (figure numbering, Table 1, the workflow figure), the
 documents and the revision notes are current.
 
 `MLADS_AGENT_Submission.docx` is the canonical implementation-focused technical-talk
-proposal adapted from `main_submission.pdf` and repository evidence using the
+proposal adapted from the submission manuscript (`main_submission.pdf`, since
+removed from this directory) and repository evidence using the
 supplied December 2026 MLADS Word template.
 `MLADS_AGENT_Submission.pdf` is its rendered preview. The Word document follows the
 template's Introduction, Related Work, Methodology, Data, Results, and
@@ -563,8 +563,6 @@ not reproduce.
 Set-Location paper
 xelatex --disable-installer -halt-on-error -interaction=nonstopmode skillachievability.tex
 xelatex --disable-installer -halt-on-error -interaction=nonstopmode skillachievability.tex
-xelatex --disable-installer -halt-on-error -interaction=nonstopmode main_submission.tex
-xelatex --disable-installer -halt-on-error -interaction=nonstopmode main_submission.tex
 ```
 
 Requires a TeX Live with `mathpartir` (`texlive-science`) and the usual
