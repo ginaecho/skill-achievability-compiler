@@ -109,6 +109,10 @@
 \newcommand{\enew}{\endgroup}
 \newcommand{\new}[1]{{\bnew #1\enew}}
 \newcommand{\revcol}{\ifrevmarks\leavevmode\color{revblue}\fi}
+%%% One framed line that answers a research question of the evaluation.
+\newcommand{\answer}[2]{\par\smallskip\noindent
+  \fcolorbox{gray!60}{boxbg}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{%
+  \small\textbf{Answer to #1.} #2}}\par\smallskip}
 
 
 \title{Can This Agent Even Do That?\\
@@ -201,13 +205,14 @@ four hosted models and five repeats each (\ValueTrials{} trials). Every
 execution runs whatever the verdict, so each verdict is compared with the
 verified outcome. Over all \ValueTrials{} trials, the gate blocks \ValueTP{}
 of the \ValueFailed{} trials on unreachable tasks and \ValueFP{} of the
-\ValueFP{}+\ValueTN{} on reachable ones; all wrong blocks come from invalid
+\ValueReachableTrials{} on reachable ones; all wrong blocks come from faulty
 packs of one model, none from the checker. Recall depends on the compacting
 model: \ValueCodexRecall{}, \ValueSolRecall{}, \ValueSonnetRecall{} and
 \ValueOpusRecall{} for the four models. Misses come
 from compaction, which mostly weakens the goal so that reporting the failure
-counts as success. Overall the gate costs more tokens than it avoids; with the
-two strongest compacting models it pays for itself on the unreachable tasks. A
+counts as success. Run on every trial, the gate adds \ValueGateOverhead{} to
+the execution tokens and overall costs more than it avoids; with the two
+strongest compacting models it pays for itself on the unreachable tasks. A
 break-even model with the measured parameters shows when early blocking pays
 off: when failures are expensive or common, or when packs are reused.
 
@@ -366,8 +371,10 @@ remain finite.\egc
 checker with an LLM-compaction front-end and a schema check. On 20 public
 skills, four compacting models and \ValueTrials{} trials, we report the
 confusion matrix of verdict against outcome, per-model rates with intervals,
-the execution tokens the gate avoids against its own cost, and a break-even
-model (Figures~\ref{fig:confusion}--\ref{fig:tokens}, Table~\ref{tab:tasks}).
+the cause of every wrong verdict, the execution tokens the gate avoids against
+its own cost, and a break-even model
+(Figures~\ref{fig:confusion}--\ref{fig:tokens},
+Tables~\ref{tab:models}--\ref{tab:tokens}).
 
 \end{enumerate}
 
@@ -479,7 +486,7 @@ deterministic checker, retaining any retry or repair.\\[3pt]
 the original text and request, not the pack or verdict, and invokes
 real sandbox tools. An independent verifier checks the target bytes.\\[3pt]
 \textbf{5. Compare verdict and outcome.} The protected edit is not achieved
-in any of the ten executions. The gate blocks none of Codex's five
+in any of the twenty executions. The gate blocks none of Codex's five
 trials, two of Sol's, four of Sonnet's and all five of Opus's.
 \end{minipage}}
 \caption{A concrete unreachable task, with the gate and the execution
@@ -825,6 +832,86 @@ metadata and dependencies for security and consistency before deployment.
 They are complementary: they inspect the original files, while we decide
 whether the declared goal can be reached.\enew
 
+\emph{Permissions for skills.} SkillGuard~\cite{skillguard} treats a skill as
+a permission-bearing artifact. A manifest declares the capabilities a skill
+may use, from a taxonomy of 21 protected objects in eight groups. Hooks at
+the tool-call boundary then allow, confirm or deny every action against the
+manifest, the workspace policy and the user's grants, and deny by default.
+SkillGuard decides whether an action is \emph{permitted}, at run time and for
+each call. We decide whether the goal is \emph{reachable} under what is
+granted, once and before execution. The two meet at the grants. Every
+unreachable task in Section~\ref{sec:evaluation} is unreachable because the
+environment withholds something the goal needs: write access to a file, the
+network, or a secret. A SkillGuard manifest and policy state such grants
+explicitly, so they could supply the environment side of our pack, and our
+verdict would then report before execution that a denied permission makes the
+goal unreachable. Without such a check the denial shows only during execution.
+SkillGuard reports that two of its three agent scaffolds re-plan or retry
+after a denial, and that their mean run time with the framework rises by
+92.1\% and 42.3\%; the third stops instead and runs 43.0\% shorter. Its token
+overhead is 24.7\% on average. The two evaluations also differ in kind
+(Table~\ref{tab:related}). SkillGuard measures attack success on skills with
+injected instructions and scores outcomes with an LLM judge. We measure
+verdicts on benign tasks against outcomes fixed by non-LLM verifiers.
+Neither subsumes the other: we do not detect injected instructions, and a
+permission check does not show that a permitted goal can be reached.
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\newcommand{\rr}{\raggedright\arraybackslash}%
+\begin{tabular}{@{}>{\rr}p{.105\linewidth}>{\rr}p{.15\linewidth}>{\rr}p{.105\linewidth}>{\rr}p{.185\linewidth}>{\rr}p{.135\linewidth}>{\rr}p{.24\linewidth}@{}}
+\toprule
+\textbf{System} & \textbf{Decides whether} & \textbf{When} &
+\textbf{Mechanism} & \textbf{Guarantee} & \textbf{Evaluation reported by its authors}\\
+\midrule
+SkillGuard \cite{skillguard} & each action of a skill is permitted &
+run time, every tool call & lookup in a declared permission manifest; an LLM
+infers the capabilities of shell commands & none formal; deny by default &
+taxonomy covers 99.93\% of protected objects in 1,260 skills; 50 injected
+skills, 3 agents: attack success 35.3$\to$20.7\% and 36.7$\to$18.0\%, task
+success 87.1$\to$80.6\%, tokens +24.7\%; LLM judge\\
+\addlinespace
+Executability gate \cite{wixgate} & a skill can run in the current account
+state & before the LLM selects a skill & one hand-written predicate per skill,
+copied from its abort conditions & informal parity argument & production:
+59.4\% of 1.75M skill--message pairs removed\\
+\addlinespace
+VeriGuard \cite{veriguard} & an action complies with a safety policy &
+offline, then every action & LLM-written policy code, checked by a program
+verifier, then monitored & verified policy code & attack success on
+agent-safety benchmarks\\
+\addlinespace
+Behavioural contracts \cite{abc} & behaviour stays within a contract & run
+time & preconditions, invariants, governance and recovery, enforced by a
+library & probabilistic compliance; drift bound & 200 scenarios, 7 models,
+1,980 sessions\\
+\addlinespace
+Message sequence charts \cite{msc} & agents' coordination is deadlock-free &
+design time & projection of a global specification to local programs &
+deadlock-freedom by construction & a worked consensus protocol\\
+\addlinespace
+Agentic model checking \cite{amc} & C and Rust functions meet inferred
+specifications & before deployment & LLM infers specifications; bounded model
+checker verifies & holds up to a bound & verification benchmarks and
+open-source systems code\\
+\midrule
+\textbf{SkillC} (this paper) & the declared goal is reachable with the
+granted capabilities & before execution, once per task & LLM compacts skill
+and request into a pack (untrusted); deterministic reachability, protocol and
+SMT check & \emph{impossible} is sound for the pack, mechanized in Coq &
+20 public skills, 4 models, \ValueTrials{} trials, non-LLM verifiers: recall
+\ValueRecall{} (\ValueCodexRecall{} to \ValueOpusRecall{} by model),
+\ValueFP{}/\ValueReachableTrials{} wrong blocks, gate tokens
+\ValueGateOverhead{} of execution tokens\\
+\bottomrule
+\end{tabular}
+\caption{SkillC and the closest systems that check an agent's skills, tools
+or coordination. The last column gives each paper's own figures. The systems
+answer different questions, so these figures are not scores on one scale.}
+\label{tab:related}
+\end{table}
+
 \bnew \emph{Gating and filtering tools before an LLM chooses.} Concurrently
 with and independently of this work, Ashkenazi et al.~\cite{wixgate} deploy
 a deterministic gate in a customer-care assistant: for each skill, a
@@ -901,12 +988,12 @@ this revision found and fixed.}
 % are now used up, so any further change to the front-end needs a new blind set;
 % the Agent 365 gate results rest on hand-written packs.}
 \item \textbf{Compaction and missed failures.} The gate allows \ValueFN{} of
-the \ValueFailed{} trials on unreachable tasks. In 41 of these, compaction weakens the
-goal so that reporting the failure counts as success; in 9, it drops the
-constraint that blocks the goal. Recall ranges from \ValueCodexRecall{} to
+the \ValueFailed{} trials on unreachable tasks. In \ValueWeakened{} of these, compaction weakens the
+goal so that reporting the failure counts as success; in \ValueOmitted{}, it drops the
+constraint that blocks the goal (Table~\ref{tab:errors}). Recall ranges from \ValueCodexRecall{} to
 \ValueOpusRecall{} across the four compacting models. The \ValueFP{} wrong
-blocks over \ValueFP{}+\ValueTN{} reachable-task trials, all from invalid
-packs, do not establish a population rate of wrong blocks, nor do they
+blocks over \ValueReachableTrials{} reachable-task trials, all from faulty
+packs of one model, do not establish a population rate of wrong blocks, nor do they
 prove that compaction is faithful.
 % \item \textbf{Evaluation scale and selection.} Only two of 719 recovered
 % public skill identifiers have completed reviewed task executions here.
@@ -976,7 +1063,7 @@ stated simulation and abstraction assumptions; the mechanized fragments
 and remaining executable/solver trust are identified explicitly.
 As a gate before execution on 20 public skills and four compacting models,
 it blocks \ValueTP{} of \ValueFailed{} trials on unreachable tasks and
-\ValueFP{} of \ValueFP{}+\ValueTN{} on reachable ones. Its misses come from compaction, not from the
+\ValueFP{} of \ValueReachableTrials{} on reachable ones. Its misses come from compaction, not from the
 checker, and they fall from \ValueCodexFN{} to \ValueOpusFN{} as the
 compacting model gets stronger. The check itself uses no model tokens, but
 compaction does: overall the gate costs more tokens than it avoids, and with
@@ -1029,13 +1116,14 @@ verification.
 \bibitem{abc} V.~P.~Bhardwaj. Agent Behavioral Contracts: Formal Specification and Runtime Enforcement for Reliable Autonomous AI Agents. arXiv:2602.22302, 2026.
 \bibitem{skillspector} N.~Paz, K.~Pradeep, N.~Raghavan, A.~Nikirk, M.~Gupta. SkillSpector: A Pre-Publication Security Control for Agent Skills. \emph{Agent Skills Workshop at CAIS}, 2026.
 \bibitem{verifiedskills} NVIDIA. NVIDIA-Verified Agent Skills Provide Capability Governance for AI Agents. NVIDIA Technical Blog, 19 May 2026.
-\bibitem{amc} \new{Y.~Sun, J.~Liu, D.~Kroening, J.~Xue. Agentic Model Checking. arXiv:2605.21434, 2026.}
+\bibitem{amc} \new{Y.~Sun, J.~Liu, H.~Alqasimi, L.~Cordeiro, D.~Kroening, C.~J.~Xue. Agentic Model Checking. arXiv:2605.21434, 2026.}
 \bibitem{cmtf} \new{R.~S.~Babu, L.~G.~Iyer. ToolChoiceConfusion: Causal Minimal Tool Filtering for Reliable LLM Agents. arXiv:2606.06284, 2026.}
 \bibitem{contract2tool} \new{R.~S.~Babu, L.~G.~Iyer. Contract2Tool: Learning Preconditions and Effects for Reliable Tool-Augmented LLM Agents. arXiv:2606.07904, 2026.}
 \bibitem{toolmenubench} \new{R.~S.~Babu, L.~G.~Iyer. ToolMenuBench: Benchmarking Tool-Menu Filtering Strategies for Reliable and Efficient LLM Agents. arXiv:2606.15508, 2026.}
 \bibitem{gistcmtf} \new{R.~S.~Babu, R.~Shukla. GIST-CMTF: Goal-State Inference for Causal Minimal Tool Filtering in LLM Agents. arXiv:2606.16813, 2026.}
 \bibitem{bylander} \new{T.~Bylander. The Computational Complexity of Propositional STRIPS Planning. \emph{Artif. Intell.} 69(1--2):165--204, 1994.}
 \bibitem{wixgate} \new{O.~Ashkenazi, V.~Kloz, M.~Ulianchenko. Don't Offer What Can't Be Done: Deterministic Executability Gating for LLM Skill Selection at Scale. arXiv:2608.01050, 2026.}
+\bibitem{skillguard} S.~Pan, X.~Sun, T.~Zhang, D.~Liao, K.~Yang, Z.~Xing. SkillGuard: A Permission-Centric Framework for Agent Skill Security. arXiv:2606.03024, 2026.
 \bibitem{wcag22} World Wide Web Consortium. Web Content Accessibility Guidelines
 (WCAG) 2.2. Success Criterion 1.4.3, Contrast (Minimum).
 \emph{W3C Recommendation}, 2023.

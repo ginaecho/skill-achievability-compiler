@@ -323,11 +323,32 @@ audited snapshot and recomputes the summary before rendering. Its
 `fig_real_skills_cohort.pdf` and `fig_real_skills.pdf` are no longer used by
 the paper. The second reads the retained run summaries and writes the
 Evaluation section's Figure 3 (`fig_skillc_confusion.pdf`, confusion matrices),
-Figure 4 (`fig_skillc_tokens.pdf`, token ledger and break-even model),
-Table 1 (`skillc_task_table.tex`, every task and model) and
-`skillc_value_numbers.tex`. It stops if the pooled counts differ from the
+Figure 4 (`fig_skillc_models.pdf`, per-model rates with Wilson intervals),
+Figure 5 (`fig_skillc_tokens.pdf`, token ledger and break-even model),
+Table 1 (`skillc_model_table.tex`, counts and rates per compacting model),
+Table 2 (`skillc_error_table.tex`, every wrong verdict by cause),
+Table 3 (`skillc_task_table.tex`, every task and model),
+Table 4 (`skillc_token_table.tex`, gate cost against avoided tokens) and
+`skillc_value_numbers.tex`. Table 2 splits the misses with the reviewed list
+`MISS_GOAL_INTACT` in the script (the nine misses whose pack keeps the goal
+and omits the blocking constraint); all other counts come from the summaries.
+It stops if the pooled counts differ from the
 frozen 119/14/5/0. The historical `make_eval_figures.py` generates neither.
 Then build `skillachievability.tex` as below.
+
+## Revision of 2026-12-01: result tables and SkillGuard comparison
+
+The Evaluation section is organised by four research questions, each closed by
+a one-line answer. Three generated tables were added (Tables 1, 2 and 4 above).
+Related Work cites SkillGuard (arXiv 2606.03024) and compares seven systems in
+Table 5; the figures in its last column are each paper's own. Corrections from
+checking the text against the run summaries: the protected-edit example has
+twenty executions, not ten; Sonnet's three unresolved signature executions
+stopped at the output limit and were not content-filtered (only Opus's five
+were); the fifth wrong block is a valid pack with a mis-written guard, so wrong
+blocks come from "faulty", not "invalid", packs; avoided tokens per trial for
+the Claude models are 19.3k and 19.9k; the Agentic Model Checking entry lists
+all six authors.
 
 ## Source of truth for the core rules
 
