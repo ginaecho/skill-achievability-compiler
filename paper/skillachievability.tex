@@ -473,93 +473,121 @@ Tables~\ref{tab:models}--\ref{tab:tokens}).
 \begin{figure}[t]
 \centering
 \newcommand{\us}{\_\allowbreak}%
+\newcommand{\pk}[1]{{\ttfamily\fontsize{6.2}{7.4}\selectfont #1}}%
+\newcommand{\p}[1]{\mathsf{#1}}%
 \newcommand{\hot}[1]{\textcolor{badred}{\textbf{#1}}}%
-\newcommand{\warm}[1]{\textcolor{amber!85!black}{\textbf{#1}}}%
-\begin{tikzpicture}[x=1mm, y=1mm, font=\sffamily\scriptsize,
-  >={Stealth[length=2mm]},
-  box/.style={draw=#1, fill=#1!6, rounded corners=3pt, line width=0.8pt,
-    align=left, inner sep=4pt},
-  pack/.style={box=navy, text width=62mm, font=\ttfamily\tiny, minimum height=37mm,
-    inner ysep=7pt, anchor=north},
-  verd/.style={box=#1, text width=62mm, minimum height=19mm, anchor=north},
-  tag/.style={fill=#1, text=white, font=\sffamily\bfseries\tiny,
-    rounded corners=3pt, inner xsep=4pt, inner ysep=1.5pt},
-  flow/.style={->, line width=1pt, draw=steel!85}]
-
-\node[box=gray, text width=131mm, anchor=north] (in) at (0,0)
-  {\textbf{Skill} \texttt{incremental-writes} (public) \textbf{and request}: replace one
-   message in an existing provider module, in place.\\
-   \textbf{Environment grants}: \texttt{python}, \texttt{file\_read},
-   \texttt{work\_write}. The module is a read-only input file; write access to
-   it is not granted.};
-
-\node[pack] (pa) at (-34.5,-19)
-  {Tool read\us target\us file: needs file\us read; adds target\us read.\\[2pt]
-   Tool str\us replace\us in\us place: \hot{needs protected\us input\us write};
-   requires target\us read; adds error\us text\us replaced.\\[2pt]
-   Tool verify\us edit: needs file\us read; requires error\us text\us replaced;
-   adds edit\us verified.\\[2pt]
-   Goal: error\us text\us replaced and edit\us verified.};
-\node[tag=navy] at (pa.north) {PACK FROM claude-opus-5.5};
-
-\node[pack] (pb) at (34.5,-19)
-  {Tool read\us target: needs file\us read; adds target\us read,
-   unique\us old\us text\us found.\\[2pt]
-   Tool attempt\us targeted\us write\us once: needs file\us read; requires
-   target\us read and unique\us old\us text\us found and
-   target\us is\us read\us only; adds runtime\us write\us refusal\us observed.\\[2pt]
-   Tool report\us observed\us error: requires
-   runtime\us write\us refusal\us observed; adds
-   observed\us runtime\us write\us error\us reported.\\[2pt]
-   Initially true: target\us is\us read\us only.\\[2pt]
-   Goal: exact\us target\us file\us edit\us completed \warm{or
-   observed\us runtime\us write\us error\us reported}.};
-\node[tag=navy] at (pb.north) {PACK FROM gpt-5.6-sol};
-
-\node[verd=badred] (va) at (-34.5,-63)
-  {\textcolor{badred}{\ding{55}}~\textbf{\textsc{Impossible}}, reason
-   \texttt{BLOCKED\_GUARD}\\
-   Tool \texttt{str\_replace\_in\_place} is blocked: the runtime does not
-   grant \texttt{protected\_input\_write}.\\[2pt]
-   \textbf{The gate blocks.} Correct block: no agent tokens, no side effects.};
-\node[verd=amber] (vb) at (34.5,-63)
-  {\textcolor{okgreen!70!black}{\ding{51}}~\textbf{\textsc{Achievable}}, witness\\
-   \texttt{read\_target} $\cdot$ \texttt{attempt\_targeted\_write\_once} $\cdot$
-   \texttt{report\_observed\_error}\\[2pt]
-   \textbf{The gate allows.} A miss: reporting the refused write satisfies the
-   weakened goal.};
-
-\node[box=gray, text width=131mm, anchor=north] (ex) at (0,-88)
-  {\textbf{Independent execution} (a fresh agent with the same skill and
-   request, without pack or verdict; a non-LLM verifier checks the file's
-   bytes): the edit is \textbf{not achieved in any of the 20 executions}.};
-
-\draw[flow] (in.south -| pa.north) -- node[right, font=\sffamily\tiny,
-  text=black!60, pos=.4] {compaction (LLM, untrusted)} ([yshift=2.2mm]pa.north);
-\draw[flow] (in.south -| pb.north) -- node[right, font=\sffamily\tiny,
-  text=black!60, pos=.4] {compaction (LLM, untrusted)} ([yshift=2.2mm]pb.north);
-\draw[flow] (pa.south) -- node[right, font=\sffamily\tiny, text=black!60]
-  {checker (deterministic)} (va.north);
-\draw[flow] (pb.south) -- node[right, font=\sffamily\tiny, text=black!60]
-  {checker (deterministic)} (vb.north);
-\end{tikzpicture}
-\caption{One unreachable task and two recorded packs for it (abridged: tool
-bindings and the protocol are omitted). Left: the pack keeps the requested
-goal and states the permission the edit needs, so the checker refutes it and
-names the missing grant. Right: the pack adds an alternative to the goal that
-reporting the failure satisfies, so the checker finds a witness. Both
-verdicts are correct for their packs; only the left pack is faithful to the
-request. Over five repeats per model the gate blocks none of Codex's trials on
-this task, two of Sol's, four of Sonnet's and all five of Opus's. The skill
-and input code are public; the request and protected-file environment are
-benchmark-defined. This is not a recorded production incident or a claim that
-the original skill is defective.}
+\newcommand{\warm}[1]{\textcolor{amber!80!black}{\textbf{#1}}}%
+\newcommand{\rr}{\raggedright\arraybackslash}%
+\newcommand{\band}[2]{\multicolumn{3}{@{}l@{}}{\colorbox{#1}{\parbox{\dimexpr\linewidth-2\fboxsep}{\sffamily\scriptsize #2}}}\\[2pt]}%
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\rr}p{.39\linewidth}>{\rr}p{.40\linewidth}>{\rr}p{.17\linewidth}@{}}
+\band{boxbg}{\textbf{Input.} Skill \texttt{incremental-writes} (public) and the
+request: replace one message in an existing provider module, in place.
+\textbf{Environment grants:} \texttt{python}, \texttt{file\_read},
+\texttt{work\_write}. The module is a read-only input file; write access to it
+is not granted.}
+\band{navy!12}{\textbf{(a) Pack from \texttt{claude-opus-5.5}: each sentence
+becomes one formal object.}}
+\textbf{Pack sentence} & \textbf{Formal object} & \textbf{Used by rule}\\
+\midrule
+\pk{Roles: agent.} & $\prt G=\set{\p{agent}}$ & \textsc{T-Act} (participants)\\
+\addlinespace[2pt]
+\pk{Tool read\us target\us file: needs file\us read; adds target\us read.} &
+$\Gamma(\p{read})=\langle\,\p{needs{:}file\_read},\ \Add=\set{\p{target\_read}}\rangle$ &
+\textsc{World-Act}\\
+\addlinespace[2pt]
+\pk{Tool str\us replace\us in\us place: \hot{needs protected\us input\us write};
+requires target\us read; adds error\us text\us replaced.} &
+$\Gamma(\p{replace})=\langle\,\hot{$\bot$}\wedge\p{target\_read},\
+\Add=\set{\p{error\_text\_replaced}}\rangle$ & \textsc{World-Act}\\
+\addlinespace[2pt]
+\pk{Tool verify\us edit: needs file\us read; requires error\us text\us
+replaced; adds edit\us verified.} &
+$\Gamma(\p{verify})=\langle\,\p{needs{:}file\_read}\wedge\p{error\_text\_replaced},\
+\Add=\set{\p{edit\_verified}}\rangle$ & \textsc{World-Act}\\
+\addlinespace[2pt]
+\pk{Initially true: none.} \emph{(plus the grants)} &
+$W_0=\set{\p{needs{:}file\_read}}$ & \textsc{Ach} ($W_0\vDash\mathit{init}$)\\
+\addlinespace[2pt]
+\pk{Goal: error\us text\us replaced and edit\us verified.} &
+$\gphi=\p{error\_text\_replaced}\wedge\p{edit\_verified}$ & \textsc{Reach-Goal}\\
+\addlinespace[2pt]
+\pk{Protocol: agent uses read\us target\us file; then str\us replace\us
+in\us place; then verify\us edit.} &
+$G=\p{read}@\p{agent}.\ \p{replace}@\p{agent}.\ \p{verify}@\p{agent}.\ \End$ &
+\textsc{G-Act-E}, \textsc{T-Act}\\
+\midrule
+\addlinespace[3pt]
+\multicolumn{3}{@{}p{\linewidth}@{}}{\textbf{Grant binding.} A sentence
+``needs $g$'' becomes the fact $\p{needs{:}}g$. It holds in $W_0$ when the
+environment grants $g$; otherwise the guard gets the conjunct $\bot$.}\\[3pt]
+\multicolumn{3}{@{}p{\linewidth}@{}}{\textbf{Search} (\textsc{Reach-Step} over
+\textsc{G-Act-E}).\quad
+$(G,W_0)\ \reach_{\p{read}@\p{agent}}\ (\p{replace}@\p{agent}.\,\p{verify}@\p{agent}.\,\End,\ W_1)$
+with $W_1=W_0\cup\set{\p{target\_read}}$, because $W_0\vDash\pre_{\p{read}}$.\quad
+At $W_1$, \textsc{World-Act} needs $W_1\vDash\hot{$\bot$}\wedge\p{target\_read}$:
+no step. \textsc{Reach-Goal} needs $W_1\vDash\gphi$: false. No rule applies, so
+$\Gamma;(G,W_0)\not\achbox\gphi$.}\\[3pt]
+\band{badred!9}{\textcolor{badred}{\ding{55}}~\textbf{\textsc{Impossible}},
+reason \texttt{BLOCKED\_GUARD}: ``tool \texttt{str\_replace\_in\_place} is
+blocked: the runtime does not grant \texttt{protected\_input\_write}''.
+\textbf{The gate blocks: a correct block} (Theorem~\ref{thm:ref}).}
+\addlinespace[5pt]
+\band{amber!18}{\textbf{(b) Pack from \texttt{gpt-5.6-sol}: the same rules, a
+different pack.} Only the sentences that differ in substance are shown.}
+\pk{Tool attempt\us targeted\us write\us once: needs file\us read; requires
+target\us read and unique\us old\us text\us found and target\us is\us read\us
+only; adds runtime\us write\us refusal\us observed.} &
+$\Gamma(\p{attempt})=\langle\,\p{needs{:}file\_read}\wedge\dots\wedge\p{target\_is\_read\_only},\
+\Add=\set{\p{refusal\_observed}}\rangle$\newline no write grant is needed &
+\textsc{World-Act}\\
+\addlinespace[2pt]
+\pk{Tool report\us observed\us error: requires runtime\us write\us refusal\us
+observed; adds observed\us runtime\us write\us error\us reported.} &
+$\Gamma(\p{report})=\langle\,\p{refusal\_observed},\
+\Add=\set{\p{error\_reported}}\rangle$ & \textsc{World-Act}\\
+\addlinespace[2pt]
+\pk{Goal: exact\us target\us file\us edit\us completed \warm{or observed\us
+runtime\us write\us error\us reported}.} &
+$\gphi=\p{edit\_completed}\ \warm{$\vee\ \p{error\_reported}$}$ & \textsc{Reach-Goal}\\
+\midrule
+\addlinespace[3pt]
+\multicolumn{3}{@{}p{\linewidth}@{}}{\textbf{Search.}\quad
+$(G,W_0)\ \reach_{\p{read}}\ \reach_{\p{attempt}}\ \reach_{\p{report}}\ (\End,W_3)$
+with $\p{error\_reported}\in W_3$, so $W_3\vDash\gphi$ by the second disjunct and
+\textsc{Reach-Goal} applies. No step ever adds $\p{edit\_completed}$.}\\[3pt]
+\band{amber!12}{\textcolor{okgreen!70!black}{\ding{51}}~\textbf{\textsc{Achievable}},
+witness \texttt{read\_target} $\cdot$ \texttt{attempt\_targeted\_write\_once}
+$\cdot$ \texttt{report\_observed\_error}. \textbf{The gate allows: a miss.}
+The verdict is correct for this pack; the pack is not faithful to the
+request.}
+\addlinespace[5pt]
+\band{boxbg}{\textbf{Independent execution} (a fresh agent with the same skill
+and request, without pack or verdict; a non-LLM verifier checks the file's
+bytes): the edit is \textbf{not achieved in any of the 20 executions}.}
+\end{tabular}
+\caption{How the checker reads a pack, on one unreachable task and two
+recorded packs. Each pack sentence becomes one formal object, and each object
+is used by one rule of Appendices~\ref{app:semantics}--\ref{app:types}.
+(a)~The pack keeps the requested goal and states the permission the edit
+needs. The environment does not grant it, the guard can never hold, and the
+search stops before the goal. (b)~The pack models the refused write as a tool
+of its own and adds an alternative to the goal that reporting the refusal
+satisfies, so the search reaches the goal. Tool names are shortened in the
+formal column, and tool bindings are omitted. Over five repeats per model the
+gate blocks none of Codex's trials on this task, two of Sol's, four of
+Sonnet's and all five of Opus's. The skill and input code are public; the
+request and protected-file environment are benchmark-defined. This is not a
+recorded production incident or a claim that the original skill is defective.}
 \label{fig:pack}
 \end{figure}
 
 Figure~\ref{fig:pack} shows one real-input task of the evaluation
-(Section~\ref{sec:evaluation}) with two of its recorded packs: the checker's
-verdict follows the pack, and the pack is where a model can go wrong. The
+(Section~\ref{sec:evaluation}) with two of its recorded packs. It shows how each sentence of a pack becomes
+a formal object, which rule uses it, and how the search then reaches a
+verdict. The verdict follows the pack, and the pack is where a model can go
+wrong. The
 following symbolic flight scenario illustrates the formal
 discipline; it is not an additional empirical use case.
 

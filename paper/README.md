@@ -353,7 +353,8 @@ all six authors.
 Figures, same revision: the four confusion matrices and the interval plot
 (`fig_skillc_confusion`, `fig_skillc_models`) are replaced by one gate map,
 whose numbers are those of Tables 1 to 3. Figure 2 is now a worked example
-with two recorded packs for the protected-file edit (`pilot-guarded`,
+that maps each pack sentence to its formal object and the rule that uses it,
+then gives the search and the verdict, for two recorded packs for the protected-file edit (`pilot-guarded`,
 `claude-opus-5.5` repeat 1 and `gpt-5.6-sol` repeat 5); its verdict, reason and
 witness were reproduced offline by running the checker on the stored replies
 with the frozen grants.
