@@ -50,6 +50,14 @@ Azure CLI sign-in or `AZURE_OPENAI_API_KEY` authenticates; `--llm-provider anthr
 7. Click `ex:sp13` in the list: its evidence path lights up in green (VAV, zone, rooms) and the
    panel shows what is missing (a BACnet reference). Click `ex:sp11` (verifiable) and `ex:zone31`
    (no schedule, no policy) to compare.
+   **The goal panel** above the drawing asks one question of the whole graph: can every room be
+   set to 25 °C? On the campus graph 4 of 18 rooms can. Pick **rooms-25.trig**: 2 of 8, and each
+   red room says why it is out of reach (no set point reaches it, no BACnet reference to write
+   through, no recorded limits, 25 outside the device limits, 25 outside the policy). Change the
+   number to 21: the lab and the library turn green, because the checker compares the numbers.
+   Open "The logic block skillc checked". Terminal form:
+   `skillc twin rooms examples/building-twin/rooms-25.trig --to 25`
+   (`src/skillc/env/twin_goal.py`). Nothing is sent to a device.
 8. Pick **campus-sketch.txt · sketch**: the same kind of building, typed as
    whiteboard arrows, read without a model. Open the sketch box, delete the `BACnet` part of the SP-11
    line: the graph and results update automatically, and SP-11 turns IMPOSSIBLE. With `--llm`, pick

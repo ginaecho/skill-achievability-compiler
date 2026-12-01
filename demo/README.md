@@ -40,6 +40,7 @@ skillc check SKILL.md --profile claude-code             # ... or another runtime
 skillc reach SKILL.md                                   # what this folder allows, as Copilot CLI sees it
 skillc twin explore examples/building-twin/demo-building.trig
 skillc twin check examples/building-twin/demo-building.trig --workflow examples/building-twin/workflow.md
+skillc twin rooms examples/building-twin/rooms-25.trig --to 25   # can every room be set to 25 degC?
 python demo/skillc-a365-demo/app.py run replit-production-db-deletion --guard
 python examples/agent365-finance/security_demo.py --state-dir runs/agent365-security-offline
 ```

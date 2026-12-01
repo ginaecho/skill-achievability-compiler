@@ -844,6 +844,11 @@ def cmd_twin(args) -> int:
         if args.twin_cmd == "explore":
             print(explore(twin), end="")
             return 0
+        if args.twin_cmd == "rooms":
+            from .env.twin_goal import check_rooms, rooms_report
+            doc = check_rooms(twin, args.to)
+            print(json.dumps(doc, indent=1) if args.json else rooms_report(doc), end="")
+            return 0 if doc["verdict"] == "ACHIEVABLE" else 1
         if bool(args.scenario) == bool(args.workflow):
             raise ValueError("say what to check: --workflow FILE (your workflow text) "
                              "or --scenario setpoint|schedule")
@@ -1214,6 +1219,16 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--source", action="append", metavar="NEED=WHERE",
                    help="evidence supplied outside the graph (counted as an assumption)")
     t.add_argument("--brief", action="store_true", help="one line per target")
+    t.add_argument("--json", action="store_true")
+    t.set_defaults(fn=cmd_twin)
+    t = twin_sub.add_parser("rooms", help="can every room in a building graph be set to one "
+                                          "temperature, and which rooms are out of reach")
+    t.add_argument("graph", help="building graph (.ttl, .trig, .nt, .nq, .rdf) or sketch (.txt)")
+    t.add_argument("--to", type=float, default=25, metavar="DEGC",
+                   help="the temperature every room should reach, in degrees Celsius (default 25)")
+    t.add_argument("--tenant", help="tenant graph to read, for files with several named graphs")
+    t.add_argument("--ontology", action="append",
+                   help="ontology file, used only for class hierarchies (repeatable)")
     t.add_argument("--json", action="store_true")
     t.set_defaults(fn=cmd_twin)
     t = twin_sub.add_parser("scenarios", help="list the scenarios and their evidence needs")

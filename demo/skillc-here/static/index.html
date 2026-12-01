@@ -97,6 +97,12 @@ select { font: inherit; background: var(--panel); color: var(--ink); border: 1px
 .ring { fill: none; stroke-width: 3; }
 .ring.ok, i.ring.ok { stroke: var(--ok); border-color: var(--ok); }
 .ring.no, i.ring.no { stroke: var(--no); border-color: var(--no); }
+.goal-head { font-size: 1.25rem; margin: 12px 0; }
+.goal-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin: 12px 0; }
+.goal-rooms button { text-align: left; font: inherit; color: inherit; cursor: pointer; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); border-left: 5px solid var(--no); background: var(--no-bg); }
+.goal-rooms button.ACHIEVABLE { border-left-color: var(--ok); background: var(--ok-bg); }
+.goal-rooms button.sel { outline: 2px solid var(--ink); }
+.goal-rooms small { display: block; margin-top: 4px; }
 .edge { stroke: var(--muted); stroke-opacity: .45; stroke-width: 1.2; }
 .edge.on { stroke: var(--ok); stroke-opacity: 1; stroke-width: 3; }
 .elabel { font: 10px var(--mono); fill: var(--ok); text-anchor: middle; }
@@ -240,6 +246,16 @@ td.llm.differs { outline: 2px solid var(--unk); outline-offset: -2px; }
     <p class="muted">Results update automatically when you select a graph or edit its text,
       evidence requirements or tenant. Each target appears as its check finishes.</p>
     <div id="twinStatus" class="muted" role="status" aria-live="polite"></div>
+  </div>
+  <div class="panel case-panel" id="goalPanel" hidden>
+    <h2>A goal for the whole building: set every room to one temperature</h2>
+    <div class="row">
+      <label for="goalTemp"><b>Set every room to</b></label>
+      <input type="number" id="goalTemp" value="25" min="-50" max="100" step="0.5" style="max-width:90px">
+      <b>°C</b>
+      <span class="muted">skillc reads the graph for each room's set point, its limits, its BACnet reference and the policy that covers it, and the checker decides. No model call; nothing is sent to a device.</span>
+    </div>
+    <div id="goalOut" class="muted" role="status" aria-live="polite"></div>
   </div>
   <div class="panel case-panel" id="caseTasks" hidden></div>
   <p class="muted"><b>What these verdicts mean:</b> ACHIEVABLE means every required piece of evidence
@@ -704,6 +720,7 @@ function draw() {
   const selectedResults = room ? G.workflows.flatMap((w) => roomResults(room, w)) : r ? [r] : [];
   const lit = pathPairs(selectedResults.flatMap((x) => x.evidence.flatMap((e) => e.found)));
   if (room) room.context_nodes.forEach((id) => lit.nodes.add(id));
+  if (room && goalOf(sel)) { const g = pathPairs([goalOf(sel).path]); lit.pairs.push(...g.pairs); }
   if (sel) lit.nodes.add(sel);
   const onPair = (e) => lit.pairs.some(([a, b]) => (a === e.s && b === e.t) || (a === e.t && b === e.s));
   const dim = sel ? 0.18 : 1;
@@ -716,7 +733,9 @@ function draw() {
   const verdictOf = Object.fromEntries(G.results.map((x) => [x.target, x.verdict]));
   const nodes = d.nodes.map((n) => {
     const p = pos[n.id], on = lit.nodes.has(n.id), v = verdictOf[n.id];
-    const ring = n.id === sel ? (v === "ACHIEVABLE" ? "ok" : v ? "no" : "") : (on ? "ok" : "");
+    const gv = goalOf(n.id);
+    const ring = gv ? (gv.verdict === "ACHIEVABLE" ? "ok" : "no")
+      : n.id === sel ? (v === "ACHIEVABLE" ? "ok" : v ? "no" : "") : (on ? "ok" : "");
     return `<g class="node" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(n.id)}: ${esc(nodeType(n))}" style="opacity:${!sel || on ? 1 : dim}" transform="translate(${p.x},${p.y})">`
       + (ring ? `<circle r="13" class="ring ${ring}"/>` : "")
       + `<circle r="${v ? 9 : 7}" fill="${KCOLOR[n.kind]}"${v ? ' stroke="var(--ink)" stroke-width="1.5"' : ""}/>`
@@ -735,6 +754,57 @@ function draw() {
     + (d.truncated ? " (the first 800 entities are drawn)" : "") + ". Targets have a dark outline: click one.";
 }
 
+// --- the goal: every room at one temperature (skillc twin rooms) ---
+const goalOf = (id) => G.goal && G.goal.rooms.find((r) => r.room === id);
+const degrees = (n) => `${n} °C`;
+
+function goalRoomHtml(id) {
+  const r = goalOf(id); if (!r) return "";
+  return `<p><b>Set to ${degrees(G.goal.target)}:</b> ${verdictCell(r.verdict)}<br>`
+    + (r.verdict === "ACHIEVABLE" ? `through ${nodeLink(r.setpoint)}` : r.why.map(esc).join("<br>"))
+    + (r.accepts && r.verdict !== "ACHIEVABLE" ? `<br>It could be set between ${degrees(r.accepts[0])} and ${degrees(r.accepts[1])}.` : "")
+    + `</p><details><summary>The logic block skillc checked for this room</summary><pre class="mono">${esc(r.ce)}</pre></details>`;
+}
+
+function renderGoal() {
+  const g = G.goal; if (!g) return;
+  const blocked = g.rooms.filter((r) => r.verdict !== "ACHIEVABLE");
+  $("goalOut").className = "";
+  $("goalOut").innerHTML = `<p class="goal-head">${verdictCell(g.verdict)} <b>${g.reachable} of ${g.total} rooms</b> can be set to ${degrees(g.target)}`
+    + (blocked.length ? `; <b>${blocked.length}</b> ${blocked.length === 1 ? "is" : "are"} out of reach.` : ".")
+    + ` <span class="muted">checker: ${esc(g.reason)} · ${g.ms} ms · 0 model tokens</span></p>`
+    + `<div class="goal-rooms">` + g.rooms.map((r) =>
+      `<button class="${esc(r.verdict)}" data-room="${esc(r.room)}"><b>${esc(short(r.room))}</b> ${verdictCell(r.verdict)}`
+      + `<small>${r.verdict === "ACHIEVABLE" ? "through " + esc(short(r.setpoint)) : r.why.map(esc).join("; ")}`
+      + (r.accepts && r.verdict !== "ACHIEVABLE" ? ` (accepts ${r.accepts[0]} to ${r.accepts[1]})` : "") + `</small></button>`).join("") + `</div>`
+    + `<p class="muted">Green and red rings in the drawing below are these verdicts. Click a room to light up its control path. `
+    + `A red room is not reached from this graph: no set point, no reference to write through, no recorded limits, or a limit or policy that excludes the value. `
+    + `Missing records are never read as permission.</p>`
+    + `<details><summary>The logic block skillc checked for the whole building</summary><pre class="mono">${esc(g.ce)}</pre>`
+    + `<p class="muted">${esc(g.detail || "")}</p></details>`;
+  $("goalOut").querySelectorAll("button[data-room]").forEach((b) => b.onclick = () => {
+    pick(b.dataset.room);
+    if (!$("nodeInfo").hidden) $("gsvg").scrollIntoView({block: "center"});
+  });
+}
+
+async function goalCheck() {
+  if (!state.graph) return;
+  const asked = state.graph, value = $("goalTemp").value;
+  $("goalPanel").hidden = false;
+  try {
+    const g = await api("/api/twin/rooms", {graph: asked, filename: state.graphName,
+      tenant: $("tenant").value.trim(), target: value});
+    if (asked !== state.graph || value !== $("goalTemp").value) return;
+    G.goal = g; renderGoal();
+  } catch (err) {
+    G.goal = null;
+    $("goalOut").innerHTML = `<span class="err">${esc(err.message)}</span>`;
+  }
+  draw();
+}
+$("goalTemp").oninput = () => { clearTimeout(G.goalTimer); G.goalTimer = setTimeout(goalCheck, 250); };
+
 function evidenceHtml(r) {
   const missing = r.evidence.filter((e) => e.critical && e.status === "missing");
   const declared = r.evidence.filter((e) => e.critical && e.status === "declared");
@@ -752,13 +822,14 @@ function evidenceHtml(r) {
 
 function pick(id) {
   G.sel = G.sel === id ? null : id; draw();
+  document.querySelectorAll("#goalOut button[data-room]").forEach((b) => b.classList.toggle("sel", b.dataset.room === G.sel));
   document.querySelectorAll("#twinOut tr[data-t]").forEach((tr) => tr.classList.toggle("sel", tr.dataset.t === G.sel));
   const n = G.data.nodes.find((x) => x.id === id), r = G.results.find((x) => x.target === id);
   $("nodeInfo").hidden = !G.sel || !n;
   if (!G.sel || !n) { $("nodeInfo").innerHTML = ""; return; }
   const room = G.data.case.rooms.find((x) => x.id === id);
   if (room) {
-    $("nodeInfo").innerHTML = `<h2>${esc(id)} · ${esc(nodeType(n))}</h2>` + roomDescription(room)
+    $("nodeInfo").innerHTML = `<h2>${esc(id)} · ${esc(nodeType(n))}</h2>` + goalRoomHtml(id) + roomDescription(room)
       + G.workflows.map((w) => `<h2>${esc(w.request || w.title)}</h2>${roomTask(room, w)}`).join("")
       + `<h2>Linked constraints and records (source shown for each value)</h2>${roomFacts(room)}`;
     bindNodeLinks($("nodeInfo"));
@@ -799,8 +870,10 @@ async function loadGraph(text, name, revision) {
   const body = {graph: text, filename: name, tenant: $("tenant").value.trim()};
   try {
     const data = await api("/api/twin/graph", body, controller.signal);
+    G.goal = null; $("goalOut").textContent = "Checking every room…";
     if (revision !== G.revision) return;
     G.data = data; caseIntro(); draw();
+    goalCheck();
     showReading(G.data.sketch);
     G.running = true;
     $("twinStatus").textContent = "Checking targets… results will appear as each finishes.";
