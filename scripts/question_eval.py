@@ -99,7 +99,7 @@ def cue_refuted(res: dict, item: dict) -> bool | None:
 
 
 def run_item(item: dict, model: str | None, *, frontend=None, base=None, complete=None,
-             provider: str = qf.DEFAULT_PROVIDER) -> dict:
+             provider: str = qf.DEFAULT_PROVIDER, gh_user: str | None = None) -> dict:
     """One repeat of one item. The arms receive `item["question"]` and nothing else."""
     frontend = frontend or qf.answer_question
     base = base or qf.baseline
@@ -107,7 +107,7 @@ def run_item(item: dict, model: str | None, *, frontend=None, base=None, complet
     question = item["question"] + "\nOptions: " + "; ".join(item["options"])
     row = {"id": item["id"], "kind": item["kind"], "key": item["answer"]}
     t0 = time.perf_counter()
-    bc = qf.Caller(model, complete=complete, provider=provider)
+    bc = qf.Caller(model, complete=complete, provider=provider, gh_user=gh_user)
     try:
         b = base(question, call=bc)
         row["baseline"] = {"answer_text": b["answer"], "reply": b["reply"][-1500:],
@@ -118,7 +118,7 @@ def run_item(item: dict, model: str | None, *, frontend=None, base=None, complet
     tot["model_seconds"] = tot.pop("seconds")
     row["baseline"].update(seconds=round(time.perf_counter() - t0, 2), **tot)
     t0 = time.perf_counter()
-    fc = qf.Caller(model, complete=complete, provider=provider)
+    fc = qf.Caller(model, complete=complete, provider=provider, gh_user=gh_user)
     try:
         f = frontend(question, call=fc)
         row["frontend"] = {
@@ -209,6 +209,7 @@ def main(argv=None) -> int:
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--model")
     ap.add_argument("--provider", default=qf.DEFAULT_PROVIDER, choices=sorted(qf.CREDENTIAL))
+    ap.add_argument("--gh-user", help="copilot: the GitHub CLI account with the subscription")
     args = ap.parse_args(argv)
     items = load_set(args.set)
     try:
@@ -222,7 +223,7 @@ def main(argv=None) -> int:
     rows = []
     for rep in range(args.repeats):
         for it in items:
-            row = run_item(it, args.model, provider=args.provider)
+            row = run_item(it, args.model, provider=args.provider, gh_user=args.gh_user)
             row["repeat"] = rep + 1
             rows.append(row)
             print(f"{it['id']} r{rep + 1}: baseline {row['baseline']['answer']} "

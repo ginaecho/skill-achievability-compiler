@@ -43,6 +43,16 @@ decides each option from that document.
 
   The second line records the examples in `questions/examples.json` again. `azure-openai` (the
   default) needs `AZURE_OPENAI_ENDPOINT`; `anthropic` needs `ANTHROPIC_API_KEY`.
+  `copilot` needs no key: it uses your GitHub Copilot subscription through the Copilot CLI
+  installed on this machine and the GitHub CLI sign-in of `--gh-user` (default model
+  `gpt-6.2-sol`). Each call is one tool-free guarded session; its receipt (served model,
+  subscription inference, links scrubbed) is kept under `runs/*_question_copilot_*/`:
+
+  ```powershell
+  $env:SKILLC_ALLOW_MODEL_CALLS = '1'
+  python demo/skillc-check-and-monitor/app.py --record-questions --llm-provider copilot
+  python scripts/question_eval.py --set benchmark/questions/heldout.json --provider copilot --gh-user ginaecho
+  ```
 * **How often is the model's logic right?** `python scripts/question_eval.py --set
   benchmark/questions/heldout.json` compares the front end with the same model asked directly.
   The held-out set was committed before any model run on it.

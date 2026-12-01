@@ -85,7 +85,7 @@ def _ms(start: float) -> float:
 QUESTIONS_DIR = HERE / "questions"
 QUESTION_SCHEMA = "skillc-demo.question/1"
 MAX_QUESTION = 600
-QLLM: dict = {"enabled": False, "provider": None, "model": None,
+QLLM: dict = {"enabled": False, "provider": None, "model": None, "gh_user": None,
               "why": "start the demo with --llm and SKILLC_ALLOW_MODEL_CALLS=1"}
 _LIVE: dict[str, dict] = {}        # question key -> the record of this session's model run
 
@@ -116,15 +116,18 @@ def recording(question: str) -> dict | None:
     return data if data.get("schema") == QUESTION_SCHEMA else None
 
 
-def enable_question_llm(provider: str | None, model: str | None) -> dict:
+def enable_question_llm(provider: str | None, model: str | None,
+                        gh_user: str | None = None) -> dict:
     """Turn the live model steps on, if the opt-in and the credential are present."""
     provider = provider or qf.DEFAULT_PROVIDER
     try:
         qf.prepare_environment(provider)
+        if provider == "copilot":
+            qf.copilot_token(gh_user)            # fail now, not on the first question
     except qf.ModelUnavailable as e:
         QLLM.update(enabled=False, why=str(e))
         return QLLM
-    QLLM.update(enabled=True, provider=provider, why="",
+    QLLM.update(enabled=True, provider=provider, why="", gh_user=gh_user,
                 model=model or qf.Caller(provider=provider).model or "provider default")
     return QLLM
 
@@ -135,7 +138,7 @@ def ask_model(question: str, what_if=(), *, provider=None, model=None, complete=
     the same model's direct answer. `base` extends an earlier record with more purposes."""
     question = _clean_question(question)
     provider = provider or QLLM["provider"] or qf.DEFAULT_PROVIDER
-    call = qf.Caller(model, complete=complete, provider=provider)
+    call = qf.Caller(model, complete=complete, provider=provider, gh_user=QLLM["gh_user"])
     if base is None:
         res = qf.answer_question(question, call=call)
         record = {"schema": QUESTION_SCHEMA, "question": question, "options": res["options"],
@@ -256,9 +259,10 @@ def ask(question: str, purpose: str = "", complete=None) -> dict:
     return question_view(record, "live")
 
 
-def record_examples(provider: str | None, model: str | None) -> int:
+def record_examples(provider: str | None, model: str | None,
+                    gh_user: str | None = None) -> int:
     """Run the model on every example question and save what it wrote (an agreed run)."""
-    info = enable_question_llm(provider, model)
+    info = enable_question_llm(provider, model, gh_user)
     if not info["enabled"]:
         print(f"cannot record: {info['why']}", file=sys.stderr)
         return 2
@@ -1046,9 +1050,9 @@ def main(argv=None) -> int:
                          "questions/recorded/, and exit")
     args = ap.parse_args(argv)
     if args.record_questions:
-        return record_examples(args.llm_provider, args.llm_model)
+        return record_examples(args.llm_provider, args.llm_model, args.gh_user)
     if args.llm:
-        enable_question_llm(args.llm_provider, args.llm_model)
+        enable_question_llm(args.llm_provider, args.llm_model, args.gh_user)
     OPTIONS.real = args.real
     OPTIONS.copilot_model, OPTIONS.gh_user = args.copilot_model, args.gh_user
     OPTIONS.azure_model, OPTIONS.timeout = args.azure_model, args.real_timeout

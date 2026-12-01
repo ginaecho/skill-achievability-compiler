@@ -205,3 +205,47 @@ def test_prompts_are_clean_and_hashed():
         assert find_urls(text) == []
     assert "gas" not in qf.WORLD_EXAMPLE.lower() and "car" not in qf.WORLD_EXAMPLE.lower().split()
     assert re.fullmatch(r"[0-9a-f]{64}", qf.prompts_hash())
+
+
+# --- the Copilot subscription provider ----------------------------------------------------
+
+def test_copilot_calls_go_through_the_guarded_session(tmp_path, monkeypatch):
+    monkeypatch.setenv("COPILOT_GITHUB_TOKEN", "test-token")
+    seen = []
+
+    def session(system, user, model, timeout, *, directory, token):
+        seen.append((model, directory.name, token))
+        return "ok", {"usage_native": [{"isByok": False, "inputTokens": 40, "outputTokens": 3}]}
+
+    call = qf.Caller(provider="copilot", artifacts=tmp_path / "run", session=session)
+    assert call.model == "gpt-6.2-sol"
+    assert call("purposes", "s", "u", True) == "ok" and call("world", "s", "u", False) == "ok"
+    assert seen == [("gpt-6.2-sol", "call-001", "test-token"),
+                    ("gpt-6.2-sol", "call-002", "test-token")]
+    assert call.totals()["input_tokens"] == 80 and call.totals()["output_tokens"] == 6
+    assert "test-token" not in json.dumps([call.calls, call.receipts])
+
+
+def test_copilot_refuses_a_session_that_is_not_the_subscription(tmp_path, monkeypatch):
+    monkeypatch.setenv("COPILOT_GITHUB_TOKEN", "test-token")
+
+    def session(system, user, model, timeout, *, directory, token):
+        return "ok", {"usage_native": [{"isByok": True}]}
+
+    with pytest.raises(RuntimeError, match="subscription"):
+        qf.Caller(provider="copilot", artifacts=tmp_path / "run", session=session)(
+            "purposes", "s", "u", True)
+
+
+def test_copilot_needs_the_cli_and_a_sign_in(monkeypatch):
+    monkeypatch.setenv("SKILLC_ALLOW_MODEL_CALLS", "1")
+    monkeypatch.delenv("COPILOT_GITHUB_TOKEN", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", "")
+    monkeypatch.setattr(qf.shutil, "which", lambda name: None)
+    with pytest.raises(qf.ModelUnavailable, match="Copilot CLI is not installed"):
+        qf.prepare_environment("copilot")
+    monkeypatch.setattr(qf.shutil, "which", lambda name: "/bin/x" if name == "copilot" else None)
+    with pytest.raises(qf.ModelUnavailable, match="GitHub CLI"):
+        qf.prepare_environment("copilot")
+    with pytest.raises(qf.ModelUnavailable):
+        qf.prepare_environment("no-such-provider")

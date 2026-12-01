@@ -16,7 +16,10 @@
 
 Model calls go only through `skillc.frontend.providers` (the guarded provider) and need
 SKILLC_ALLOW_MODEL_CALLS=1 and the provider's credential set by the caller:
-AZURE_OPENAI_ENDPOINT for `azure-openai` (the default), ANTHROPIC_API_KEY for `anthropic`. The checker and every
+AZURE_OPENAI_ENDPOINT for `azure-openai` (the default), ANTHROPIC_API_KEY for `anthropic`.
+`copilot` uses a GitHub Copilot subscription instead of a key: the Copilot CLI installed on
+this machine and the GitHub CLI sign-in of `--gh-user` (or COPILOT_GITHUB_TOKEN). Each call
+is one tool-free guarded session whose receipt is kept under `runs/`. The checker and every
 existing module are unchanged; this script only reads them.
 """
 from __future__ import annotations
@@ -26,6 +29,8 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -42,7 +47,9 @@ from skillc.pack import PackError  # noqa: E402
 
 DEFAULT_MODEL = "gpt-5.4"
 DEFAULT_PROVIDER = "azure-openai"
-CREDENTIAL = {"azure-openai": "AZURE_OPENAI_ENDPOINT", "anthropic": "ANTHROPIC_API_KEY"}
+CREDENTIAL = {"azure-openai": "AZURE_OPENAI_ENDPOINT", "anthropic": "ANTHROPIC_API_KEY",
+              "copilot": None}        # copilot: a subscription sign-in, no key variable
+PROVIDER_MODEL = {DEFAULT_PROVIDER: DEFAULT_MODEL, "copilot": "gpt-6.2-sol"}
 
 # --------------------------------------------------------------------------------------
 # Prompts (frozen by `prompts_hash`)
@@ -182,18 +189,47 @@ def prepare_environment(provider: str = DEFAULT_PROVIDER) -> None:
     if os.environ.get("SKILLC_ALLOW_MODEL_CALLS") != "1":
         raise ModelUnavailable("model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for an "
                                "agreed run")
-    if not os.environ.get(CREDENTIAL[provider]):
+    if provider == "copilot":
+        native = Path(os.environ.get("LOCALAPPDATA", "")) / "GitHubCopilotCLI" / "copilot.exe"
+        if not (native.is_file() or shutil.which("copilot")):
+            raise ModelUnavailable("the GitHub Copilot CLI is not installed on this machine")
+        if not (os.environ.get("COPILOT_GITHUB_TOKEN") or shutil.which("gh")):
+            raise ModelUnavailable("the GitHub CLI (gh) is not installed, and "
+                                   "COPILOT_GITHUB_TOKEN is not set")
+    elif not os.environ.get(CREDENTIAL[provider]):
         raise ModelUnavailable(f"{CREDENTIAL[provider]} is not set; the caller sets it")
+
+
+def copilot_token(gh_user: str | None = None) -> str:
+    """The subscription token: COPILOT_GITHUB_TOKEN, else the GitHub CLI sign-in. The value
+    is passed to the Copilot session only; it is never printed or written to a file."""
+    token = os.environ.get("COPILOT_GITHUB_TOKEN", "").strip()
+    if token:
+        return token
+    cmd = ["gh", "auth", "token", *(["--user", gh_user] if gh_user else [])]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise ModelUnavailable(f"could not ask the GitHub CLI for a token: {e}") from e
+    if proc.returncode or not proc.stdout.strip():
+        who = f" for {gh_user}" if gh_user else ""
+        raise ModelUnavailable(f"the GitHub CLI has no sign-in{who}; run `gh auth login`")
+    return proc.stdout.strip()
 
 
 class Caller:
     """One model call at a time, each recorded (step, tokens, seconds)."""
 
     def __init__(self, model: str | None = None, complete=None, timeout: int = 180,
-                 provider: str = DEFAULT_PROVIDER):
-        # no model named: this script's default on Azure, the provider's own default elsewhere
-        self.model = model or (DEFAULT_MODEL if provider == DEFAULT_PROVIDER else None)
+                 provider: str = DEFAULT_PROVIDER, gh_user: str | None = None,
+                 artifacts: Path | None = None, session=None):
+        # no model named: this script's default for the provider, else the provider's own
+        self.model = model or PROVIDER_MODEL.get(provider)
         self.provider, self.timeout = provider, timeout
+        self.gh_user, self._token = gh_user, None
+        self._session = session             # tests: stands in for copilot_text_session
+        self.artifacts = artifacts          # copilot: one new folder per call, kept
+        self.receipts: list[str] = []
         self._complete = complete           # tests: (system, user, json_mode) -> (text, usage)
         self.calls: list[dict] = []
 
@@ -203,6 +239,8 @@ class Caller:
         started = time.perf_counter()
         if self._complete is not None:
             text, usage = self._complete(system, user, json_mode)
+        elif self.provider == "copilot":
+            text, usage = self._copilot(system, user)
         else:
             from skillc.frontend.providers import complete, metered
             with metered() as usage_rows:
@@ -215,6 +253,28 @@ class Caller:
                            "input_tokens": int(usage.get("input_tokens", 0)),
                            "output_tokens": int(usage.get("output_tokens", 0))})
         return text
+
+    def _copilot(self, system: str, user: str) -> tuple[str, dict]:
+        """One tool-free subscription session through the guarded Copilot transport."""
+        session = self._session
+        if session is None:
+            from skillc.frontend.providers import copilot_text_session as session
+        if self._token is None:
+            self._token = copilot_token(self.gh_user)
+        if self.artifacts is None:
+            stamp = time.strftime("%Y%m%d_%H%M%SZ", time.gmtime())
+            self.artifacts = ROOT / "runs" / f"{stamp}_question_copilot_{os.getpid()}"
+        self.artifacts.mkdir(parents=True, exist_ok=True)
+        directory = self.artifacts / f"call-{len(self.receipts) + 1:03d}"
+        self.receipts.append(str(directory))
+        text, receipt = session(system, user, self.model, self.timeout,
+                                directory=directory, token=self._token)
+        rows = receipt.get("usage_native") or []
+        if any(u.get("isByok") is not False for u in rows):
+            raise RuntimeError("the Copilot session did not report subscription inference; "
+                               f"artifacts: {directory}")
+        return text, {"input_tokens": sum(int(u.get("inputTokens") or 0) for u in rows),
+                      "output_tokens": sum(int(u.get("outputTokens") or 0) for u in rows)}
 
     def totals(self) -> dict:
         return {"calls": len(self.calls),
@@ -514,8 +574,10 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("question")
-    ap.add_argument("--model", help=f"default: {DEFAULT_MODEL} on Azure, else the provider's")
+    ap.add_argument("--model", help=f"default: {DEFAULT_MODEL} on Azure, "
+                    f"{PROVIDER_MODEL['copilot']} on Copilot, else the provider's")
     ap.add_argument("--provider", default=DEFAULT_PROVIDER, choices=sorted(CREDENTIAL))
+    ap.add_argument("--gh-user", help="copilot: the GitHub CLI account with the subscription")
     ap.add_argument("--baseline", action="store_true", help="also run the plain model")
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--out", type=Path, help="also write every repeat to this JSON file")
@@ -527,11 +589,11 @@ def main(argv=None) -> int:
         return 2
     runs = []
     for rep in range(args.repeats):
-        call = Caller(args.model, provider=args.provider)
+        call = Caller(args.model, provider=args.provider, gh_user=args.gh_user)
         res = answer_question(args.question, call=call)
         if args.baseline:
-            res["baseline"] = baseline(args.question,
-                                       call=Caller(args.model, provider=args.provider))
+            res["baseline"] = baseline(args.question, call=Caller(
+                args.model, provider=args.provider, gh_user=args.gh_user))
         res["totals"] = call.totals()
         runs.append(res)
         print(f"--- repeat {rep + 1}: answer {res['answer']} {res['by_purpose']}")
