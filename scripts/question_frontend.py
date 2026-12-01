@@ -15,7 +15,8 @@
 4. Answer (no model): a table of purposes by options, and the answer rule (see `decide`).
 
 Model calls go only through `skillc.frontend.providers` (the guarded provider) and need
-SKILLC_ALLOW_MODEL_CALLS=1 and AZURE_OPENAI_ENDPOINT set by the caller. The checker and every
+SKILLC_ALLOW_MODEL_CALLS=1 and the provider's credential set by the caller:
+AZURE_OPENAI_ENDPOINT for `azure-openai` (the default), ANTHROPIC_API_KEY for `anthropic`. The checker and every
 existing module are unchanged; this script only reads them.
 """
 from __future__ import annotations
@@ -40,6 +41,8 @@ from skillc.monitor import unmet_atoms  # noqa: E402
 from skillc.pack import PackError  # noqa: E402
 
 DEFAULT_MODEL = "gpt-5.4"
+DEFAULT_PROVIDER = "azure-openai"
+CREDENTIAL = {"azure-openai": "AZURE_OPENAI_ENDPOINT", "anthropic": "ANTHROPIC_API_KEY"}
 
 # --------------------------------------------------------------------------------------
 # Prompts (frozen by `prompts_hash`)
@@ -169,23 +172,28 @@ class ModelUnavailable(RuntimeError):
     """The model steps cannot run here (no opt-in or no endpoint)."""
 
 
-def prepare_environment() -> None:
-    """The process that calls the provider: stale Azure selectors removed; opt-in and
-    endpoint required (the endpoint is set by the caller, never written to a file)."""
+def prepare_environment(provider: str = DEFAULT_PROVIDER) -> None:
+    """The process that calls the provider: stale Azure selectors removed; opt-in and the
+    provider's credential required (set by the caller, never written to a file)."""
+    if provider not in CREDENTIAL:
+        raise ModelUnavailable(f"unknown provider {provider!r}; one of {sorted(CREDENTIAL)}")
     for stale in ("AZURE_SUBSCRIPTION_ID", "AZURE_TENANT_ID"):
         os.environ.pop(stale, None)
     if os.environ.get("SKILLC_ALLOW_MODEL_CALLS") != "1":
         raise ModelUnavailable("model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for an "
                                "agreed run")
-    if not os.environ.get("AZURE_OPENAI_ENDPOINT"):
-        raise ModelUnavailable("AZURE_OPENAI_ENDPOINT is not set; the caller sets it")
+    if not os.environ.get(CREDENTIAL[provider]):
+        raise ModelUnavailable(f"{CREDENTIAL[provider]} is not set; the caller sets it")
 
 
 class Caller:
     """One model call at a time, each recorded (step, tokens, seconds)."""
 
-    def __init__(self, model: str = DEFAULT_MODEL, complete=None, timeout: int = 180):
-        self.model, self.timeout = model, timeout
+    def __init__(self, model: str | None = None, complete=None, timeout: int = 180,
+                 provider: str = DEFAULT_PROVIDER):
+        # no model named: this script's default on Azure, the provider's own default elsewhere
+        self.model = model or (DEFAULT_MODEL if provider == DEFAULT_PROVIDER else None)
+        self.provider, self.timeout = provider, timeout
         self._complete = complete           # tests: (system, user, json_mode) -> (text, usage)
         self.calls: list[dict] = []
 
@@ -198,7 +206,7 @@ class Caller:
         else:
             from skillc.frontend.providers import complete, metered
             with metered() as usage_rows:
-                text = complete("azure-openai", system, user, self.model, self.timeout,
+                text = complete(self.provider, system, user, self.model, self.timeout,
                                 json_mode=json_mode)
             usage = {"input_tokens": sum(u.get("input_tokens", 0) + u.get(
                 "cache_read_input_tokens", 0) for u in usage_rows),
@@ -444,6 +452,28 @@ def explain(question: str, options: list[dict], table: dict, decision: dict) -> 
 # The front end
 # --------------------------------------------------------------------------------------
 
+def check_world(w: dict, options: list[dict]) -> dict:
+    """Step 3 for one world model {"pack", "error"}: option id -> check result. Sets
+    w["error"] when the document has no choice between the options."""
+    cells = {}
+    if w.get("pack") is not None:
+        try:
+            cells = {o: check_option(plan)
+                     for o, plan in option_plans(w["pack"], options).items()}
+        except ValueError as e:
+            w["error"] = str(e)
+    return cells or {o["id"]: {"verdict": "INVALID", "reason": w.get("error") or "no document",
+                               "unmet": [], "quantities": {}} for o in options}
+
+
+def check_purpose(call: Caller, question: str, options: list[dict], purpose: str):
+    """Steps 2 and 3 for one purpose: (the world without its pack, option id -> result)."""
+    w = world_model(call, question, options, purpose)
+    w["purpose"] = purpose
+    cells = check_world(w, options)
+    return {k: v for k, v in w.items() if k != "pack"}, cells
+
+
 def answer_question(question: str, *, call: Caller | None = None) -> dict:
     """The whole front end. It sees the question text only."""
     call = call or Caller()
@@ -459,20 +489,9 @@ def answer_question(question: str, *, call: Caller | None = None) -> dict:
         return out
     out.update(parsed)
     for purpose in parsed["purposes"]:
-        w = world_model(call, question, parsed["options"], purpose)
-        w["purpose"] = purpose
-        cells = {}
-        if w["pack"] is not None:
-            try:
-                plans = option_plans(w["pack"], parsed["options"])
-                cells = {o: check_option(plan) for o, plan in plans.items()}
-            except ValueError as e:
-                w["error"] = str(e)
-        if not cells:
-            cells = {o["id"]: {"verdict": "INVALID", "reason": w["error"] or "no document",
-                               "unmet": [], "quantities": {}} for o in parsed["options"]}
+        world, cells = check_purpose(call, question, parsed["options"], purpose)
         out["table"][purpose] = cells
-        out["worlds"].append({k: v for k, v in w.items() if k != "pack"})
+        out["worlds"].append(world)
     d = decide(out["table"])
     out.update(answer=d["answer"], by_purpose=d["by_purpose"],
                explanation=explain(question, parsed["options"], out["table"], d))
@@ -495,22 +514,24 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("question")
-    ap.add_argument("--model", default=DEFAULT_MODEL)
+    ap.add_argument("--model", help=f"default: {DEFAULT_MODEL} on Azure, else the provider's")
+    ap.add_argument("--provider", default=DEFAULT_PROVIDER, choices=sorted(CREDENTIAL))
     ap.add_argument("--baseline", action="store_true", help="also run the plain model")
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--out", type=Path, help="also write every repeat to this JSON file")
     args = ap.parse_args(argv)
     try:
-        prepare_environment()
+        prepare_environment(args.provider)
     except ModelUnavailable as e:
         print(f"cannot run the model steps: {e}", file=sys.stderr)
         return 2
     runs = []
     for rep in range(args.repeats):
-        call = Caller(args.model)
+        call = Caller(args.model, provider=args.provider)
         res = answer_question(args.question, call=call)
         if args.baseline:
-            res["baseline"] = baseline(args.question, call=Caller(args.model))
+            res["baseline"] = baseline(args.question,
+                                       call=Caller(args.model, provider=args.provider))
         res["totals"] = call.totals()
         runs.append(res)
         print(f"--- repeat {rep + 1}: answer {res['answer']} {res['by_purpose']}")

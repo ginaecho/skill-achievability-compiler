@@ -178,8 +178,25 @@ pre.code {
 .detail { font-size: 1.3rem; margin: 0.9rem 0 0.2rem; }
 .detail code { font-size: 0.92em; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; padding: 0 0.3rem; }
 .engine-line { font-family: var(--mono); font-size: 0.8rem; color: var(--faint); margin: 0.2rem 0 0; overflow-wrap: anywhere; }
-.world { width: 100%; height: auto; display: block; margin-top: 1rem; }
-.world text { font-family: var(--sans); fill: var(--muted); }
+textarea.question { width: 100%; box-sizing: border-box; font-family: var(--sans); color: var(--text); background: transparent; border: 1px dashed var(--line2); border-radius: 10px; padding: 0.6rem 0.7rem; resize: vertical; font-size: 1.45rem; }
+.q-row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-top: 0.6rem; }
+.q-row input { flex: 1; min-width: 12rem; font: inherit; color: var(--text); background: var(--bg2); border: 1px solid var(--line); border-radius: 9px; padding: 0.4rem 0.6rem; }
+.q-examples { display: grid; gap: 0.35rem; margin-top: 0.8rem; }
+.q-examples button { text-align: left; font: inherit; font-size: 0.88rem; color: var(--muted); background: var(--bg2); border: 1px solid var(--line); border-radius: 9px; padding: 0.35rem 0.6rem; cursor: pointer; }
+.q-examples button[aria-pressed="true"] { color: var(--text); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.strip { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.5rem; margin-top: 1.1rem; }
+.strip .st { flex: 1; min-width: 9rem; border: 1.5px solid var(--line2); border-radius: 12px; padding: 0.6rem 0.75rem; background: var(--card2); font-size: 0.92rem; }
+.strip .st b { display: block; font-size: 1.05rem; margin-bottom: 0.2rem; }
+.strip .st.ran { border-color: var(--ok); }
+.strip .st.blocked { border-color: var(--bad); background: var(--bad-soft); }
+.strip .st.skipped { opacity: 0.45; border-style: dashed; }
+.strip .st code { font-size: 0.85em; }
+.strip .arrow { align-self: center; color: var(--faint); font-size: 1.3rem; }
+.q-table { width: 100%; border-collapse: collapse; margin-top: 1.1rem; font-size: 0.95rem; }
+.q-table th, .q-table td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.q-table td.cell { cursor: pointer; }
+.q-table td.cell.sel { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 8px; }
+.q-answer { font-size: 1.15rem; font-weight: 600; margin: 0.9rem 0 0.2rem; white-space: pre-line; }
 .closing { margin: 1.6rem 0 0; font-size: 1.3rem; text-align: center; color: var(--muted); }
 .closing b { color: var(--text); }
 @keyframes flash { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
@@ -494,66 +511,39 @@ footer .replay { color: var(--warn); font-weight: 700; }
     <div class="a1">
       <div class="card">
         <h2>The question</h2>
-        <p class="question" id="riddle-text"></p>
-        <div class="chat">
-          <div class="who">A typical chat answer (illustrative, not a recording)</div>
-          <p>"Walk. It is twice as fast."</p>
+        <textarea class="question" id="q-text" rows="4" spellcheck="false" aria-label="The question"></textarea>
+        <div class="q-row">
+          <button class="btn small" id="q-ask">Check this question</button>
+          <span class="faint" id="q-mode"></span>
         </div>
-        <div class="controls">
-          <div><label>Why am I going?</label><div class="seg" id="goal-seg" role="group" aria-label="Goal"></div></div>
+        <div class="q-examples" id="q-examples"></div>
+        <div class="chat" id="q-chat" hidden>
+          <div class="who" id="q-chat-who"></div>
+          <p id="q-chat-answer"></p>
+          <details class="ce"><summary>Its full reply</summary><pre class="code" id="q-chat-reply"></pre></details>
+        </div>
+        <div class="controls" id="q-controls" hidden>
+          <div><label>Why am I going? <span class="faint" style="font-weight:500">The question does not say. The model named the first; the others were asked.</span></label>
+            <div class="seg" id="goal-seg" role="group" aria-label="Purpose"></div>
+            <div class="q-row"><input type="text" id="q-purpose" placeholder="another purpose, in your own words" aria-label="Another purpose">
+              <button class="btn small ghost" id="q-add">Try it</button></div>
+          </div>
           <div><label>Plan</label><div class="seg" id="plan-seg" role="group" aria-label="Plan"></div></div>
         </div>
       </div>
       <div class="card" id="skillc-card">
-        <h2>skillc, checking this plan against this goal</h2>
+        <h2>skillc, checking this plan against this purpose</h2>
         <div class="verdict-big"><span class="v" id="r-verdict">...</span><span class="reason" id="r-reason"></span></div>
         <p class="detail" id="r-detail"></p>
         <p class="engine-line" id="r-engine"></p>
-        <svg class="world" id="world" viewBox="0 0 960 250" role="img" aria-label="Home on the left, the gas station on the right">
-          <defs>
-            <pattern id="roadDash" width="40" height="4" patternUnits="userSpaceOnUse"><rect width="22" height="4" fill="var(--card)" opacity="0.8"/></pattern>
-          </defs>
-          <text id="w-clock" x="480" y="52" text-anchor="middle" style="font-size:40px;font-weight:800;fill:var(--text)">0 min</text>
-          <text x="480" y="76" text-anchor="middle" style="font-size:15px">elapsed</text>
-          <rect x="150" y="182" width="650" height="30" rx="15" fill="var(--road)"/>
-          <rect x="175" y="195" width="600" height="4" fill="url(#roadDash)"/>
-          <g id="home">
-            <path d="M40 132L97 84l57 48" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
-            <rect x="54" y="128" width="86" height="72" rx="6" fill="var(--card2)" stroke="var(--accent)" stroke-width="3"/>
-            <rect x="86" y="158" width="22" height="42" rx="3" fill="var(--accent)" opacity="0.7"/>
-            <text x="97" y="236" text-anchor="middle" style="font-size:17px;font-weight:700;fill:var(--text)">Home</text>
-          </g>
-          <g id="station">
-            <rect x="812" y="98" width="128" height="14" rx="4" fill="var(--accent)"/>
-            <rect x="820" y="112" width="6" height="88" fill="var(--line2)"/>
-            <rect x="926" y="112" width="6" height="88" fill="var(--line2)"/>
-            <g id="w-pump">
-              <rect x="842" y="138" width="30" height="62" rx="5" fill="var(--card2)" stroke="var(--muted)" stroke-width="3"/>
-              <rect x="848" y="146" width="18" height="12" rx="2" fill="var(--muted)" opacity="0.5"/>
-              <path d="M872 152h8v30a4 4 0 0 0 8 0v-22" fill="none" stroke="var(--muted)" stroke-width="3" stroke-linecap="round"/>
-            </g>
-            <g id="w-shop">
-              <rect x="892" y="150" width="34" height="50" rx="4" fill="var(--card2)" stroke="var(--muted)" stroke-width="3"/>
-              <path d="M890 150l5-10h28l5 10z" fill="var(--muted)" opacity="0.6"/>
-            </g>
-            <text x="876" y="236" text-anchor="middle" style="font-size:17px;font-weight:700;fill:var(--text)">Gas station</text>
-          </g>
-          <g id="w-car" transform="translate(215 200)">
-            <rect x="-36" y="-32" width="72" height="22" rx="8" fill="var(--accent)"/>
-            <rect x="-20" y="-46" width="38" height="17" rx="6" fill="var(--accent)" opacity="0.75"/>
-            <circle cx="-20" cy="-8" r="7.5" fill="var(--text)"/><circle cx="20" cy="-8" r="7.5" fill="var(--text)"/>
-          </g>
-          <g id="w-person" transform="translate(168 200)">
-            <circle cx="0" cy="-54" r="9" fill="var(--warn)"/>
-            <rect x="-8" y="-43" width="16" height="25" rx="7" fill="var(--warn)"/>
-            <path d="M-4 -19l-4 17M4 -19l4 17" stroke="var(--warn)" stroke-width="5" stroke-linecap="round"/>
-          </g>
-          <g id="w-tag" opacity="0"><rect id="w-tag-bg" x="0" y="0" width="10" height="34" rx="17"/><text id="w-tag-text" x="0" y="23" text-anchor="middle" style="font-size:16px;font-weight:700"></text></g>
-        </svg>
-        <details class="ce"><summary>The logic block skillc checked</summary><pre class="code" id="r-ce"></pre></details>
+        <div class="strip" id="r-strip" aria-label="The plan, step by step"></div>
+        <div id="r-table"></div>
+        <p class="q-answer" id="r-answer"></p>
+        <details class="ce"><summary>The logic block the model wrote and skillc checked</summary>
+          <p class="faint" id="r-prov"></p><pre class="code" id="r-ce"></pre></details>
       </div>
     </div>
-    <p class="closing"><b>Possible depends on the goal and on the world.</b> skillc checks the plan against both, before anyone starts walking.</p>
+    <p class="closing"><b>Possible depends on the goal and on the world.</b> A model writes down the world; skillc checks each plan against it, before anyone sets off.</p>
   </section>
 
   <!-- ================= ACT 2 ================= -->
@@ -673,7 +663,7 @@ footer .replay { color: var(--warn); font-weight: 700; }
 
 <footer>
   <span><span class="live">Live:</span> every verdict, plan, blocker, fix and monitor decision is computed by the skillc engine on this machine when you click.</span>
-  <span><span class="replay">Replay:</span> the chat answer, the unguarded agent lane and both agent sessions.</span>
+  <span><span class="replay">Replay:</span> the unguarded agent lane and both agent sessions. <b>Recorded model output:</b> the logic block and the direct answer in Act 1, unless started with --llm.</span>
   <span>No model is called. Nothing is executed.</span>
 </footer>
 
@@ -688,8 +678,7 @@ const sleep = ms => new Promise(r => setTimeout(r, REDUCED ? 0 : ms));
 const fmt = n => Number(n).toLocaleString("en-US");
 
 const S = {
-  act: 1, tasks: [], riddleInfo: null,
-  goal: "refuel", plan: "walk", riddle: null,
+  act: 1, tasks: [], q: null, qInfo: null, purpose: 0, plan: null,
   task: null, switches: {}, chk: null, chkSeq: 0, prevStates: {}, prevPos: {},
   lanePlaying: 0, monitor: null, monitorPlaying: 0, last: {1: null, 2: null, 3: null},
 };
@@ -718,7 +707,6 @@ function setAct(n) {
   $$(".stepper button").forEach(b => b.setAttribute("aria-current", +b.dataset.act === n ? "step" : "false"));
   closeDrawer();
   showStatus(n);
-  if (n === 1 && S.riddle) animateWorld(S.riddle);
   if (n === 3 && !S.monitor) loadMonitor();
   window.scrollTo({top: 0, behavior: REDUCED ? "auto" : "smooth"});
 }
@@ -730,7 +718,7 @@ function setStatus(act, verdict, ms, digest, label) {
 }
 function showStatus(act) {
   const s = S.last[act];
-  const labs = {1: "Last decision: the riddle", 2: "Last decision: static check", 3: "Last decision: runtime monitor"};
+  const labs = {1: "Last decision: the question", 2: "Last decision: static check", 3: "Last decision: runtime monitor"};
   $("#st-lab").textContent = labs[act];
   const chip = $("#st-verdict");
   if (!s) { chip.className = "chip"; chip.textContent = "waiting"; $("#st-ms").textContent = "-"; $("#st-digest").textContent = ""; return; }
@@ -750,11 +738,6 @@ function segment(el, items, current, onPick) {
     el.appendChild(b);
   }
 }
-function renderRiddleControls() {
-  const info = S.riddleInfo;
-  segment($("#goal-seg"), Object.entries(info.goals), S.goal, v => { S.goal = v; renderRiddleControls(); runRiddle(); });
-  segment($("#plan-seg"), Object.entries(info.plans), S.plan, v => { S.plan = v; renderRiddleControls(); runRiddle(); });
-}
 // a guard formula as words, atoms in monospace: {"and": [a, b]} -> a and b
 function formula(f, top = true) {
   if (f === true) return "nothing";
@@ -767,81 +750,115 @@ function formula(f, top = true) {
   const text = parts.length > 2 ? parts.slice(0, -1).join(", ") + `, ${op} ` + parts[parts.length - 1] : parts.join(` ${op} `);
   return top ? text : `(${text})`;
 }
-function rewriteDetail(r) {
-  const b = r.blocked;
-  if (b) {
-    let h = `The tool <code>${esc(b.tool)}</code> can never run on this plan. It requires ${formula(b.guard)}.`;
-    if (b.unmet.length) h += ` ${b.unmet.map(a => `<code>${esc(a)}</code>`).join(" and ")} ${b.unmet.length > 1 ? "are" : "is"} never established on this plan before it.`;
+const optText = id => (S.q.options.find(o => o.id === id) || {text: id}).text;
+function cellDetail(c) {
+  if (c.blocked_tool) {
+    const st = (c.steps || []).find(x => x.state === "blocked");
+    let h = `The tool <code>${esc(c.blocked_tool)}</code> can never run on this plan.` + (st ? ` It requires ${formula(st.requires)}.` : "");
+    if (c.unmet.length) h += ` ${c.unmet.map(a => `<code>${esc(a)}</code>`).join(" and ")} ${c.unmet.length > 1 ? "are" : "is"} never established on this plan before it.`;
     return h;
   }
-  if (r.reason === "GOAL_UNSAT") return "The plan runs to the end, but no run of it meets the goal.";
-  if (r.verdict === "ACHIEVABLE") return "The goal is reached along this plan: " + r.witness.map(w => `<code>${esc(w[1])}</code>`).join(", then ") + ".";
-  return esc(r.detail);
+  if (c.reason === "GOAL_UNSAT") return "The plan runs to the end, but no run of it meets the goal.";
+  if (c.verdict === "ACHIEVABLE") return "The purpose is achieved along this plan: " + (c.witness || []).map(w => `<code>${esc(w[1])}</code>`).join(", then ") + "."
+    + (Object.keys(c.quantities || {}).length ? " " + Object.entries(c.quantities).map(([k, v]) => `${v} ${esc(k)}`).join(", ") + "." : "");
+  return esc(c.detail || c.reason || "");
 }
-async function runRiddle() {
-  try {
-    const r = await api("/api/riddle", {goal: S.goal, plan: S.plan});
-    S.riddle = r;
-    const ok = r.verdict === "ACHIEVABLE";
-    const v = $("#r-verdict"); v.textContent = r.verdict; v.className = "v " + (ok ? "ok" : "bad");
-    $("#r-reason").textContent = r.reason;
-    $("#r-detail").innerHTML = rewriteDetail(r);
-    $("#r-engine").textContent = "engine: " + r.detail + (r.witness.length ? "  ·  witness: " + r.witness.map(w => w.join(":")).join(" -> ") : "");
-    $("#r-ce").textContent = r.ce;
-    setStatus(1, r.verdict, r.ms, r.digest);
-    if (S.act === 1) animateWorld(r);
-  } catch (e) { $("#r-detail").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
-}
-let worldAnim = 0;
-function placeToken(id, x) { $(id).setAttribute("transform", `translate(${x} 200)`); }
-function showTag(x, text, kind) {
-  const tag = $("#w-tag"), bg = $("#w-tag-bg"), t = $("#w-tag-text");
-  t.textContent = text;
-  const w = Math.max(120, text.length * 8.6 + 34);
-  const left = Math.min(Math.max(x - w / 2, 8), 952 - w);
-  bg.setAttribute("x", left); bg.setAttribute("y", 92); bg.setAttribute("width", w);
-  t.setAttribute("x", left + w / 2); t.setAttribute("y", 115);
-  bg.setAttribute("fill", kind === "bad" ? "var(--bad)" : "var(--ok)");
-  t.setAttribute("fill", "#fff");
-  tag.setAttribute("opacity", "1");
-}
-async function animateWorld(r) {
-  const my = ++worldAnim;
-  const tag = $("#w-tag"); tag.setAttribute("opacity", "0");
-  const pump = $("#w-pump"), shop = $("#w-shop"), clock = $("#w-clock");
-  [pump, shop, clock].forEach(el => el.classList.remove("flash"));
-  pump.style.opacity = r.tool === "refuel" ? "1" : "0.25";
-  shop.style.opacity = r.tool === "buy" ? "1" : "0.25";
-  clock.style.fill = "var(--text)";
-  placeToken("#w-person", 168); placeToken("#w-car", 215); clock.textContent = "0 min";
-  await sleep(350);
-  if (my !== worldAnim) return;
-  const drive = r.plan === "drive";
-  const dur = REDUCED ? 1 : (drive ? 2400 : 1300);
-  const t0 = performance.now();
-  await new Promise(done => {
-    function frame(now) {
-      if (my !== worldAnim) return done();
-      const k = Math.min(1, (now - t0) / dur);
-      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-      placeToken("#w-person", 168 + (812 - 168) * e);
-      if (drive) placeToken("#w-car", 215 + (772 - 215) * e);
-      clock.textContent = Math.round(r.minutes * e) + " min";
-      if (k < 1) requestAnimationFrame(frame); else done();
-    }
-    requestAnimationFrame(frame);
-  });
-  if (my !== worldAnim) return;
-  if (r.verdict === "ACHIEVABLE") {
-    showTag(r.tool === "refuel" ? 857 : 909, r.tool === "refuel" ? "refuelled" : "snack bought", "good");
-  } else if (r.reason === "BLOCKED_GUARD") {
-    pump.classList.add("flash");
-    const b = r.blocked || {tool: r.tool, unmet: []};
-    showTag(800, b.unmet.length ? `${b.tool}: no ${b.unmet.join(", ")}` : `${b.tool} cannot run`, "bad");
-  } else {
-    clock.classList.add("flash"); clock.style.fill = "var(--bad)";
-    showTag(480, `${r.minutes} min, the goal allows 10`, "bad");
+function renderStrip(w, c) {
+  const facts = a => a.map(x => `<code>${esc(x)}</code>`).join(", ");
+  const boxes = [`<div class="st ran"><b>Start</b>${facts(w.start) || "nothing stated"}</div>`];
+  for (const st of c.steps || []) {
+    const cls = st.state === "ran" ? "ran" : st.state === "blocked" ? "blocked" : "skipped";
+    const body = st.state === "blocked" ? `cannot run: needs ${facts(st.unmet) || formula(st.requires)}`
+      : st.state === "ran" ? (st.adds.length ? "brings about " + facts(st.adds) : "runs") + (st.removes.length ? `<br>no longer ${facts(st.removes)}` : "")
+      : "never reached";
+    boxes.push(`<span class="arrow">→</span><div class="st ${cls}"><b>${esc(st.tool)}</b>${body}</div>`);
   }
+  if (w.goal !== null) boxes.push(`<span class="arrow">→</span><div class="st ${c.verdict === "ACHIEVABLE" ? "ran" : "skipped"}"><b>Goal</b>${formula(w.goal)}</div>`);
+  $("#r-strip").innerHTML = boxes.join("");
+}
+function renderQuestion() {
+  const q = S.q; if (!q) return;
+  const w = q.worlds[S.purpose], prov = q.provenance || {};
+  $("#q-controls").hidden = !q.worlds.length;
+  segment($("#goal-seg"), q.worlds.map((x, i) => [i, x.purpose + (x.origin === "model" ? "" : " (asked)")]), S.purpose, v => { S.purpose = v; renderQuestion(); });
+  segment($("#plan-seg"), q.options.map(o => [o.id, o.text]), S.plan, v => { S.plan = v; renderQuestion(); });
+  $("#q-add").disabled = $("#q-purpose").disabled = !q.llm;
+  $("#q-purpose").placeholder = q.llm ? "another purpose, in your own words" : "another purpose needs a model: start with --llm";
+  const b = q.baseline;
+  $("#q-chat").hidden = !b;
+  if (b) {
+    $("#q-chat-who").textContent = `The same model, asked directly (${q.source === "live" ? "just now" : "recorded"})`;
+    $("#q-chat-answer").textContent = `"${b.answer}"`;
+    $("#q-chat-reply").textContent = b.reply;
+  }
+  const when = q.source === "live" ? "written just now" : `recorded ${String(prov.recorded_at || "").slice(0, 10)}`;
+  $("#q-mode").textContent = `logic by ${prov.model || "a model"} (${prov.provider || "?"}), ${when}; verdicts computed now`
+    + (q.stale ? " · recorded with earlier prompts" : "");
+  $("#r-prov").textContent = `Written by ${prov.model || "a model"}, not by hand: ${prov.calls || 0} model calls, ${fmt((prov.input_tokens || 0) + (prov.output_tokens || 0))} tokens, for all purposes and the direct answer. `
+    + `The checker then used 0 model tokens and ${q.ms} ms for every purpose and plan.`;
+  if (!w) {
+    $("#r-verdict").textContent = "NO MODEL"; $("#r-verdict").className = "v bad"; $("#r-reason").textContent = "";
+    $("#r-detail").innerHTML = `<span class="err">${esc(q.error || "the model produced no usable logic")}</span>`;
+    $("#r-strip").innerHTML = $("#r-table").innerHTML = ""; $("#r-answer").textContent = ""; $("#r-ce").textContent = "";
+    return;
+  }
+  const c = w.cells[S.plan] || {verdict: "INVALID", reason: w.error, unmet: []};
+  const ok = c.verdict === "ACHIEVABLE";
+  const v = $("#r-verdict"); v.textContent = c.verdict; v.className = "v " + (ok ? "ok" : "bad");
+  $("#r-reason").textContent = c.reason === "OK" ? "" : (c.reason || "").slice(0, 60);
+  $("#r-detail").innerHTML = cellDetail(c);
+  $("#r-engine").textContent = c.detail ? "engine: " + c.detail : "";
+  renderStrip(w, c);
+  $("#r-table").innerHTML = `<table class="q-table"><tr><th>Purpose</th>${q.options.map(o => `<th>${esc(o.text)}</th>`).join("")}</tr>`
+    + q.worlds.map((x, i) => `<tr><td>${esc(x.purpose)}${x.origin === "model" ? "" : ' <span class="faint">(asked)</span>'}</td>`
+      + q.options.map(o => { const y = x.cells[o.id] || {verdict: "?"};
+        return `<td class="cell${i === S.purpose && o.id === S.plan ? " sel" : ""}" data-i="${i}" data-o="${esc(o.id)}"><span class="chip ${y.verdict === "ACHIEVABLE" ? "ok" : "bad"}">${esc(y.verdict)}</span>`
+          + (y.unmet && y.unmet.length ? `<div class="faint">needs ${y.unmet.map(esc).join(", ")}</div>` : y.quantities && Object.keys(y.quantities).length ? `<div class="faint">${Object.entries(y.quantities).map(([k, n]) => `${n} ${esc(k)}`).join(", ")}</div>` : "") + "</td>"; }).join("") + "</tr>").join("") + "</table>";
+  $$("#r-table td.cell").forEach(td => td.addEventListener("click", () => { S.purpose = +td.dataset.i; S.plan = td.dataset.o; renderQuestion(); }));
+  $("#r-answer").textContent = q.explanation;
+  $("#r-ce").textContent = w.ce + (w.error ? "\n\n# rejected: " + w.error : "");
+  setStatus(1, c.verdict, q.ms, q.digest);
+}
+async function askQuestion(purpose) {
+  const text = $("#q-text").value.trim();
+  $("#q-ask").disabled = true;
+  $("#r-detail").innerHTML = S.qInfo && S.qInfo.llm.enabled ? "The model is writing the logic…" : "Checking…";
+  try {
+    const q = await api("/api/question", {question: text, purpose: purpose || ""});
+    const keep = S.q && S.q.question === q.question;
+    S.q = q;
+    S.purpose = purpose ? Math.max(0, q.worlds.findIndex(w => w.purpose.toLowerCase() === purpose.toLowerCase())) : keep ? Math.min(S.purpose, q.worlds.length - 1) : 0;
+    if (!keep || !q.options.some(o => o.id === S.plan)) {
+      // open on the plan the plain model chose, when it names one
+      const said = q.baseline ? q.options.find(o => o.text.toLowerCase() === q.baseline.answer || o.id === q.baseline.answer) : null;
+      S.plan = (said || q.options[0] || {}).id;
+    }
+    $("#q-purpose").value = "";
+    renderQuestion();
+  } catch (e) {
+    S.q = null; $("#q-controls").hidden = true; $("#q-chat").hidden = true;
+    const v = $("#r-verdict"); v.textContent = "NOT CHECKED"; v.className = "v";
+    $("#r-reason").textContent = ""; $("#r-engine").textContent = ""; $("#r-ce").textContent = "";
+    $("#r-strip").innerHTML = $("#r-table").innerHTML = ""; $("#r-answer").textContent = "";
+    $("#r-detail").innerHTML = `<span class="err">${esc(e.message)}</span>`;
+  }
+  $("#q-ask").disabled = false;
+  $$("#q-examples button").forEach(b => b.setAttribute("aria-pressed", String(b.textContent === text)));
+}
+function initQuestions(info) {
+  S.qInfo = info;
+  $("#q-examples").innerHTML = "";
+  for (const text of info.examples) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = text;
+    b.addEventListener("click", () => { $("#q-text").value = text; askQuestion(); });
+    $("#q-examples").appendChild(b);
+  }
+  $("#q-text").value = info.examples[0];
+  $("#q-mode").textContent = info.llm.enabled ? `any question: ${info.llm.model} writes the logic` : "offline: the examples below use a recorded model run";
+  $("#q-ask").addEventListener("click", () => askQuestion());
+  $("#q-add").addEventListener("click", () => { const p = $("#q-purpose").value.trim(); if (p) askQuestion(p); });
+  $("#q-purpose").addEventListener("keydown", ev => { if (ev.key === "Enter") $("#q-add").click(); });
 }
 
 /* ---------------- act 2 ---------------- */
@@ -1492,19 +1509,18 @@ document.addEventListener("keydown", ev => {
   if (ev.key === "Escape") { closePop(); return closeDrawer(); }
   if (ev.key === "1" || ev.key === "2" || ev.key === "3") return setAct(+ev.key);
   if (ev.key === "t" || ev.key === "T") return toggleTheme();
-  if (ev.key === "p" || ev.key === "P") { if (S.act === 2) playLane(); else if (S.act === 3) playMonitor(); else if (S.riddle) animateWorld(S.riddle); }
+  if (ev.key === "p" || ev.key === "P") { if (S.act === 2) playLane(); else if (S.act === 3) playMonitor(); }
 });
 
 (async function init() {
   try {
     const d = await api("/api/tasks");
-    S.tasks = d.tasks; S.riddleInfo = d.riddle;
-    $("#riddle-text").textContent = `"${d.riddle.text}"`;
-    renderRiddleControls();
+    S.tasks = d.tasks;
+    initQuestions(d.questions);
     S.task = S.tasks[0].id;
     renderTaskTabs();
     setAct(1);
-    await runRiddle();
+    await askQuestion();
     runCheck({});
     loadReal();
   } catch (e) {
