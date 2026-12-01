@@ -315,10 +315,11 @@ def gate_map_figure(rows, causes):
 
 
 def category_panel(ax, rows):
-    """Per-trial execution tokens avoided versus gate cost, by task type and model."""
-    groups = [(f"{kind} tasks\n{MODEL_NAMES[m]}",
-               [r for r in rows if TASKS[r["task"]][1] == unreachable and r["model"] == m])
-              for kind, unreachable in (("6 unreachable", True), ("14 reachable", False))
+    """Per-trial execution tokens avoided versus gate cost on the unreachable tasks.
+
+    Reachable tasks are left to the token table: nothing can be avoided there."""
+    groups = [(MODEL_NAMES[m],
+               [r for r in rows if TASKS[r["task"]][1] and r["model"] == m])
               for m in ORDER]
     k = 1000
     y = list(range(len(groups)))[::-1]
@@ -337,7 +338,8 @@ def category_panel(ax, rows):
         net = saved - cost
         ax.text(26.6, yi, f"{net:+.1f}k", va="center", ha="right", fontsize=7.5,
                 weight="bold", color=GREEN if net > 0 else RED)
-    ax.set_yticks(y, [g[0] for g in groups], fontsize=7)
+    ax.set_yticks(y, [g[0] for g in groups], fontsize=8)
+    ax.set_ylim(-.6, len(groups) - .1)
     ax.set_xlim(0, 27)
     ax.text(26.6, len(groups) - .35, "net", ha="right", fontsize=7.5, weight="bold")
     ax.set_xlabel("mean tokens per trial (thousands)", fontsize=8.5)
@@ -346,7 +348,7 @@ def category_panel(ax, rows):
                        Patch(color=GREY, label="gate cost (compaction + check)")],
               fontsize=7.5, loc="upper center", frameon=False,
               bbox_to_anchor=(.45, -.2), ncol=1)
-    ax.set_title("(b) Avoided versus cost, per trial", fontsize=10, loc="left")
+    ax.set_title("(b) Unreachable tasks: avoided versus cost", fontsize=10, loc="left")
     ax.spines[["top", "right"]].set_visible(False)
 
 
