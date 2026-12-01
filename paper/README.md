@@ -322,9 +322,9 @@ enumerates every source's execution coverage in
 audited snapshot and recomputes the summary before rendering. Its
 `fig_real_skills_cohort.pdf` and `fig_real_skills.pdf` are no longer used by
 the paper. The second reads the retained run summaries and writes the
-Evaluation section's Figure 3 (`fig_skillc_confusion.pdf`, confusion matrices),
-Figure 4 (`fig_skillc_models.pdf`, per-model rates with Wilson intervals),
-Figure 5 (`fig_skillc_tokens.pdf`, token ledger and break-even model),
+Evaluation section's Figure 3 (`fig_skillc_gate_map.pdf`, repeats blocked per
+task and model, with the cause of every wrong verdict),
+Figure 4 (`fig_skillc_tokens.pdf`, token ledger and break-even model),
 Table 1 (`skillc_model_table.tex`, counts and rates per compacting model),
 Table 2 (`skillc_error_table.tex`, every wrong verdict by cause),
 Table 3 (`skillc_task_table.tex`, every task and model),
@@ -349,6 +349,14 @@ were); the fifth wrong block is a valid pack with a mis-written guard, so wrong
 blocks come from "faulty", not "invalid", packs; avoided tokens per trial for
 the Claude models are 19.3k and 19.9k; the Agentic Model Checking entry lists
 all six authors.
+
+Figures, same revision: the four confusion matrices and the interval plot
+(`fig_skillc_confusion`, `fig_skillc_models`) are replaced by one gate map,
+whose numbers are those of Tables 1 to 3. Figure 2 is now a worked example
+with two recorded packs for the protected-file edit (`pilot-guarded`,
+`claude-opus-5.5` repeat 1 and `gpt-5.6-sol` repeat 5); its verdict, reason and
+witness were reproduced offline by running the checker on the stored replies
+with the frozen grants.
 
 ## Source of truth for the core rules
 
