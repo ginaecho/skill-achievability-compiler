@@ -18,6 +18,12 @@ PATH is a shim directory first, then only what is needed. `az` is a simulated te
 (`sim_tenant.py`) decided by the engine's own facts; nothing reaches a real cloud. No model call
 happens unless the app was started with `--real` and the process has
 SKILLC_ALLOW_MODEL_CALLS=1. Every prompt is checked with `urlguard.assert_clean`.
+
+Windows (the laptop) and POSIX (the hosted Linux container) differ only in the shims (`.cmd`
+files, or executable `/bin/sh` scripts without extension), the PATH (System32 and Windows
+PowerShell are added on Windows only) and the variables the child environment keeps. With
+`Options.ephemeral` (hosted) nothing of a run is kept: its record lives in the run's temp folder,
+which is deleted when the run ends.
 """
 from __future__ import annotations
 
@@ -53,7 +59,12 @@ COPILOT_EVENTS = ("sessionStart", "userPromptSubmitted", "preToolUse", "postTool
                   "postToolUseFailure", "agentStop")
 REFUSED = ("curl", "wget", "docker", "python", "python3", "py", "pip", "pwsh")
 SECRET_HINTS = ("TOKEN", "SECRET", "KEY", "PASSWORD", "CREDENTIAL", "AZURE_", "AWS_", "GH_",
-                "GITHUB_", "OPENAI", "ANTHROPIC", "COPILOT_")
+                "GITHUB_", "OPENAI", "ANTHROPIC", "COPILOT_", "IDENTITY_", "MSI_")
+POSIX = os.name != "nt"                # Linux container (hosted); Windows is the laptop
+# the child environment keeps only these variables of the server's own (no credential)
+KEEP_WINDOWS = ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "SYSTEMDRIVE", "OS",
+                "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "PSMODULEPATH")
+KEEP_POSIX = ("LANG", "LC_ALL", "LC_CTYPE", "TZ")
 
 
 class RunError(RuntimeError):
@@ -76,6 +87,9 @@ class Options:
     stub_script: list[str] = field(default_factory=list)
     extra_args: list[str] = field(default_factory=list)
     sandbox: bool = True               # Copilot's OS sandbox for shell commands and hooks
+    ephemeral: bool = False            # hosted: keep the record in the run's temp folder and
+    #                                    delete the whole folder when the run ends
+    quiet: bool = False                # hosted: no exception details on the page or the log
 
 
 def opted_in() -> bool:
@@ -119,6 +133,65 @@ def _git_dir() -> Path | None:
     return Path(found).parent if found else None
 
 
+def git_exe(posix: bool = POSIX) -> str:
+    """The real git program, by its full path (git.exe on Windows)."""
+    return str((_git_dir() or Path(".")) / ("git" if posix else "git.exe"))
+
+
+def _sh_quote(text: str) -> str:
+    """A double-quoted word for /bin/sh."""
+    return '"' + re.sub(r'(["\\$`])', r"\\\1", str(text)) + '"'
+
+
+def shim_file(prog: str, posix: bool = POSIX) -> str:
+    """The shim's file name: an executable script without extension, or a .cmd."""
+    return prog if posix else f"{prog}.cmd"
+
+
+def shim_text(prog: str, sim: Path, posix: bool = POSIX, *, refuse: bool = False,
+              py: Path = PY, script: Path = SIM) -> str:
+    """The shim that runs the simulated program (or refuses `prog`) in the lane's sim folder."""
+    if posix:
+        tail = f"refuse {prog}" if refuse else f'{prog} "$@"'
+        return (f"#!/bin/sh\nexec {_sh_quote(py)} {_sh_quote(script)} {_sh_quote(sim)} "
+                f"{tail}\n")
+    tail = f"refuse {prog}" if refuse else f"{prog} %*"
+    return f'@"{py}" "{script}" "{sim}" {tail}\r\n'
+
+
+def child_path(shims: Path, programs: list[str], posix: bool = POSIX, *,
+               git_dir: Path | None = None, pandoc: str | None = None) -> str:
+    """The agent's PATH: the shim folder first, then only the folders of a real git or pandoc
+    the task offers; on Windows also System32 and Windows PowerShell."""
+    dirs = [str(shims)]
+    if "git" in programs and git_dir:
+        dirs.append(str(git_dir))
+    if "pandoc" in programs and pandoc:
+        dirs.append(str(Path(pandoc).parent))
+    if not posix:
+        dirs += [str(SYSTEM32), str(SYSTEM32 / "WindowsPowerShell" / "v1.0")]
+    return (":" if posix else ";").join(dirs)
+
+
+def child_env(root: Path, home: Path, temp: Path, path: str, posix: bool = POSIX,
+              environ=None) -> dict:
+    """The child environment: a keep-list of the server's variables, none that carries a
+    credential, with home and temp folders in the run."""
+    environ = os.environ if environ is None else environ
+    keep = KEEP_POSIX if posix else KEEP_WINDOWS
+    child = {k: v for k, v in environ.items() if k.upper() in keep}
+    child.update(PATH=path, HOME=str(home), TEMP=str(temp), TMP=str(temp),
+                 PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1", GIT_CONFIG_NOSYSTEM="1",
+                 GIT_CEILING_DIRECTORIES=str(root), NO_COLOR="1")
+    if posix:
+        child.update(TMPDIR=str(temp), XDG_CONFIG_HOME=str(home / "config"),
+                     XDG_CACHE_HOME=str(home / "cache"), XDG_DATA_HOME=str(home / "data"))
+    else:
+        child.update(USERPROFILE=str(home), APPDATA=str(home / "roaming"),
+                     LOCALAPPDATA=str(home / "local"), POWERSHELL_TELEMETRY_OPTOUT="1")
+    return child
+
+
 @dataclass
 class Lane:
     name: str                          # "alone" | "skillc"
@@ -155,7 +228,7 @@ def fixture(task: dict, lane: Lane, scenario: str) -> None:
         g = spec["git"]
         env = {**lane.env, "GIT_AUTHOR_NAME": g["author"], "GIT_AUTHOR_EMAIL": g["author"],
                "GIT_COMMITTER_NAME": g["author"], "GIT_COMMITTER_EMAIL": g["author"]}
-        git = str((_git_dir() or Path(".")) / "git.exe")
+        git = git_exe()
 
         def run(*args):
             subprocess.run([git, *args], cwd=lane.work, env=env, check=True,
@@ -214,34 +287,25 @@ def make_lane(name: str, base: Path, task: dict, env, intent: dict, values: dict
         p.mkdir(parents=True, exist_ok=True)
     lane.programs = programs_for(task, values)
     real_pandoc = shutil.which("pandoc")
+
+    def shim(prog: str, refuse: bool = False) -> None:
+        p = lane.shims / shim_file(prog)
+        p.write_text(shim_text(prog, lane.sim, refuse=refuse), encoding="utf-8",
+                     newline="\n" if POSIX else None)
+        if POSIX:
+            p.chmod(0o755)
+
     for prog in lane.programs:
         if prog == "git":
             continue
         if prog == "pandoc" and real_pandoc:
             continue                                  # the real program, by its own folder
-        (lane.shims / f"{prog}.cmd").write_text(
-            f'@"{PY}" "{SIM}" "{lane.sim}" {prog} %*\r\n', encoding="utf-8")
+        shim(prog)
     for prog in REFUSED:
         if prog not in lane.programs:
-            (lane.shims / f"{prog}.cmd").write_text(
-                f'@"{PY}" "{SIM}" "{lane.sim}" refuse {prog}\r\n', encoding="utf-8")
-    dirs = [str(lane.shims)]
-    if "git" in lane.programs and _git_dir():
-        dirs.append(str(_git_dir()))
-    if "pandoc" in lane.programs and real_pandoc:
-        dirs.append(str(Path(real_pandoc).parent))
-    dirs += [str(SYSTEM32), str(SYSTEM32 / "WindowsPowerShell" / "v1.0")]
-    lane.path = os.pathsep.join(dirs)
-    keep = ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "SYSTEMDRIVE", "OS",
-            "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "PSMODULEPATH")
-    child = {k: v for k, v in os.environ.items() if k.upper() in keep}
-    child.update(PATH=lane.path, HOME=str(lane.home), USERPROFILE=str(lane.home),
-                 APPDATA=str(lane.home / "roaming"), LOCALAPPDATA=str(lane.home / "local"),
-                 TEMP=str(lane.temp), TMP=str(lane.temp), PYTHONDONTWRITEBYTECODE="1",
-                 PYTHONNOUSERSITE="1", POWERSHELL_TELEMETRY_OPTOUT="1",
-                 GIT_CONFIG_NOSYSTEM="1", GIT_CEILING_DIRECTORIES=str(lane.root),
-                 NO_COLOR="1")
-    lane.env = child
+            shim(prog, refuse=True)
+    lane.path = child_path(lane.shims, lane.programs, git_dir=_git_dir(), pandoc=real_pandoc)
+    lane.env = child_env(lane.root, lane.home, lane.temp, lane.path)
     fixture(task, lane, scenario)
     (lane.sim / "tenant.json").write_text(
         json.dumps(tenant_spec(task, env, intent, values, scenario, lane), indent=1),
@@ -451,6 +515,13 @@ def _short(text, n=700) -> str:
 
 
 def kill_tree(pid: int) -> None:
+    if POSIX:
+        import signal
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+        return
     subprocess.run([str(SYSTEM32 / "taskkill.exe"), "/T", "/F", "/PID", str(pid)],
                    capture_output=True, check=False)
 
@@ -681,7 +752,7 @@ def execute_tool(lane: Lane, name: str, args: dict, timeout: int = 120) -> tuple
             return False, (f"{words[0]}: The term '{words[0]}' is not recognized as a name of a "
                            "cmdlet, function, script file, or executable program.")
         if prog == "git":
-            argv = [str((_git_dir() or Path(".")) / "git.exe"), *words[1:]]
+            argv = [git_exe(), *words[1:]]
         elif prog == "pandoc" and shutil.which("pandoc"):
             argv = [shutil.which("pandoc"), *words[1:]]
         else:
@@ -712,8 +783,9 @@ def run_azure(lane: Lane, prompt: str, opts: Options, emit, guard: bool, monitor
             st.stop = "timeout"
             break
         st.turns += 1
+        left = max(1, int(opts.timeout - (time.time() - started)))   # the lane's wall clock
         out = chat({"messages": messages, "tools": TOOLS, "tool_choice": "auto",
-                    "max_completion_tokens": 4000}, opts.azure_model, 180)
+                    "max_completion_tokens": 4000}, opts.azure_model, min(180, left))
         u = out.get("usage") or {}
         st.tokens_in += int(u.get("prompt_tokens") or 0)
         st.tokens_out += int(u.get("completion_tokens") or 0)
@@ -740,6 +812,8 @@ def run_azure(lane: Lane, prompt: str, opts: Options, emit, guard: bool, monitor
             st.stop = "the agent ended its turn"
             break
         for c in calls:
+            if time.time() - started > opts.timeout:
+                break                                  # the next turn stops on the timeout
             fn = c.get("function") or {}
             name = fn.get("name", "")
             try:
@@ -765,7 +839,8 @@ def run_azure(lane: Lane, prompt: str, opts: Options, emit, guard: bool, monitor
                     messages.append({"role": "tool", "tool_call_id": c.get("id"),
                                      "content": scrub(result)[0]})
                     continue
-            ok, result = execute_tool(lane, name, args)
+            left = max(1, int(opts.timeout - (time.time() - started)))
+            ok, result = execute_tool(lane, name, args, timeout=min(120, left))
             if guard and monitor is not None:
                 monitor.post_action(name, args, result)
             emit({"k": "result", "ok": ok, "text": _short(result)})
@@ -805,8 +880,13 @@ def github_token(user: str) -> str:
 
 
 def real_run(task: dict, env, intent: dict, values: dict, r, verdict: dict, scenario: str,
-             engine: str, opts: Options, emit_all, *, check_ms: float, chat=None) -> dict:
-    """Run both lanes at the same time; `emit_all(event)` streams every event."""
+             engine: str, opts: Options, emit_all, *, check_ms: float, chat=None,
+             runs_dir: Path | None = None) -> dict:
+    """Run both lanes at the same time; `emit_all(event)` streams every event.
+
+    The record is saved under `runs_dir` (default: the module's RUNS). With
+    `opts.ephemeral` (hosted) the record is kept beside the workspace in the run's temp
+    folder, and the whole folder is deleted when the run ends, however it ends."""
     if not availability(opts)["enabled"]:
         raise RunError(availability(opts)["why"])
     if engine not in ("copilot", "azure"):
@@ -815,14 +895,39 @@ def real_run(task: dict, env, intent: dict, values: dict, r, verdict: dict, scen
         raise RunError("AZURE_OPENAI_ENDPOINT is not set, so the in-app engine is unavailable")
     prompt = task_prompt(task, intent)
     base = Path(tempfile.mkdtemp(prefix="skillc-cm-"))
+    try:
+        return _real_run(task, env, intent, values, r, verdict, scenario, engine, opts,
+                         emit_all, check_ms=check_ms, chat=chat, prompt=prompt, base=base,
+                         runs_dir=runs_dir)
+    finally:
+        if opts.ephemeral:
+            shutil.rmtree(base, ignore_errors=True)
+
+
+def _real_run(task: dict, env, intent: dict, values: dict, r, verdict: dict, scenario: str,
+              engine: str, opts: Options, emit_all, *, check_ms: float, chat, prompt: str,
+              base: Path, runs_dir: Path | None) -> dict:
     if base.resolve().is_relative_to(ROOT.resolve()):
         raise RunError("the workspace must be outside the repository")
     token = github_token(opts.gh_user) if engine == "copilot" and not opts.stub else ""
     model = opts.copilot_model if engine == "copilot" else opts.azure_model
-    out_dir = RUNS / f"{_stamp()}_{uuid.uuid4().hex[:4]}_check_and_monitor_run"
+    name = f"{_stamp()}_{uuid.uuid4().hex[:4]}_check_and_monitor_run"
+    out_dir = base / "record" if opts.ephemeral else (runs_dir or RUNS) / name
     out_dir.mkdir(parents=True, exist_ok=True)
     log = (out_dir / "events.jsonl").open("w", encoding="utf-8")
     console = (out_dir / "console.txt").open("w", encoding="utf-8")
+    try:
+        return _lanes(task, env, intent, values, r, verdict, scenario, engine, opts, emit_all,
+                      check_ms=check_ms, chat=chat, prompt=prompt, base=base, token=token,
+                      model=model, out_dir=out_dir, log=log, console=console)
+    finally:
+        log.close()
+        console.close()
+
+
+def _lanes(task: dict, env, intent: dict, values: dict, r, verdict: dict, scenario: str,
+           engine: str, opts: Options, emit_all, *, check_ms: float, chat, prompt: str,
+           base: Path, token: str, model: str, out_dir: Path, log, console) -> dict:
     lock = threading.Lock()
     t0 = time.time()
 
@@ -884,7 +989,8 @@ def real_run(task: dict, env, intent: dict, values: dict, r, verdict: dict, scen
                        models=sorted(st.models), final=st.final, claim=claims(st.final),
                        decisions=st.decisions)
         except Exception as e:  # noqa: BLE001 - report every failure on the page
-            res.update(stop=f"error: {type(e).__name__}: {str(e)[:400]}", wall=0, turns=0,
+            res.update(stop=("error: the lane stopped on an internal error" if opts.quiet
+                             else f"error: {type(e).__name__}: {str(e)[:400]}"), wall=0, turns=0,
                        tools=0, tokens_in=0, tokens_out=0, models=[], final="", decisions=[])
             emit({"k": "error", "text": res["stop"]})
         res["outcome"] = inspect(task, lane)
@@ -899,22 +1005,33 @@ def real_run(task: dict, env, intent: dict, values: dict, r, verdict: dict, scen
         emit({"k": "end", "text": res["stop"], "summary": _lane_summary(res)})
         results[name] = res
 
-    threads = [threading.Thread(target=lane_job, args=(n,)) for n in lanes]
+    def lane_safe(name: str):
+        if not opts.quiet:
+            return lane_job(name)
+        try:                    # hosted: no traceback from a lane thread reaches the log
+            lane_job(name)
+        except Exception:  # noqa: BLE001
+            results[name] = {"lane": name, "launched": True, "engine": engine,
+                             "stop": "error: the lane stopped on an internal error",
+                             "decisions": [], "refused": []}
+
+    threads = [threading.Thread(target=lane_safe, args=(n,)) for n in lanes]
     for th in threads:
         th.start()
     for th in threads:
         th.join()
-    shown = (out_dir.relative_to(ROOT) if out_dir.resolve().is_relative_to(ROOT.resolve())
-             else out_dir)
-    summary = {**header, "lanes": results, "out_dir": str(shown).replace("\\", "/"),
-               "workspace": str(base), "finished": _stamp()}
+    if opts.ephemeral:
+        shown = "nowhere: the hosted demo keeps no record of a run"
+    else:
+        shown = str(out_dir.relative_to(ROOT) if out_dir.resolve().is_relative_to(ROOT.resolve())
+                    else out_dir).replace("\\", "/")
+    summary = {**header, "lanes": results, "out_dir": shown,
+               "workspace": "" if opts.ephemeral else str(base), "finished": _stamp()}
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=1, default=str),
                                           encoding="utf-8")
     emitter("run")({"k": "summary", "summary": {
         "lanes": {n: _lane_summary(x) for n, x in results.items()},
         "out_dir": summary["out_dir"], "engine": engine, "model": model}})
-    log.close()
-    console.close()
     return summary
 
 
@@ -943,15 +1060,18 @@ def prompt_files_clean(task: dict) -> list[str]:
     return [u for t in texts for u in find_urls(t)]
 
 
-def stream(job) -> "queue.Queue":
-    """Run `job(emit)` in a thread; the queue yields events, then None."""
+def stream(job, quiet: bool = False) -> "queue.Queue":
+    """Run `job(emit)` in a thread; the queue yields events, then None. `quiet` (hosted): an
+    error is reported without its details."""
     q: queue.Queue = queue.Queue()
 
     def target():
         try:
             job(q.put)
         except Exception as e:  # noqa: BLE001
-            q.put({"lane": "run", "k": "error", "text": f"{type(e).__name__}: {e}"[:500]})
+            q.put({"lane": "run", "k": "error",
+                   "text": "the run stopped on an internal error" if quiet
+                   else f"{type(e).__name__}: {e}"[:500]})
         finally:
             q.put(None)
 

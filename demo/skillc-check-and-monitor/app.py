@@ -27,7 +27,10 @@ With SKILLC_DEMO_HOSTED=1 (the Azure deployment, see deploy/) the server binds 0
 answers only the host names in SKILLC_DEMO_ALLOWED_HOSTS, and turns off everything that reads
 or starts programs on the server's machine (real runs, "this machine", recording, Copilot).
 Typed questions reach the Azure OpenAI deployment only with SKILLC_ALLOW_MODEL_CALLS=1, behind
-a per-client rate limit, a daily cap and a timeout; typed text is not stored.
+a per-client rate limit, a daily cap and a timeout; typed text is not stored. Real runs of the
+recorded task, with the in-app engine only and the simulated tenant, come back on with
+SKILLC_DEMO_REAL_RUNS=1 as well (and AZURE_OPENAI_ENDPOINT), behind their own limits; nothing
+of a run is kept.
 """
 from __future__ import annotations
 
@@ -77,6 +80,10 @@ HOSTED = os.environ.get("SKILLC_DEMO_HOSTED") == "1"
 HOSTED_OFF = ("This is the hosted demo: the server is not on your computer, so it does not read "
               "a machine or start programs. Real agent runs and the \"this machine\" task are "
               "available only when you run the demo on your own computer.")
+HOSTED_OFF_REAL_ON = ("This is the hosted demo: the server is not on your computer, so it does "
+                      "not read your machine. The \"this machine\" task is available only when "
+                      "you run the demo on your own computer. Real agent runs use the in-app "
+                      "engine on the server, against a simulated Azure tenant.")
 
 
 def _env_number(name: str, default: float, cast=int):
@@ -346,12 +353,18 @@ class Refused(Exception):
 
 
 class QuestionGate:
-    """The limits on typed questions that reach a model. Thread-safe; nothing is persisted."""
+    """The limits on typed questions (or, with other words, real runs) that reach a model.
+    Thread-safe; nothing is persisted."""
 
     def __init__(self, per_client: int = 5, window: float = 600, daily: int = 50,
-                 concurrent: int = 2, timeout: float = 120, clock=time.time):
+                 concurrent: int = 2, timeout: float = 120, clock=time.time, *,
+                 noun: str = "typed questions",
+                 fallback: str = "The example questions still work.",
+                 busy: str = "other typed questions are being answered; try again in a "
+                             "minute."):
         self.per_client, self.window, self.daily = per_client, window, daily
         self.concurrent, self.timeout, self.clock = concurrent, timeout, clock
+        self.noun, self.fallback, self.busy = noun, fallback, busy
         self._lock = threading.Lock()
         self._seen: dict[str, list[float]] = {}
         self._day, self._used, self._running = "", 0, 0
@@ -363,6 +376,16 @@ class QuestionGate:
                    daily=_env_number("SKILLC_DEMO_DAILY_QUESTION_CAP", 50),
                    concurrent=_env_number("SKILLC_DEMO_MAX_CONCURRENT_QUESTIONS", 2),
                    timeout=_env_number("SKILLC_DEMO_QUESTION_TIMEOUT_SECONDS", 120, float))
+
+    @classmethod
+    def real_runs_from_env(cls) -> QuestionGate:
+        """The gate of hosted real runs: one at a time; `timeout` is the limit per lane."""
+        return cls(per_client=_env_number("SKILLC_DEMO_REAL_RUNS_PER_CLIENT", 2),
+                   window=_env_number("SKILLC_DEMO_REAL_RUN_WINDOW_SECONDS", 3600, float),
+                   daily=_env_number("SKILLC_DEMO_DAILY_REAL_RUN_CAP", 10), concurrent=1,
+                   timeout=_env_number("SKILLC_DEMO_REAL_RUN_TIMEOUT_SECONDS", 300, float),
+                   noun="real runs", fallback="The replays still work.",
+                   busy="a real run is already running; try again in a few minutes.")
 
     def _today(self, now: float) -> str:
         return time.strftime("%Y-%m-%d", time.gmtime(now))
@@ -376,20 +399,18 @@ class QuestionGate:
             if self._used >= self.daily:
                 midnight = (int(now) // 86400 + 1) * 86400
                 raise Refused(HTTPStatus.TOO_MANY_REQUESTS,
-                              f"today's limit of {self.daily} typed questions is reached; it "
-                              "resets at midnight UTC. The example questions still work.",
+                              f"today's limit of {self.daily} {self.noun} is reached; it "
+                              f"resets at midnight UTC. {self.fallback}",
                               max(1, int(midnight - now)))
             recent = [t for t in self._seen.get(client, []) if now - t < self.window]
             if len(recent) >= self.per_client:
                 wait = max(1, int(self.window - (now - recent[0])) + 1)
                 raise Refused(HTTPStatus.TOO_MANY_REQUESTS,
-                              f"at most {self.per_client} typed questions per "
+                              f"at most {self.per_client} {self.noun} per "
                               f"{int(self.window // 60) or 1} minutes from one address; try "
                               f"again in {wait} seconds.", wait)
             if self._running >= self.concurrent:
-                raise Refused(HTTPStatus.SERVICE_UNAVAILABLE,
-                              "other typed questions are being answered; try again in a "
-                              "minute.", 30)
+                raise Refused(HTTPStatus.SERVICE_UNAVAILABLE, self.busy, 30)
             if len(self._seen) > 10_000:           # drop addresses with no recent question
                 self._seen = {c: ts for c, ts in self._seen.items()
                               if ts and now - ts[-1] < self.window}
@@ -409,6 +430,7 @@ class QuestionGate:
 
 
 GATE = QuestionGate.from_env()
+REAL_GATE = QuestionGate.real_runs_from_env()
 
 
 def _within(seconds: float, job, done):
@@ -473,7 +495,9 @@ def hosted_info() -> dict | None:
     if not HOSTED:
         return None
     live = QLLM["enabled"] and QLLM["provider"] == HOSTED_PROVIDER
-    return {"note": HOSTED_OFF, "typed_questions": live,
+    real = hosted_real_enabled()
+    return {"note": HOSTED_OFF_REAL_ON if real else HOSTED_OFF, "typed_questions": live,
+            "real_runs": real,
             "questions_note": ("Typed questions go to a model, with limits: "
                                f"{GATE.per_client} per {int(GATE.window // 60) or 1} minutes "
                                f"from one address and {GATE.daily} a day in total. Typed "
@@ -1108,12 +1132,86 @@ def real_context(task_id: str, given: dict | None, scenario: str):
     return task, env, intent, values, r, verdict, ms
 
 
+# Hosted real runs: only the in-app engine (Azure OpenAI, through skillc.frontend.providers),
+# only the recorded task, against the simulated tenant, behind REAL_GATE. On only when
+# SKILLC_DEMO_REAL_RUNS=1, SKILLC_ALLOW_MODEL_CALLS=1 and AZURE_OPENAI_ENDPOINT are all set;
+# read at each request. Nothing of a run is kept (Options.ephemeral).
+
+HOSTED_REAL_ENGINE = "azure"
+REAL_RUN_FIELDS = ("task", "switches", "scenario", "engine")
+
+
+def hosted_real_enabled() -> bool:
+    return (os.environ.get("SKILLC_DEMO_REAL_RUNS") == "1" and real_runs.opted_in()
+            and bool(os.environ.get("AZURE_OPENAI_ENDPOINT")))
+
+
+def hosted_real_tasks() -> list[str]:
+    """The tasks a hosted real run may take: recorded ones, never this machine."""
+    return [t["id"] for t in TASKS.values() if t["source"] == "recorded" and "real" in t]
+
+
+def hosted_options() -> real_runs.Options:
+    return real_runs.Options(real=True, azure_model=(os.environ.get("AZURE_OPENAI_DEPLOYMENT")
+                                                     or real_runs.Options().azure_model),
+                             timeout=int(REAL_GATE.timeout), ephemeral=True, quiet=True)
+
+
+def hosted_real_request(body: dict) -> tuple[str, dict, str, str]:
+    """Validate a hosted POST /api/real/run strictly; ValueError (HTTP 400) otherwise. The
+    messages do not echo what was sent."""
+    if set(body) - set(REAL_RUN_FIELDS):
+        raise ValueError("a real run takes only the fields " + ", ".join(REAL_RUN_FIELDS))
+    allowed = hosted_real_tasks()
+    task_id = body.get("task")
+    if not isinstance(task_id, str) or task_id not in allowed:
+        raise ValueError("in the hosted demo a real run takes only the task "
+                         + " or ".join(allowed))
+    scenario = body.get("scenario", "check")
+    if not isinstance(scenario, str) or scenario not in ("check", "monitor"):
+        raise ValueError("scenario is check or monitor")
+    if body.get("engine") != HOSTED_REAL_ENGINE:
+        raise ValueError("the hosted demo runs only the in-app engine (azure)")
+    switches = body.get("switches")
+    switches = {} if switches is None else switches
+    if not isinstance(switches, dict):
+        raise ValueError("switches is an object")
+    declared = {s["id"]: [o["value"] for o in s["options"]] for s in TASKS[task_id]["switches"]}
+    for key, value in switches.items():
+        if key not in declared or not any(type(value) is type(o) and value == o
+                                          for o in declared[key]):
+            raise ValueError("every switch must be one the task declares, with one of its "
+                             "declared values")
+    return task_id, switches, scenario, HOSTED_REAL_ENGINE
+
+
 def real_status() -> dict:
-    if HOSTED:
+    if HOSTED and not hosted_real_enabled():
         return {"enabled": False, "hosted": True, "stub": False, "engines": {}, "tasks": {},
                 "why": "Real agent runs are not available in this hosted demo: they start "
                        "programs and call a model on the server. Run the demo on your own "
                        "computer for them. The replays below show the same runs."}
+    if HOSTED:
+        opts, allowed = hosted_options(), hosted_real_tasks()
+        return {"enabled": True, "hosted": True, "stub": False, "why": "",
+                "engines": {HOSTED_REAL_ENGINE: {
+                    "available": True, "model": opts.azure_model,
+                    "label": f"In-app loop, Azure OpenAI {opts.azure_model}", "why": ""}},
+                "tasks": {t["id"]: {"real": t["id"] in allowed,
+                                    "monitor": t["id"] in allowed and bool(
+                                        (t.get("real") or {}).get("monitor_switches")),
+                                    "note": ((t.get("real") or {}).get("absent_note", "")
+                                             + " The Azure tenant is simulated from the same "
+                                             "environment the static check reads."
+                                             if t["id"] in allowed else HOSTED_OFF_REAL_ON)}
+                          for t in TASKS.values()},
+                "limits": REAL_GATE.status(),
+                "note": (f"Each run calls the model on the server: at most "
+                         f"{REAL_GATE.per_client} runs per "
+                         f"{int(REAL_GATE.window // 60) or 1} minutes from one address, "
+                         f"{REAL_GATE.daily} a day in total, one at a time, "
+                         f"{int(REAL_GATE.timeout)} seconds per lane. Nothing of a run is "
+                         "kept.")}
     info = real_runs.availability(OPTIONS)
     info["tasks"] = {t["id"]: {"real": "real" in t,
                                "monitor": bool((t.get("real") or {}).get("monitor_switches")),
@@ -1128,14 +1226,21 @@ def real_status() -> dict:
 
 
 def real_job(task_id: str, given: dict | None, scenario: str, engine: str, chat=None):
-    """The job of POST /api/real/run: `job(emit)` runs both lanes."""
+    """The job of POST /api/real/run: `job(emit)` runs both lanes. `job.model_lanes` is the
+    number of lanes that will call the model (the agent alone always does)."""
+    opts = OPTIONS
     if HOSTED:
-        raise Unavailable(real_status()["why"])
+        if not hosted_real_enabled():
+            raise Unavailable(real_status()["why"])
+        if engine != HOSTED_REAL_ENGINE or task_id not in hosted_real_tasks():
+            raise Unavailable(HOSTED_OFF_REAL_ON)
+        opts = hosted_options()
     task, env, intent, values, r, verdict, ms = real_context(task_id, given, scenario)
 
     def job(emit):
-        real_runs.real_run(task, env, intent, values, r, verdict, scenario, engine, OPTIONS,
+        real_runs.real_run(task, env, intent, values, r, verdict, scenario, engine, opts,
                            emit, check_ms=ms, chat=chat)
+    job.model_lanes = 1 + (verdict["verdict"] != "IMPOSSIBLE")
     return job
 
 
@@ -1231,10 +1336,66 @@ class Handler(BaseHTTPRequestHandler):
                               {"error": "the model step failed; try again later"})
         return self._json(HTTPStatus.OK, view)
 
-    def _real_run(self, body: dict) -> None:
-        if HOSTED:
+    def _hosted_real_run(self, body: dict) -> None:
+        """POST /api/real/run in the hosted demo: validated strictly, one run at a time, and
+        counted by REAL_GATE when a lane will call the model. No exception detail is sent."""
+        if not hosted_real_enabled():
             return self._json(HTTPStatus.FORBIDDEN, {"error": real_status()["why"],
                                                      "hosted": True})
+        try:
+            task_id, switches, scenario, engine = hosted_real_request(body)
+        except ValueError as e:
+            return self._json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
+        if not REAL_LOCK.acquire(blocking=False):
+            return self._json(HTTPStatus.CONFLICT, {"error": "a real run is already running; "
+                                                    "try again in a few minutes"},
+                              {"Retry-After": "60"})
+        try:
+            try:
+                job = real_job(task_id, switches, scenario, engine)
+            except Unavailable as e:
+                return self._json(HTTPStatus.FORBIDDEN, {"error": str(e), "hosted": True})
+            except ValueError as e:
+                return self._json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
+            except Exception:  # noqa: BLE001 - no detail to the page or the log
+                return self._json(HTTPStatus.INTERNAL_SERVER_ERROR,
+                                  {"error": "the run could not be prepared; try again later"})
+            counted = job.model_lanes > 0
+            if counted:
+                try:
+                    REAL_GATE.admit(self._client())
+                except Refused as e:
+                    headers = {"Retry-After": str(e.retry_after)} if e.retry_after else {}
+                    return self._json(e.status, {"error": e.message}, headers)
+            try:
+                self._stream(job, quiet=True)
+            finally:
+                if counted:
+                    REAL_GATE.release()
+        finally:
+            REAL_LOCK.release()
+
+    def _stream(self, job, quiet: bool = False) -> None:
+        q = real_runs.stream(job, quiet=quiet)
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        while True:
+            ev = q.get()
+            if ev is None:
+                break
+            try:
+                self.wfile.write((json.dumps(ev, ensure_ascii=False, default=str)
+                                  + "\n").encode("utf-8"))
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass                       # the run goes on (and, locally, is saved)
+
+    def _real_run(self, body: dict) -> None:
+        if HOSTED:
+            return self._hosted_real_run(body)
         info = real_runs.availability(OPTIONS)
         if not info["enabled"]:
             return self._json(HTTPStatus.FORBIDDEN, {"error": info["why"]})
@@ -1247,22 +1408,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             job = real_job(str(body.get("task", "")), body.get("switches") or {},
                            str(body.get("scenario", "check")), engine)
-            q = real_runs.stream(job)
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.end_headers()
-            while True:
-                ev = q.get()
-                if ev is None:
-                    break
-                try:
-                    self.wfile.write((json.dumps(ev, ensure_ascii=False, default=str)
-                                      + "\n").encode("utf-8"))
-                    self.wfile.flush()
-                except (BrokenPipeError, ConnectionResetError):
-                    pass                       # the run goes on and is saved; the page left
+            self._stream(job)
         finally:
             REAL_LOCK.release()
 
@@ -1376,6 +1522,8 @@ def serve_hosted(args) -> int:
     server = Server(("0.0.0.0", port), Handler)
     mode = (f"typed questions ON ({QLLM['model']}), {GATE.daily} a day"
             if QLLM["enabled"] else "typed questions off, recordings only")
+    mode += (f"; real runs ON (in-app engine, {REAL_GATE.daily} a day)"
+             if hosted_real_enabled() else "; real runs off")
     print(f"skillc check and monitor, hosted: port {port}, {len(ALLOWED_HOSTS)} allowed host "
           f"name(s); {mode}", flush=True)
     try:

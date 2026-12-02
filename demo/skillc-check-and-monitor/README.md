@@ -83,9 +83,24 @@ Entra sign-in; build, update and settings in [deploy/README.md](deploy/README.md
 
 * It binds `0.0.0.0:$PORT` (default 8000), opens no browser, and answers only the host names in
   `SKILLC_DEMO_ALLOWED_HOSTS` (comma-separated). If that variable is empty it refuses to start.
-* Off, with a plain note on the page: real agent runs (`/api/real/run` refuses), the "this
-  machine" task and its probe, `--record-questions`, and the `copilot` provider. Acts 2 and 3 on
-  the recorded tenant export stay.
+* Off, with a plain note on the page: the "this machine" task and its probe,
+  `--record-questions`, the `copilot` provider and the Copilot CLI engine. Real agent runs are
+  off too (`/api/real/run` refuses) unless they are switched on (below). Acts 2 and 3 on the
+  recorded tenant export stay.
+* Real agent runs, hosted: on only when `SKILLC_DEMO_REAL_RUNS=1`, `SKILLC_ALLOW_MODEL_CALLS=1`
+  and `AZURE_OPENAI_ENDPOINT` are all set on the container. Then only the in-app engine runs
+  (the deployment in `AZURE_OPENAI_DEPLOYMENT`, else `gpt-5.4`), only on the recorded
+  building-twin task, in both scenarios. The agent loop and its model calls run on the server;
+  the Azure tenant, Teams and pandoc are simulated by `sim_tenant.py` exactly as on a laptop
+  (POSIX shims instead of `.cmd` files, a PATH of the shim folder only, no server variable that
+  carries a credential, and no managed-identity variable, in the child environment). Limits:
+  2 runs per address per hour, 10 a day for all viewers together (in memory, reset at midnight
+  UTC), one run at a time (409), 300 seconds per lane; `GET /api/real` reports them under
+  `limits`. A request must name the recorded task, `check` or `monitor`, the engine `azure`,
+  and only switch values the task declares; anything else gets 400. A run's workspace and record
+  live in the system temp folder and are deleted when it ends: nothing is kept, and no error
+  detail reaches the page or the log. Each run costs model tokens, see "Cost per Play" below;
+  switch real runs off by removing `SKILLC_DEMO_REAL_RUNS` (see deploy/README.md).
 * Act 1 answers the example questions from their recordings, with no model call. A typed
   question goes to the Azure OpenAI deployment only when `SKILLC_ALLOW_MODEL_CALLS=1` is set on
   the container, and only within a per-address rate limit, a daily cap (in memory, reset at
@@ -207,7 +222,8 @@ independent check.
 
 Each real run is saved under `runs/<UTC stamp>_<id>_check_and_monitor_run/`: `summary.json`,
 `events.jsonl`, `console.txt`, and per lane the Copilot event stream, the hook decisions and the
-simulated tenant's state. The token is never stored.
+simulated tenant's state. The token is never stored. In the hosted demo nothing is saved: the
+record stays in the run's temp folder, which is deleted when the run ends.
 
 ## What is live and what is replay
 
