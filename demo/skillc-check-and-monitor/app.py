@@ -235,6 +235,122 @@ def _plan_steps(plan: dict, cell: dict) -> list[dict]:
     return steps
 
 
+_CMP_WORDS = {"==": "=", "!=": "≠", "<=": "≤", ">=": "≥", "<": "<", ">": ">"}
+
+
+def _expr_text(e) -> str:
+    """A linear expression in plain text: `minutes` + 15 -> minutes + 15."""
+    if isinstance(e, bool):
+        return str(e).lower()
+    if isinstance(e, (int, float, str)):
+        return str(e)
+    if isinstance(e, dict) and len(e) == 1:
+        (op, args), = e.items()
+        if isinstance(args, list) and len(args) == 2:
+            parts = [f"({_expr_text(a)})" if isinstance(a, dict) else _expr_text(a)
+                     for a in args]
+            return f" {op} ".join(parts)
+    return str(e)
+
+
+def _formula_text(f, top: bool = True) -> str:
+    """A guard or goal in plain text, identifiers kept: the page shows the parts of a
+    document that are not a plain list of facts this way, never drops them."""
+    if f is True:
+        return "nothing"
+    if f is False:
+        return "something impossible"
+    if isinstance(f, str):
+        return f
+    if isinstance(f, dict) and len(f) == 1:
+        (op, arg), = f.items()
+        if op == "not":
+            return "not " + _formula_text(arg, False)
+        if op == "cmp" and isinstance(arg, list) and len(arg) == 3:
+            return f"{_expr_text(arg[0])} {_CMP_WORDS.get(arg[1], arg[1])} {_expr_text(arg[2])}"
+        if op in ("and", "or") and isinstance(arg, list):
+            text = f" {op} ".join(_formula_text(x, False) for x in arg)
+            return text if top or len(arg) < 2 else f"({text})"
+    return str(f)
+
+
+def _atoms(f) -> list[str]:
+    """The facts a formula mentions, in order, once each (not the numbers)."""
+    out: list[str] = []
+    if isinstance(f, str):
+        out.append(f)
+    elif isinstance(f, dict) and len(f) == 1:
+        (op, arg), = f.items()
+        if op in ("and", "or") and isinstance(arg, list):
+            for x in arg:
+                out += _atoms(x)
+        elif op == "not":
+            out += _atoms(arg)
+    return list(dict.fromkeys(out))
+
+
+def _conditions(f) -> list:
+    """A guard or goal as chips: each conjunct of a top-level `and` is a fact (a string) or,
+    when it is a comparison, a disjunction or a negation, {"text", "atoms"}."""
+    if f is True:
+        return []
+    parts = f["and"] if isinstance(f, dict) and isinstance(f.get("and"), list) else [f]
+    out = []
+    for p in parts:
+        if isinstance(p, dict) and isinstance(p.get("and"), list):
+            out += _conditions(p)
+        elif isinstance(p, str):
+            out.append(p)
+        else:
+            out.append({"text": _formula_text(p), "atoms": _atoms(p)})
+    return out
+
+
+def _numeric_effect(var: str, expr) -> str:
+    """`sets minutes to minutes + 15` -> "+15 minutes"; anything else -> "degrees = 200"."""
+    if isinstance(expr, dict) and len(expr) == 1:
+        (op, args), = expr.items()
+        if op in ("+", "-") and isinstance(args, list) and len(args) == 2 \
+                and args[0] == var and isinstance(args[1], (int, float)) \
+                and not isinstance(args[1], bool):
+            n = args[1] if op == "+" else -args[1]
+            return f"{'+' if n >= 0 else '−'}{abs(n):g} {var}"
+    return f"{var} = {_expr_text(expr)}"
+
+
+def _sentence(lines: list[str], test) -> str:
+    """The document's own line(s) a block comes from, exactly as written."""
+    return "\n".join(ln for ln in lines if test(ln.strip()))
+
+
+def logic_blocks(ce: str, pack: dict) -> list[dict]:
+    """The parsed pack, one block per sentence that the check uses, in document order: the
+    start (initially true facts and numbers), each tool, the goal. Each block keeps the exact
+    sentence of the document it came from; nothing here is read from the page's text."""
+    lines = [ln for ln in ce.splitlines() if ln and not ln[0].isspace()]
+    start = {"kind": "start", "name": "Start",
+             "sentence": _sentence(lines, lambda s: s.startswith("Initially")),
+             "facts": list(pack.get("init_true") or []),
+             "numbers": [_formula_text(c) for c in pack.get("init_constraints") or []]}
+    steps = []
+    for name, cap in pack["capabilities"].items():
+        head = f"Tool `{name}`"
+        steps.append({
+            "kind": "step", "name": name,
+            "sentence": next((ln for ln in lines if ln.startswith(head)
+                              and ln[len(head):len(head) + 1] in (" ", ":", ".", "(")), ""),
+            "needs": _conditions(cap.get("pre", True)),
+            "adds": list(cap.get("add") or []), "removes": list(cap.get("del") or []),
+            "effects": [_numeric_effect(v, e) for v, e in (cap.get("assigns") or {}).items()]
+            + [f"{v} chosen with {_formula_text(c)}" for v, c in (cap.get("nondet") or {}).items()]})
+    goal = {"kind": "goal", "name": "Goal",
+            "sentence": _sentence(lines, lambda s: s.startswith("Goal:")),
+            "needs": _conditions(pack["goal"])}
+    first = {ln: i for i, ln in reversed(list(enumerate(lines)))}
+    blocks = [*steps, start, goal]
+    return sorted(blocks, key=lambda b: first.get(b["sentence"].split("\n")[0], len(lines)))
+
+
 def question_view(record: dict, source: str) -> dict:
     """Parse the recorded documents and decide every option with the checker, now."""
     options = record["options"]
@@ -261,7 +377,8 @@ def question_view(record: dict, source: str) -> dict:
                 "error": world["error"], "retried": w.get("retried", False), "cells": cells,
                 "answer": qf.purpose_answer(cells),
                 "start": sorted(pack["init_true"]) if pack else [],
-                "goal": pack["goal"] if pack else None})
+                "goal": pack["goal"] if pack else None,
+                "blocks": logic_blocks(w["ce"], pack) if pack and not world["error"] else []})
             if w["origin"] == "model":
                 table[w["purpose"]] = cells
         decision = qf.decide(table) if table else {"answer": "error", "by_purpose": {}}

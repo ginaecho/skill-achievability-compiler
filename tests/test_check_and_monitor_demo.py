@@ -140,6 +140,79 @@ def test_every_committed_recording_is_a_real_model_run_and_parses():
         app.question_view(record, "recorded")
 
 
+def _recorded_worlds():
+    for path in sorted((MODULE_PATH.parent / "questions" / "recorded").glob("*.json")):
+        view = app.question_view(json.loads(path.read_text(encoding="utf-8")), "recorded")
+        for world in view["worlds"]:
+            yield path.stem, world
+
+
+def _chip_atoms(conditions):
+    out = []
+    for c in conditions:
+        out += [c] if isinstance(c, str) else c["atoms"]
+    return out
+
+
+def test_each_sentence_of_a_recording_becomes_one_logic_block():
+    seen = 0
+    for _stem, world in _recorded_worlds():
+        pack = compile_ce(world["ce"])
+        blocks = world["blocks"]
+        kinds = [b["kind"] for b in blocks]
+        assert kinds.count("start") == 1 and kinds.count("goal") == 1
+        assert [b["name"] for b in blocks if b["kind"] == "step"] == list(pack["capabilities"])
+        lines = world["ce"].splitlines()
+        firsts = []
+        for b in blocks:
+            assert b["sentence"] and b["sentence"] in world["ce"]
+            assert all(line in lines for line in b["sentence"].split("\n"))
+            firsts.append(lines.index(b["sentence"].split("\n")[0]))
+        assert firsts == sorted(firsts)                 # document order
+        seen += 1
+    assert seen == 6
+
+
+def test_logic_blocks_invent_nothing():
+    for _stem, world in _recorded_worlds():
+        pack = compile_ce(world["ce"])
+        by = {b["name"]: b for b in world["blocks"] if b["kind"] == "step"}
+        for name, cap in pack["capabilities"].items():
+            b = by[name]
+            assert b["adds"] == cap["add"] and b["removes"] == cap["del"]
+            assert set(_chip_atoms(b["needs"])) == set(app._atoms(cap["pre"]))
+            assert len(b["effects"]) == len(cap["assigns"]) + len(cap["nondet"])
+            assert all(f"`{a}`" in b["sentence"] for a in [*_chip_atoms(b["needs"]),
+                                                           *b["adds"], *b["removes"]])
+        start = next(b for b in world["blocks"] if b["kind"] == "start")
+        assert start["facts"] == pack["init_true"]
+        assert len(start["numbers"]) == len(pack["init_constraints"])
+        goal = next(b for b in world["blocks"] if b["kind"] == "goal")
+        assert set(_chip_atoms(goal["needs"])) == set(app._atoms(pack["goal"]))
+
+
+def test_logic_blocks_read_numbers_and_choices_in_words():
+    worlds = {w["purpose"]: w for _s, w in _recorded_worlds()}
+    deadline = worlds["buy a snack at the station shop and be there within 10 minutes"]
+    by = {b["name"]: b for b in deadline["blocks"]}
+    assert by["walk"]["effects"] == ["+10 minutes"]
+    assert {"text": "minutes ≤ 10", "atoms": []} in by["Goal"]["needs"]
+    either = [c for c in by["buy_snack"]["needs"] if isinstance(c, dict)]
+    assert len(either) == 1 and " or " in either[0]["text"]
+    assert "drive_meets_deadline" in either[0]["atoms"]
+    oven = {b["name"]: b for b in worlds["bake my bread"]["blocks"]}
+    assert oven["countertop_oven"]["effects"] == ["degrees = 200", "+5 minutes"]
+    assert {"text": "degrees = 220", "atoms": []} in oven["bake_bread"]["needs"]
+    assert oven["Start"]["numbers"] == ["minutes = 0", "degrees = 0"]
+
+
+def test_a_document_that_does_not_parse_has_no_logic_blocks(no_live):
+    record = app.ask_model(FERRY_Q, complete=stub_model())
+    assert app.question_view(record, "recorded")["worlds"][0]["blocks"]
+    record["worlds"][0]["ce"] = "this is not Controlled English"
+    assert app.question_view(record, "recorded")["worlds"][0]["blocks"] == []
+
+
 def test_two_routes_get_two_short_fix_labels():
     r = app.static_check(M1, {})
     role = next(g for g in r["blockers"]["root"] if g["condition"] == "dt_data_writer")

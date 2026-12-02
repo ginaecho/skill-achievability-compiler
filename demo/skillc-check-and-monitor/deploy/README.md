@@ -1,7 +1,7 @@
 # Hosted demo (Azure Container Apps)
 
 https://skillc-check-and-monitor.lemonbay-f30b1bef.swedencentral.azurecontainerapps.io/
-(Entra sign-in, this tenant only). Deployed 2026-12-02, image tag `20261202b`. Names in angle
+(Entra sign-in, this tenant only). Deployed 2026-12-02, image tag `20261202c`. Names in angle
 brackets below are placeholders for these names. The commands create and change cloud
 resources; run them only on purpose.
 
