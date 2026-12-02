@@ -108,6 +108,31 @@ def test_the_page_holds_no_verdict_for_act_1():
         assert word not in data
     assert "/api/compaction" in page and "/api/question" not in page
     assert not (MODULE_PATH.parent / "questions").exists()
+    # the pipeline, the coloured sentences and the fact-flow diagram are built from the
+    # server's blocks and walk: no tool, grant or fact of the example is named in the page
+    parsed = parse_ce_detailed(app.compaction_example()["pack"])
+    names = set(parsed.pack["capabilities"]) | {g["id"] for g in app.compaction_example()["grants"]}
+    for cap in parsed.pack["capabilities"].values():
+        names |= set(cap.get("add") or [])
+    code = page.split("<script>", 1)[1]
+    for name in names:
+        assert name not in code, name
+
+
+def test_the_walk_gives_the_diagram_what_it_draws():
+    """The fact-flow diagram needs, per step in protocol order, the tool, its state, the
+    missing inputs of a blocked step, and the goal's wanted and missing facts."""
+    for granted in (False, True):
+        v = _variant(granted)
+        order = next(b for b in v["blocks"] if b["kind"] == "protocol")["values"]
+        assert [s["tool"] for s in v["walk"]["steps"]] == order
+        tools = {b["name"] for b in v["blocks"] if b["kind"] == "tool"}
+        assert {s["tool"] for s in v["walk"]["steps"]} <= tools
+        goal = next(b for b in v["blocks"] if b["kind"] == "goal")
+        assert set(v["walk"]["goal"]["needs"]) == set(goal["requires"])
+        assert set(v["walk"]["goal"]["missing"]) <= set(goal["requires"])
+        for s in v["walk"]["steps"]:
+            assert (s["state"] == "blocked") == bool(s["missing"])
 
 
 def test_two_routes_get_two_short_fix_labels():
