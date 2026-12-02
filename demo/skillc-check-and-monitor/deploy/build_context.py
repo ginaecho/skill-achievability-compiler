@@ -4,8 +4,9 @@
 
 Copies src/skillc, the demo's app.py, real_runs.py (imported by app.py), sim_tenant.py (the
 simulated tenant a hosted real run calls) and hook_wrapper.py (the monitor's hook, read by the
-Copilot path of real_runs.py), static/, tasks/, compaction/ (Act 1's example), the environment
-files the tasks name (Act 2 and 3 load them), and deploy/selfcheck.py as the demo's
+Copilot path of real_runs.py), static/, tasks/, compaction/ (Act 1's example), environments/
+(the folders Act 1 reads, with their MCP configuration files), the environment files the tasks
+name (Act 2 and 3 load them), and deploy/selfcheck.py as the demo's
 selfcheck.py (the Dockerfile runs it). Never copies benchmark question sets, runs/ or docs/.
 OUT_DIR must not exist.
 """
@@ -57,7 +58,7 @@ def main(out: Path) -> int:
     for name in ("app.py", "real_runs.py", "sim_tenant.py", "hook_wrapper.py"):
         shutil.copy2(DEMO / name, dest)
     shutil.copy2(HERE / "selfcheck.py", dest / "selfcheck.py")
-    for name in ("static", "tasks", "compaction"):
+    for name in ("static", "tasks", "compaction", "environments"):
         shutil.copytree(DEMO / name, dest / name, ignore=SKIP)
     files = task_files()
     for p in files:

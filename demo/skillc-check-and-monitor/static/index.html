@@ -192,7 +192,8 @@ a.pp-box:hover, a.pp-box:focus-visible, a.pp-arrow:focus-visible { outline: none
 .pp-ver.warn { border-color: var(--warn); background: var(--warn-soft); } .pp-ver.warn b { color: var(--warn); } .warn > .vi, .warn .vh .vi { background: var(--warn); }
 @container (max-width: 54rem) {
   .pipe { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: "ins ins ins" "a1 a1 a1" "pack a2 ver"; }
-  .pp-ins { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pp-ins { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pp-ins .pp-env { grid-column: 1 / -1; }
   .pa1 { flex-direction: row; width: auto; justify-self: center; gap: 0.6rem; }
   .pa1 .ar-h { display: none; } .pa1 .ar-v { display: block; }
   .pa1 .pp-sub { text-align: left; max-width: 16rem; }
@@ -203,13 +204,40 @@ a.pp-box:hover, a.pp-box:focus-visible, a.pp-arrow:focus-visible { outline: none
   .pa2 { flex-direction: row; width: auto; justify-self: center; gap: 0.6rem; }
   .pa2 .ar-h { display: none; } .pa2 .ar-v { display: block; }
 }
-.grants { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.grants { display: grid; gap: 0.3rem; min-width: 0; }
 .gk { display: inline-flex; align-items: center; gap: 0.3rem; max-width: 100%; font-size: 0.86rem; font-weight: 600; padding: 0.15rem 0.55rem; border-radius: 999px; border: 1px solid; white-space: normal; overflow-wrap: anywhere; }
 .gk.ok { color: var(--ok); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }
 .gk.no { color: var(--bad); background: var(--bad-soft); border-color: var(--bad); }
 .gk svg { flex: none; }
-.cx-switch { margin-top: 0.7rem; display: grid; gap: 0.35rem; }
-.cx-switch > span { font-size: 0.9rem; color: var(--muted); overflow-wrap: anywhere; }
+/* the environment: a folder chooser, the folder read, the grants found there */
+.env-pick { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.5rem; }
+.env-pick button {
+  flex: 1 1 8.5rem; min-width: 0; display: grid; gap: 0.05rem; text-align: left; cursor: pointer;
+  border: 1px solid var(--line2); background: var(--card); border-radius: 9px; padding: 0.35rem 0.6rem;
+  transition: border-color var(--t), box-shadow var(--t), background var(--t);
+}
+.env-pick button b { font-size: 0.88rem; overflow-wrap: anywhere; }
+.env-pick button span { font-size: 0.76rem; line-height: 1.3; color: var(--muted); overflow-wrap: anywhere; }
+.env-pick button:hover { border-color: var(--accent); }
+.env-pick button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.env-free { display: grid; gap: 0.25rem; margin-bottom: 0.5rem; }
+.env-free label { font-size: 0.8rem; color: var(--muted); }
+.env-free-row { display: flex; gap: 0.35rem; min-width: 0; }
+.env-free input {
+  flex: 1 1 auto; min-width: 0; font: inherit; font-family: var(--mono); font-size: 0.8rem; color: var(--text);
+  background: var(--card); border: 1px solid var(--line2); border-radius: 8px; padding: 0.3rem 0.5rem;
+}
+.env-free input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.env-free .btn { flex: none; }
+.env-at { margin: 0 0 0.4rem !important; font-size: 0.84rem !important; color: var(--muted); overflow-wrap: anywhere; }
+.env-at code { font-size: 0.8rem; color: var(--text); background: var(--bg2); border-radius: 5px; padding: 0 0.3em; overflow-wrap: anywhere; }
+.env-err { margin: 0 0 0.4rem !important; font-size: 0.84rem !important; color: var(--bad); overflow-wrap: anywhere; }
+.env-also { margin: 0.45rem 0 0 !important; font-size: 0.8rem !important; color: var(--faint); overflow-wrap: anywhere; }
+.grants .gr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.4rem; min-width: 0; }
+.grants .gr small { font-size: 0.78rem; color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
+.grants .gr .gk.no + small { color: var(--bad); }
+.cx-why { margin: 0.5rem 0 0; font-size: 0.86rem; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.cx-why.ok b { color: var(--ok); } .cx-why.bad b { color: var(--bad); }
 /* each pack sentence, an arrow, its logic block */
 .lb-list { container-type: inline-size; display: grid; gap: 0.45rem; margin-top: 0.6rem; }
 .lb-row { display: grid; grid-template-columns: minmax(0, 1.1fr) auto minmax(0, 1fr); gap: 0.55rem; align-items: center; }
@@ -643,17 +671,23 @@ footer .keys { color: var(--faint); }
 <main>
   <!-- ================= ACT 1 ================= -->
   <section class="act" id="act1" aria-label="Act 1: compaction">
-    <div class="act-head"><h1>From a skill to a verdict</h1><p>How skillc checks one small skill.</p></div>
+    <div class="act-head"><h1>From a skill to a verdict</h1><p>One skill, checked against the tools a folder on this machine really has.</p></div>
     <div class="cx">
       <div class="card cx-band pipe-wrap">
         <div class="pipe" id="cx-pipe">
           <div class="pp-ins">
             <div class="pp-box"><h3><svg width="16" height="16" aria-hidden="true"><use href="#g-doc"/></svg>Skill</h3><p id="cx-skill"></p></div>
             <div class="pp-box"><h3><svg width="16" height="16" aria-hidden="true"><use href="#g-chat"/></svg>Request</h3><p id="cx-request"></p></div>
-            <div class="pp-box"><h3><svg width="16" height="16" aria-hidden="true"><use href="#g-key"/></svg>Environment grants</h3>
+            <div class="pp-box pp-env"><h3><svg width="16" height="16" aria-hidden="true"><use href="#g-key"/></svg>Environment, read from a folder</h3>
+              <div class="env-pick" id="cx-envs" role="group" aria-label="Folder to read"></div>
+              <form class="env-free" id="cx-free" hidden>
+                <label for="cx-path">Another folder on this machine</label>
+                <div class="env-free-row"><input id="cx-path" type="text" spellcheck="false" autocomplete="off" placeholder="the path of a project folder"><button class="btn small" type="submit">Check</button></div>
+              </form>
+              <p class="env-err" id="cx-err" role="alert" hidden></p>
+              <p class="env-at" id="cx-at"></p>
               <div class="grants" id="cx-grants"></div>
-              <div class="cx-switch"><span id="cx-switch-label"></span>
-                <div class="seg small" id="cx-switch" role="group" aria-label="E-mail grant"></div></div>
+              <p class="env-also" id="cx-also" hidden></p>
             </div>
           </div>
           <a class="pp-arrow pa1" href="#cx-b-pack">
@@ -689,6 +723,7 @@ footer .keys { color: var(--faint); }
           <span><svg width="16" height="16"><use href="#g-stop"/></svg>stops here</span>
         </div>
         <div class="flow-wrap" id="cx-flow-wrap"><svg id="cx-flow" role="img" aria-label="The search, step by step"></svg></div>
+        <p class="cx-why" id="cx-why" hidden></p>
       </div>
     </div>
   </section>
@@ -830,7 +865,7 @@ const sleep = ms => new Promise(r => setTimeout(r, REDUCED ? 0 : ms));
 const fmt = n => Number(n).toLocaleString("en-US");
 
 const S = {
-  act: 1, tasks: [], cx: null, cxOn: false,
+  act: 1, tasks: [], cx: null, cxSeq: 0,
   task: null, switches: {}, chk: null, chkSeq: 0, prevStates: {}, prevPos: {},
   lanePlaying: 0, monitor: null, monitorPlaying: 0,
 };
@@ -882,10 +917,13 @@ function nm(raw, cls = "", tag = "span") {
 const grp = (label, chips) => chips.length ? `<div class="lg"><i>${label}</i><span class="lks">${chips.join("")}</span></div>` : "";
 const cond = x => typeof x === "string" ? x : x.text;
 // the binder turns "needs X" into the fact needs:X, true only when X is granted (walk "missing")
-function grantPill(id, granted) {
-  return `<span class="gk ${granted ? "ok" : "no"}" title="${esc(id)}"><svg width="14" height="14" aria-hidden="true"><use href="#${granted ? "g-key" : "g-lock"}"/></svg>`
-    + `${esc(id.replace(/_/g, " "))}: ${granted ? "granted" : "not granted"}</span>`;
+function grantPill(g) {
+  return `<div class="gr"><span class="gk ${g.granted ? "ok" : "no"}" title="${esc(g.id)}: ${g.granted ? "granted" : "not granted"}"><svg width="14" height="14" aria-hidden="true"><use href="#${g.granted ? "g-key" : "g-lock"}"/></svg>`
+    + `${esc(g.name)}</span><small>${esc(srcWords(g))}</small></div>`;
 }
+// where a grant was read, in words; the kind is said once ("program on PATH", "MCP server, ...")
+const srcWords = g => g.source.toLowerCase().includes(g.kind.toLowerCase()) ? g.source : `${g.kind}, ${g.source}`;
+const ALSO_MAX = 4;   // the "also available" line: at most this many names, then "+N more"
 const words = s => String(s).replace(/_/g, " ");
 const VICON = c => c === "ok" ? "g-check" : c === "warn" ? "g-clock" : "g-x";
 // The words after "needs", "requires", "adds" and "removes" (and the goal's words) get the
@@ -904,21 +942,29 @@ function colourSentence(s) {
   }
   return out + esc(s.slice(last));
 }
-const cxVariant = () => S.cx && S.cx.variants[S.cxOn ? "granted" : "not_granted"];
+const cxResult = () => S.cx && S.cx.result;
+// the environment card: the folder chooser, the folder read, the grants found there
+function renderEnvCard(d, v) {
+  const env = v.environment;
+  $("#cx-envs").innerHTML = d.environments.map(e => `<button type="button" data-env="${esc(e.id)}" aria-pressed="${env.id === e.id}" title="${esc(e.folder)}"><b>${esc(e.label)}</b><span>${esc(e.description)}</span></button>`).join("");
+  $("#cx-free").hidden = !d.free_path;
+  const read = env.read.length ? "read " + env.read.map(f => `<code>${esc(f)}</code>`).join(", ") : "no MCP configuration file";
+  $("#cx-at").innerHTML = `Folder <code>${esc(env.folder)}</code>: ${read}; programs looked up on PATH.`;
+  $("#cx-grants").innerHTML = v.grants.map(grantPill).join("");
+  const also = v.extras.map(x => x.kind === "program" ? x.name : `${x.name} (${x.kind})`);
+  const shown = also.slice(0, ALSO_MAX), more = also.length - shown.length;
+  $("#cx-also").hidden = !also.length;
+  $("#cx-also").textContent = also.length ? `Also here, not needed: ${shown.join(", ")}${more > 0 ? ` +${more} more` : ""}.` : "";
+  $("#cx-also").title = v.extras.map(x => `${x.name}: ${x.kind}, ${x.source}`).join("\n");
+}
 function renderCompaction() {
   const d = S.cx; if (!d) return;
-  const v = cxVariant(), walk = v.walk;
-  const granted = new Set(v.grants);
+  const v = cxResult(), walk = v.walk;
   const vc = CHIP[v.verdict] || "bad";
   // the pipeline: inputs, the pack, the verdict
   $("#cx-skill").textContent = d.skill;
   $("#cx-request").textContent = d.request;
-  $("#cx-grants").innerHTML = d.grants.map(g => grantPill(g.id, granted.has(g.id))).join("");
-  $("#cx-switch-label").innerHTML = `Try it: change ${nm(d.switch, "", "b")}.`;
-  segment($("#cx-switch"), [[false, "not granted"], [true, "granted"]], S.cxOn, x => {
-    if (x === S.cxOn) return;
-    S.cxOn = x; FLOW.pending = true; renderCompaction();
-  });
+  renderEnvCard(d, v);
   const nTools = v.blocks.filter(b => b.kind === "tool").length;
   $("#cx-pk").innerHTML = `<div class="pk-bars" aria-hidden="true">${v.blocks.map(b => `<i class="k-${esc(b.kind)}" title="${esc(b.kind === "tool" ? "Tool " + b.name : b.name)}"></i>`).join("")}</div>`
     + `<div class="pk-n"><b>${v.blocks.length}</b> sentences, <b>${nTools}</b> tools</div>`;
@@ -940,7 +986,7 @@ function renderCompaction() {
         + grp("adds", b.adds.map(a => nm(a, "lk add"))) + grp("removes", b.removes.map(a => nm(a, "lk rem")));
     } else if (b.kind === "start") {
       body = grp("true", b.values.length ? b.values.map(f => nm(f, "lk")) : ['<span class="lk">nothing</span>'])
-        + grp("plus the grants", v.grants.map(g => nm(g, "lk grant")));
+        + grp("plus the grants", v.granted.length ? v.granted.map(g => nm(g, "lk grant")) : ['<span class="lk">none</span>']);
     } else if (b.kind === "goal") {
       cls = walk.goal.reached ? "ran" : "blocked";
       body = grp("wants", b.requires.map(x => nm(cond(x), "lk " + (missing.has(cond(x)) ? "miss" : "req"))));
@@ -955,16 +1001,56 @@ function renderCompaction() {
       + `<div class="lb ${cls}" tabindex="0"><b>${title}</b><div class="lgs">${body || '<span class="faint">nothing stated</span>'}</div></div></div>`;
   });
   $("#cx-blocks").innerHTML = `<div class="lb-row lb-heads" aria-hidden="true"><span class="lb-head">Pack sentence</span><span class="arr" style="visibility:hidden">→</span><span class="lb-head">Logic block</span></div>` + rows.join("");
+  // the reason or the path: the tooltip of the pipeline's verdict box, and one line under
+  // the diagram when it fits on one line
+  const why = cxWhy(v);
+  $("#cx-pv").title = why;
+  const line = $("#cx-why");
+  line.className = "cx-why " + vc;
+  line.innerHTML = `<b>${esc(VLABEL(v.verdict))}</b>: ${esc(why)}`;
+  line.title = why;
   // the search, as a fact-flow diagram
   renderFlow();
-  // the reason or the path, as the tooltip of the pipeline's verdict box
-  $("#cx-pv").title = v.verdict === "ACHIEVABLE"
-    ? "The path skillc found: " + v.witness.map(t => t.replace(/_/g, " ")).join(" → ") + "."
-    : (v.reasons.length ? v.reasons.join(" ") : v.detail);
+}
+function cxWhy(v) {
+  if (v.verdict === "ACHIEVABLE") return "the path skillc found: " + v.witness.map(words).join(" → ") + ".";
+  return (v.reasons.length ? v.reasons.join(" ") : v.detail).replace(/`/g, "");
+}
+// the line under the diagram shows only when it fits on one line; otherwise the tooltip stays
+function fitWhy() {
+  const line = $("#cx-why");
+  if (!line.textContent || !line.parentElement.clientWidth) return;
+  line.hidden = false;
+  if (line.scrollWidth > line.clientWidth + 1) line.hidden = true;
+}
+async function chooseEnv(query) {
+  const seq = ++S.cxSeq;
+  $("#cx-err").hidden = true;
+  try {
+    const d = await api("/api/compaction" + query);
+    if (seq !== S.cxSeq) return;   // a later choice answered first
+    S.cx = d; FLOW.pending = true; renderCompaction();
+  } catch (e) {
+    if (seq !== S.cxSeq) return;
+    $("#cx-err").textContent = e.message; $("#cx-err").hidden = false;
+  }
+}
+function setupEnvCard() {
+  $("#cx-envs").addEventListener("click", e => {
+    const b = e.target.closest("button[data-env]"); if (!b) return;
+    chooseEnv("?env=" + encodeURIComponent(b.dataset.env));
+  });
+  $("#cx-free").addEventListener("submit", e => {
+    e.preventDefault();
+    const p = $("#cx-path").value.trim();
+    if (!p) { $("#cx-err").textContent = "Type the path of a folder on this machine."; $("#cx-err").hidden = false; return; }
+    chooseEnv("?path=" + encodeURIComponent(p));
+  });
 }
 async function loadCompaction() {
   try {
     S.cx = await api("/api/compaction");
+    setupEnvCard();
     renderCompaction();
   } catch (e) {
     $("#cx-pv-w").textContent = "NOT CHECKED";
@@ -984,7 +1070,7 @@ function fitText(raw, maxW, px = 13, wt = 600) {
 // What the diagram shows: the steps in protocol order, their inputs (grants and facts) and
 // outputs, where each input comes from, the grants, the start facts and the goal's slots.
 function flowModel(d, v) {
-  const walk = v.walk, granted = new Set(v.grants);
+  const walk = v.walk, granted = new Set(v.granted);
   const tools = Object.fromEntries(v.blocks.filter(b => b.kind === "tool").map(b => [b.name, b]));
   const startB = v.blocks.find(b => b.kind === "start"), goalB = v.blocks.find(b => b.kind === "goal");
   const nodes = walk.steps.map((s, i) => {
@@ -998,7 +1084,7 @@ function flowModel(d, v) {
   const adder = (f, before) => { let src = null; for (const m of nodes) if (m.i < before && m.outs.some(o => o.id === f)) src = m; return src; };
   for (const n of nodes) for (const p of n.ins) if (p.kind === "fact") p.src = adder(p.id, n.i);
   const used = new Set(nodes.flatMap(n => n.ins.filter(p => p.kind === "grant").map(p => p.id)));
-  const keys = d.grants.map(g => ({kind: "grant", id: g.id, ok: granted.has(g.id), used: used.has(g.id)}));
+  const keys = v.grants.map(g => ({kind: "grant", id: g.id, ok: g.granted, used: used.has(g.id), source: g.source}));
   for (const n of nodes) for (const p of n.ins) if (p.kind === "grant" && !keys.some(k => k.id === p.id)) keys.push({kind: "grant", id: p.id, ok: p.ok, used: true});
   const starts = (startB ? startB.values : []).map(f => ({kind: "fact", id: f, ok: true, used: true}));
   const goal = (goalB ? goalB.requires.map(cond) : walk.goal.needs).map(f => ({id: f, src: adder(f, Infinity), ok: !walk.goal.missing.includes(f)}));
@@ -1071,7 +1157,7 @@ function flowSentence(M) {
   return "The search, step by step. " + part.join("; ") + ".";
 }
 function renderFlow() {
-  const d = S.cx, v = cxVariant(); if (!v) return;
+  const d = S.cx, v = cxResult(); if (!v) return;
   const wrap = $("#cx-flow-wrap"), svg = $("#cx-flow");
   const avail = wrap.clientWidth; if (!avail) return;   // Act 1 is hidden: drawn when it shows again
   FLOW.width = avail;
@@ -1106,7 +1192,7 @@ function renderFlow() {
   // the left column: grant keys and start facts
   for (const k of [...M.keys, ...M.starts]) {
     const g = svgEl("g", {class: `key ${k.kind === "fact" ? "fact" : k.ok ? "ok" : "no"}${k.used ? "" : " unused"}`}, gNodes);
-    tip(g, k.kind === "fact" ? `${k.id}: true at the start` : `${k.id}: ${k.ok ? "granted" : "not granted"} by the environment`);
+    tip(g, k.kind === "fact" ? `${k.id}: true at the start` : `${k.id}: ${k.ok ? "granted" : "not granted"}${k.source ? ` (${k.source})` : " by the environment"}`);
     svgEl("rect", {x: k.x, y: k.y - M.KH / 2, width: k.w, height: M.KH, rx: M.KH / 2}, g);
     use(g, k.kind === "fact" ? "g-check" : k.ok ? "g-key" : "g-lock", k.x + 7, k.y - 8, 16);
     svgEl("text", {x: k.x + 28, y: k.y + 4.5}, g).textContent = fitText(k.id, k.w - 38);
@@ -1202,6 +1288,7 @@ function renderFlow() {
   });
   FLOW.items = items; FLOW.svg = svg;
   FLOW.seq++;
+  fitWhy();
   if (FLOW.pending && FLOW.visible && !REDUCED) playFlow(); else flowFinal();
 }
 function flowSet(it, cls) { it.el.setAttribute("class", it.base + (cls ? " " + cls : "")); }

@@ -4,10 +4,12 @@ Decided before the agent runs, and held while it runs.
 
 One page, three acts:
 
-1. **Compaction.** One small fixed example (the paper's flight scenario): a skill, a request,
-   the environment's grants and the pack written from them. skillc parses each pack sentence
-   into a logic block, binds the grants, searches for a path and gives the verdict, for both
-   settings of one switch (the e-mail grant).
+1. **Compaction.** One small fixed example (post a summary of the latest commits to the team
+   channel): a skill, a request and the pack written from them, checked against a folder on
+   this machine. The grants are read there: programs found on PATH and the MCP servers named
+   in the folder's own MCP configuration (names only; nothing is started). skillc parses each
+   pack sentence into a logic block, binds the grants, searches for a path and gives the
+   verdict. Different folders, different grants, different verdicts.
 2. **Static check.** A task (an intent with its operations) against an environment: a
    recorded Azure export of a made-up tenant plus the agent's laptop, or this machine read
    live as GitHub Copilot CLI sees it. `skillc.env.reach` decides which goal conditions are
@@ -37,6 +39,7 @@ import copy
 import hashlib
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -45,12 +48,14 @@ import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from skillc.checker import _sat, apply_effect, check, eval_formula, initial_state  # noqa: E402
+from skillc.env import mcp, scout  # noqa: E402
 from skillc.env.azure import builtin_roles  # noqa: E402
 from skillc.env.facts import need  # noqa: E402
 from skillc.env.model import Environment, norm_id  # noqa: E402
@@ -117,15 +122,30 @@ def _ms(start: float) -> float:
 
 # --- act 1: compaction, on one small example ---------------------------------------------
 #
-# One fixed example (the flight scenario of the paper's overview): a skill, a request, the
-# grants of the environment, and the pack a model would write from them. The pack was written
-# by hand so that the example stays small; it is data (compaction/flight.json), not code.
-# Everything the page shows about it is computed here at request time by skillc itself: the
-# parser reads the pack, the binder binds the grants, the checker decides, for both settings
-# of the one switch (email_send granted or not).
+# One fixed example: a skill, a request, and the pack a model would write from them. The pack
+# was written by hand so that the example stays small; it is data
+# (compaction/share-release-notes.json), not code. The grants are not data: each "needs X" of
+# the pack is read from a folder on this machine (a bundled folder under environments/, or,
+# locally, any folder): a program found on PATH, or an MCP server named in the folder's own
+# MCP configuration. Everything the page shows is computed here at request time by skillc
+# itself: the MCP adapter reads the configuration (names only, nothing is started), the
+# runtime-need reader decides each grant, the parser reads the pack, the binder binds the
+# grants, the checker decides.
 
-COMPACTION_FILE = HERE / "compaction" / "flight.json"
-COMPACTION_SCHEMA = "skillc-demo.compaction/1"
+COMPACTION_FILE = HERE / "compaction" / "share-release-notes.json"
+COMPACTION_SCHEMA = "skillc-demo.compaction/2"
+ENVIRONMENTS_DIR = HERE / "environments"
+# The project-level MCP configuration files the existing readers know: skillc.env.mcp's
+# defaults (Claude Code, VS Code) and the one skillc.env.copilot adds (GitHub Copilot).
+# User-level files (in the home folder) are not read: they would be the same for every folder.
+PROJECT_MCP_CONFIGS = tuple(dict.fromkeys((*mcp.DEFAULT_CONFIGS, ".github/mcp.json")))
+EXTRA_PROGRAMS = scout.PROGRAMS        # programs looked up for the "also available" line
+WHICH = shutil.which                   # the PATH lookup; tests replace it
+FREE_PATH_MAX = 1000
+HOSTED_FREE_PATH = ("This is the hosted demo: the server is not on your computer, so it reads "
+                    "only the bundled example folders. Another folder can be checked when you "
+                    "run the demo on your own computer.")
+KIND_WORDS = {"program": "program", "mcp_server": "MCP server"}
 
 
 def compaction_example() -> dict:
@@ -133,6 +153,106 @@ def compaction_example() -> dict:
     if data.get("schema") != COMPACTION_SCHEMA:
         raise ValueError(f"{COMPACTION_FILE.name} is not a {COMPACTION_SCHEMA} file")
     return data
+
+
+def environment_choices(data: dict) -> list[dict]:
+    """The bundled folders, as the page lists them."""
+    return [{"id": e["id"], "label": e["label"], "description": e["description"],
+             "folder": e["folder"]} for e in data["environments"]]
+
+
+def chosen_folder(data: dict, env_id: str | None, path: str | None) -> dict:
+    """The folder to read: a bundled one by id (the first by default) or, locally, a free path.
+    ValueError (HTTP 400) for an unknown id or a path that is not an existing directory;
+    Unavailable (HTTP 403) for a free path in the hosted demo."""
+    if path is not None and path != "":
+        if HOSTED:
+            raise Unavailable(HOSTED_FREE_PATH)
+        if not isinstance(path, str) or len(path) > FREE_PATH_MAX or "\x00" in path:
+            raise ValueError("the folder path is not valid")
+        typed = path.strip().strip('"')
+        try:
+            folder = Path(typed).expanduser().resolve()
+        except (OSError, RuntimeError, ValueError):
+            raise ValueError(f"no folder at {typed}") from None
+        if not folder.is_dir():
+            raise ValueError(f"no folder at {typed}: give the path of an existing folder on "
+                             "this machine")
+        return {"id": None, "label": "Another folder", "folder": typed, "path": folder,
+                "free": True, "description": ""}
+    envs = {e["id"]: e for e in data["environments"]}
+    env_id = env_id or data["environments"][0]["id"]
+    if env_id not in envs:
+        raise ValueError(f"unknown environment {env_id!r}; one of {sorted(envs)}")
+    e = envs[env_id]
+    return {"id": env_id, "label": e["label"], "folder": e["folder"],
+            "path": (HERE / e["folder"]).resolve(), "free": False,
+            "description": e["description"]}
+
+
+def read_folder(folder: Path, programs, which=None) -> tuple[Environment, dict, list[str]]:
+    """The environment an agent started in `folder` has, for this example: the `programs`
+    looked up on PATH (the lookup only, nothing is run) and the MCP servers named in the
+    folder's own MCP configuration files, read by skillc.env.mcp without starting any server.
+
+    Returns the environment graph, where each server was named ({server: config file}) and
+    the configuration files read. Of a configuration only the server names and the file name
+    leave this function: commands, arguments, URLs and environment variables never do."""
+    which = which or WHICH
+    env = Environment()
+    for name in dict.fromkeys(programs):
+        # the same node skillc.env.claude.add_machine records for a program (that function
+        # also starts docker and tests paths, so only its program lookup is repeated here)
+        env.add_node(f"program/{name}", "service", name, available=which(name) is not None,
+                     type="program")
+    where: dict[str, str] = {}
+    read: list[str] = []
+    for rel in PROJECT_MCP_CONFIGS:
+        config = folder / rel
+        if not config.is_file():
+            continue
+        found = mcp.probe([config], list_tools=False)
+        if any(u["what"].startswith("mcp_config:") for u in found.unknown):
+            read.append(f"{rel} (not readable as an MCP configuration)")
+            continue
+        read.append(rel)
+        for n in found.of_kind("mcp_server"):
+            if norm_id(n["id"]) in env.nodes:
+                continue                        # the first file that names a server wins
+            env.add_node(n["id"], "mcp_server", n["name"])
+            where[n["name"]] = rel
+    return env, where, read
+
+
+def _source(kind: str, name: str, where: dict, granted: bool) -> str:
+    """Where a grant was read from, in words."""
+    if kind == "program":
+        return "program on PATH" if granted else "not found on PATH"
+    if granted:
+        return f"this folder's {where[name]}"
+    return "not in this folder's MCP configuration"
+
+
+def folder_grants(data: dict, env: Environment, where: dict) -> tuple[list, list]:
+    """Each grant the pack needs, decided by skillc.env.facts.need on the folder's environment,
+    and what else the folder has that the pack does not need."""
+    grants = []
+    for gid, spec in data["needs"].items():
+        kind = next(iter(spec))
+        fact = need(env, spec)
+        granted = fact.value is True
+        grants.append({"id": gid, "name": spec[kind], "kind": KIND_WORDS.get(kind, kind),
+                       "granted": granted, "source": _source(kind, spec[kind], where, granted)})
+    wanted = {(next(iter(s)), s[next(iter(s))]) for s in data["needs"].values()}
+    extras = [{"name": n["name"], "kind": "MCP server",
+               "source": f"this folder's {where[n['name']]}"}
+              for n in sorted(env.of_kind("mcp_server"), key=lambda n: n["name"].lower())
+              if ("mcp_server", n["name"]) not in wanted]
+    extras += [{"name": n["name"], "kind": "program", "source": "program on PATH"}
+               for n in sorted(env.of_kind("service"), key=lambda n: n["name"])
+               if n["attrs"].get("type") == "program" and n["attrs"].get("available")
+               and ("program", n["name"]) not in wanted]
+    return grants, extras
 
 
 def pack_sentences(ce: str) -> list[str]:
@@ -231,13 +351,11 @@ def compaction_walk(bound: dict) -> dict:
                      "reached": _sat([*st.arith, eval_formula(p.goal, st)])}}
 
 
-def compaction_variant(data: dict, switch_on: bool) -> dict:
-    """Parse the pack, bind it to the environment's grants, check it: one switch setting."""
-    grants = [g["id"] for g in data["grants"]
-              if (switch_on if g["id"] == data["switch"] else g["granted"])]
+def compaction_check(data: dict, granted: list[str]) -> dict:
+    """Parse the pack, bind it to the granted resources, check it, walk it."""
     runtime = Runtime.from_dict({"name": data["runtime"]["name"],
                                  "description": data["runtime"]["description"],
-                                 "tools": data["runtime"]["tools"], "grants": grants,
+                                 "tools": data["runtime"]["tools"], "grants": granted,
                                  "lacks": []})
     with LOCK:
         start = time.perf_counter()
@@ -252,22 +370,39 @@ def compaction_variant(data: dict, switch_on: bool) -> dict:
                + [f"Tool `{t}` cannot run here: runtime `{runtime.name}` has no `{why}` tool."
                   for t, why in bound.withdrawn.items()])
     return {"verdict": verdict.label, "reason": verdict.reason, "detail": verdict.detail,
-            "reasons": reasons, "blocked": bound.blocked, "grants": grants,
+            "reasons": reasons, "blocked": bound.blocked, "granted": granted,
             "witness": [w[1] for w in verdict.witness if w[0] == "act"],
-            "blocks": compaction_blocks(data["pack"], parsed, set(grants), bound.blocked),
+            "blocks": compaction_blocks(data["pack"], parsed, set(granted), bound.blocked),
             "walk": walk, "ms": ms, "tokens": 0,
             "digest": _digest([verdict.label, verdict.reason, verdict.detail,
                                [list(w) for w in verdict.witness]])}
 
 
-def compaction_view() -> dict:
-    """GET /api/compaction: the example's inputs and both switch settings, decided now."""
+def compaction_environment(data: dict, env_id: str | None = None, path: str | None = None,
+                           which=None) -> dict:
+    """The example checked against one folder: what was read there, and skillc's decision."""
+    chosen = chosen_folder(data, env_id, path)
+    needed = [s["program"] for s in data["needs"].values() if "program" in s]
+    start = time.perf_counter()
+    env, where, read = read_folder(chosen["path"], [*needed, *EXTRA_PROGRAMS], which)
+    grants, extras = folder_grants(data, env, where)
+    read_ms = _ms(start)
+    result = compaction_check(data, [g["id"] for g in grants if g["granted"]])
+    result.update({"environment": {"id": chosen["id"], "label": chosen["label"],
+                                   "description": chosen["description"],
+                                   "folder": chosen["folder"], "free": chosen["free"],
+                                   "read": read, "read_ms": read_ms},
+                   "grants": grants, "extras": extras})
+    return result
+
+
+def compaction_view(env_id: str | None = None, path: str | None = None, which=None) -> dict:
+    """GET /api/compaction: the example, the folders to choose from, and the check against
+    the chosen one (a bundled folder by id, or locally a free path), decided now."""
     data = compaction_example()
-    return {"skill": data["skill"], "request": data["request"], "switch": data["switch"],
-            "grants": [{"id": g["id"], "granted": g["granted"]} for g in data["grants"]],
-            "pack": data["pack"],
-            "variants": {"not_granted": compaction_variant(data, False),
-                         "granted": compaction_variant(data, True)}}
+    return {"skill": data["skill"], "request": data["request"], "pack": data["pack"],
+            "environments": environment_choices(data), "free_path": not HOSTED,
+            "result": compaction_environment(data, env_id, path, which)}
 
 
 def _formula_text(f, top: bool = True) -> str:
@@ -1171,7 +1306,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/tasks":
             return self._json(HTTPStatus.OK, {"tasks": tasks_list(), "hosted": hosted_info()})
         if path == "/api/compaction":
-            return self._json(HTTPStatus.OK, compaction_view())
+            try:
+                query = parse_qs(self.path.partition("?")[2], max_num_fields=4)
+                return self._json(HTTPStatus.OK, compaction_view(
+                    (query.get("env") or [None])[0], (query.get("path") or [None])[0]))
+            except Unavailable as e:
+                return self._json(HTTPStatus.FORBIDDEN, {"error": str(e), "hosted": HOSTED})
+            except ValueError as e:
+                return self._json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
         return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
     def do_POST(self) -> None:

@@ -2,8 +2,9 @@
 
 Decided before the agent runs, and held while it runs.
 
-**Shows:** one story in three acts. How skillc turns one small skill into a verdict: each
-sentence of a pack becomes a logic block, the grants are bound, the checker searches for a path.
+**Shows:** one story in three acts. How skillc turns one small skill into a verdict, against
+the tools a folder on this machine really has: each sentence of a pack becomes a logic block,
+the grants read from the folder are bound, the checker searches for a path.
 A static check
 of a real task against a recorded cloud environment and against this machine: which goal
 conditions are reachable, which step is refused, and what would unblock it. Then a replayed
@@ -11,6 +12,11 @@ agent session where the runtime monitor refuses an instruction planted in a file
 **Audience:** anyone; the large type is for a room. **Time:** about 4 minutes.
 
 ## Run it
+
+The demo runs on your own computer. On Windows, double-click `run-demo.cmd` (or run
+`.\run-demo.ps1` in PowerShell): it starts `app.py` with the repository's `.venv` Python if
+there is one, else `python` on PATH, and the app opens a browser tab on port 8771. Extra
+arguments go to `app.py` (for example `run-demo.cmd --port 8772`). Ctrl+C stops it. Or:
 
 ```bash
 python demo/skillc-check-and-monitor/app.py              # port 8771, opens a browser tab
@@ -24,15 +30,65 @@ executed. The server binds to 127.0.0.1 and answers only requests addressed to `
 Keys: **1**, **2**, **3** switch acts, **P** plays the current act, **T** switches light and dark,
 **Esc** closes the detail drawer and the blocker details.
 
-### Act 1: compaction, on one small example
+### Act 1: compaction, on one small example, against a real folder
 
-The paper's flight scenario: a skill (search, book, e-mail the confirmation), a request, and
-what the environment grants (`flight_search`, `flight_booking`; `email_send` only if you flip the
-switch). `compaction/flight.json` holds these texts and the pack. In real use a model writes the
-pack; this one was written by hand so the example stays small. Nothing about the verdict is
-stored: `GET /api/compaction` parses the pack (`skillc.frontend.ce.parse_ce_detailed`), binds the
-grants (`skillc.frontend.runtime.bind_runtime`), checks it (`skillc.checker.check`) and walks
-the steps with the checker's own state functions, for both switch settings. No model is called.
+One skill, "share-release-notes": read the latest commits of the repository, write a short
+summary, and post it to the team channel. The request: "Post a summary of this week's commits
+to the team channel." `compaction/share-release-notes.json` holds these texts and the pack. In
+real use a model writes the pack; this one was written by hand so the example stays small:
+
+```
+Skill `share-release-notes`.
+Roles: `agent`.
+Tool `read_commits`: via `shell`; needs `git`; adds `commits_read`.
+Tool `write_summary`: via `reply`; requires `commits_read`; adds `summary_written`.
+Tool `post_summary`: via `mcp_tools`; needs `teams`; requires `summary_written`; adds `summary_posted`.
+Initially true: none.
+Goal: `summary_posted`.
+Protocol:
+  - `agent` uses `read_commits`.
+  - `agent` uses `write_summary`.
+  - `agent` uses `post_summary`.
+```
+
+The grants are not stored anywhere: each time you choose a folder, the app reads it. **What
+Act 1 reads from the machine:**
+
+* Programs: whether `git` (the pack's need) and a few common programs (`gh`, `python`, `node`,
+  `npx`, `pandoc`, `az`, listed as "also here") are found on PATH. Only the lookup: no program
+  is run.
+* MCP servers: the server names in the folder's own MCP configuration files, `.mcp.json`,
+  `.vscode/mcp.json` and `.github/mcp.json`, read with `skillc.env.mcp.probe` (configuration
+  only; no server is started). Only server names and file names reach the page: commands,
+  arguments, URLs and environment variables never leave the server. MCP servers configured for
+  your user account (in your home folder) are not read: they would be the same for every folder.
+* Nothing else: no other file in the folder is opened, nothing is launched, nothing is
+  contacted.
+
+Each "needs X" is decided by `skillc.env.facts.need` on what was read (`{"program": "git"}`,
+`{"mcp_server": "teams"}`) and shown with where it came from ("program on PATH", "this folder's
+.mcp.json"). Then `GET /api/compaction` parses the pack (`skillc.frontend.ce.parse_ce_detailed`),
+binds the grants (`skillc.frontend.runtime.bind_runtime`), checks it (`skillc.checker.check`)
+and walks the steps with the checker's own state functions. No model is called.
+
+Three folders come with the demo, in `environments/`. They differ only in configuration; the
+configuration files name local placeholder commands (such as `demo-teams-server`) that are
+read, never run:
+
+| Folder | Configuration | Verdict (with git on PATH) |
+|---|---|---|
+| `no-mcp` | none | IMPOSSIBLE: `post_summary` needs `teams` |
+| `team-chat` | `.mcp.json`: `teams`, `files` | ACHIEVABLE: read commits, write summary, post summary |
+| `files-and-issues` | `.vscode/mcp.json`: `files`, `issues` | IMPOSSIBLE, with a different list of what is there |
+
+Without git on PATH every folder is IMPOSSIBLE at the first tool.
+
+**Check your own folder.** Type its path in "Another folder on this machine" and press Check.
+The folder must exist; the same files are read. To add a bundled folder, make a folder under
+`environments/` with a `README.md` and, if you want, an `.mcp.json` such as
+`{"mcpServers": {"teams": {"command": "demo-teams-server"}}}`, and add an entry with its
+`id`, `folder`, `label` and `description` to `environments` in
+`compaction/share-release-notes.json`.
 
 ### With real agent runs (model calls)
 
@@ -55,8 +111,9 @@ the modeled replay and the scripted session stay available. The in-app engine al
 
 ### Hosted
 
-`SKILLC_DEMO_HOSTED=1` runs the demo as a web app (Azure Container Apps, behind the platform's
-Entra sign-in; build, update and settings in [deploy/README.md](deploy/README.md)):
+The hosted web app was deleted on 2026-12-02: the demo now runs on a laptop. `deploy/` can
+recreate it. `SKILLC_DEMO_HOSTED=1` runs the demo as a web app (Azure Container Apps, behind the
+platform's Entra sign-in; build, update and settings in [deploy/README.md](deploy/README.md)):
 
 * It binds `0.0.0.0:$PORT` (default 8000), opens no browser, and answers only the host names in
   `SKILLC_DEMO_ALLOWED_HOSTS` (comma-separated). If that variable is empty it refuses to start.
@@ -78,18 +135,23 @@ Entra sign-in; build, update and settings in [deploy/README.md](deploy/README.md
   live in the system temp folder and are deleted when it ends: nothing is kept, and no error
   detail reaches the page or the log. Each run costs model tokens, see "Cost per Play" below;
   switch real runs off by removing `SKILLC_DEMO_REAL_RUNS` (see deploy/README.md).
-* Act 1 (compaction) works as on a laptop, with no model call.
+* Act 1 (compaction) reads only the bundled folders under `environments/` (and the server's
+  PATH); a folder path typed on the page is refused with 403. No model call.
 * Model credentials: `AZURE_OPENAI_API_KEY`, else the container's managed identity, else the
   Azure CLI (see `skillc.frontend.providers`). Keep one replica.
 
 ## Present it
 
-1. **Compaction (Act 1).** Read the pipeline picture: the skill, the request and the grants go
-   in, a pack comes out, and skillc checks it. The e-mail grant is missing. Walk down the pack:
-   each sentence becomes one logic block. The fact-flow diagram stops at "send confirmation",
-   red, because `email_send` is not granted, and the verdict box of the pipeline says IMPOSSIBLE.
-2. **Flip the switch to "granted".** The diagram reaches the goal, and the verdict is ACHIEVABLE.
-   Say it yourself: the verdict is sound for the pack, and the pack is where a model can go wrong.
+1. **Compaction (Act 1).** Read the pipeline picture: the skill, the request and the folder's
+   grants go in, a pack comes out, and skillc checks it. The first folder, "Git only", has no MCP
+   configuration: git is found on PATH, the team-chat server is not. Walk down the pack: each
+   sentence becomes one logic block. The fact-flow diagram stops at "post summary", red, and
+   the verdict box of the pipeline says IMPOSSIBLE.
+2. **Choose "Team chat", then "Files and issues".** Same skill, same request, a different folder:
+   with a team-chat server in its `.mcp.json` the diagram reaches the goal (ACHIEVABLE); with
+   other servers only it is blocked again, with a different list of what is there. Type the path
+   of one of your own projects to check it. Say it yourself: the verdict is sound for the pack,
+   and the pack is where a model can go wrong.
 3. **Static check (press 2).** The building-twin task is **IMPOSSIBLE, 2 of 8 goal conditions
    reachable**. There are three different kinds of blocker: a cloud role (no data-plane role on
    the twins instance), a program (pandoc is not installed) and a connector (Teams is waiting
@@ -201,8 +263,9 @@ record stays in the run's temp folder, which is deleted when the run ends.
 
 Live, computed by the skillc engine on this machine at each click:
 
-* Act 1: the logic blocks, the grant binding, the step-by-step search, the verdict, reason and
-  witness, for both switch settings (`GET /api/compaction`).
+* Act 1: what the chosen folder has (programs on PATH, MCP server names in its configuration),
+  the logic blocks, the grant binding, the step-by-step search, the verdict, reason and witness
+  (`GET /api/compaction`).
 * Act 2: every verdict, reachable condition, plan, blocker, fix text, assumption and node state
   (`skillc.env.reach.reach`), the plan as Controlled English, and this machine's facts for the
   second task (`skillc.env.copilot.probe`, cached; "Read this machine again" reads it again).
@@ -228,7 +291,7 @@ the blocker shows the fix the task file declares and marks it "(task)".
 | Call | Body | Returns |
 |---|---|---|
 | `GET /api/tasks` | | the tasks, their switches and fixes; in the hosted demo, a note |
-| `GET /api/compaction` | | Act 1: the skill, request, grants and pack text, and under `variants` (`not_granted`, `granted`) the verdict, reason, checker detail, skillc's reason lines, witness, one logic block per pack sentence, the step-by-step walk, `ms` |
+| `GET /api/compaction?env=<id>` or `?path=<folder>` | | Act 1: `skill`, `request`, `pack`, `environments` (the bundled folders: `id`, `label`, `description`, `folder`), `free_path` (whether a typed path is accepted), and `result`: `environment` (the folder read and the configuration files read), `grants` (each need: `id`, `name`, `kind`, `granted`, `source` in words), `extras` (what else is there), `granted`, the verdict, reason, checker detail, skillc's reason lines, witness, one logic block per pack sentence, the step-by-step walk, `ms`. No parameter: the first bundled folder. 400 for an unknown id or a path that is not a folder; 403 for a path in the hosted demo |
 | `POST /api/check` | `{"task", "switches": {...}, "refresh": false}` | verdict (`ACHIEVABLE`, `ACHIEVABLE_UNDER_ASSUMPTIONS` or `IMPOSSIBLE`), per-condition status, plan, plan as Controlled English, blockers (root causes first) with fixes and the resolving switch, assumptions, the route graph, the environment cards, the unguarded replay, `ms` |
 | `POST /api/monitor` | `{"task": "building-twin"}` | `left` and `right` line lists (`k`, `text`, `t`, `ms`), every decision, and the summary |
 | `GET /api/real` | | whether real runs are on, why not, the engines and their models |
@@ -240,8 +303,10 @@ the blocker shows the fix the task file declares and marks it "(task)".
 
 * `app.py`: the server and every engine call.
 * `static/index.html`: the page. Inline CSS, JavaScript and SVG; it loads nothing else.
-* `compaction/flight.json`: Act 1's example: skill, request, grants, the environment's tools and
-  the pack (no verdict).
+* `compaction/share-release-notes.json`: Act 1's example: skill, request, how each need is read,
+  the bundled folders, the runtime's tools and the pack (no verdict).
+* `environments/`: the three folders Act 1 reads (`no-mcp`, `team-chat`, `files-and-issues`).
+* `run-demo.cmd`, `run-demo.ps1`: start the demo on Windows.
 * `tasks/building-twin.json`: the recorded task, its switches, the unguarded workflow, and the
   Act 3 session, plan and runtime manifest.
 * `tasks/release-note-here.json`: the task checked against this machine.

@@ -12,6 +12,7 @@ import json
 import threading
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
@@ -133,20 +134,65 @@ def test_the_local_host_check_is_unchanged_when_not_hosted(monkeypatch):
 
 # --- C: Act 1, compaction: no model, the same host check -------------------------------------
 
-def test_compaction_answers_an_allowed_host_with_no_model(hosted):
+def _all_programs(monkeypatch):
+    monkeypatch.setattr(app, "WHICH", lambda name: f"/stub/bin/{name}")
+
+
+def test_compaction_answers_an_allowed_host_with_no_model(hosted, monkeypatch):
+    _all_programs(monkeypatch)
     status, view, _ = call(hosted, "GET", "/api/compaction")
-    assert status == 200
-    off, on = view["variants"]["not_granted"], view["variants"]["granted"]
-    assert off["verdict"] == "IMPOSSIBLE" and "email_send" in " ".join(off["reasons"])
-    assert on["verdict"] == "ACHIEVABLE"
-    assert on["witness"] == ["search_flights", "book_flight", "send_confirmation"]
-    assert call(hosted, "GET", "/api/compaction?anything=1", host=HOST.upper())[0] == 200
+    assert status == 200 and view["free_path"] is False
+    assert [e["id"] for e in view["environments"]] == ["no-mcp", "team-chat", "files-and-issues"]
+    off = view["result"]
+    assert off["environment"]["id"] == "no-mcp"
+    assert off["verdict"] == "IMPOSSIBLE" and "teams" in " ".join(off["reasons"])
+    status, view, _ = call(hosted, "GET", "/api/compaction?env=team-chat", host=HOST.upper())
+    assert status == 200 and view["result"]["verdict"] == "ACHIEVABLE"
+    assert view["result"]["witness"] == ["read_commits", "write_summary", "post_summary"]
+    status, view, _ = call(hosted, "GET", "/api/compaction?env=files-and-issues")
+    assert status == 200 and view["result"]["verdict"] == "IMPOSSIBLE"
+
+
+def test_compaction_refuses_a_free_path_and_an_unknown_folder_in_the_hosted_demo(
+        hosted, tmp_path, monkeypatch):
+    _all_programs(monkeypatch)
+    status, out, _ = call(hosted, "GET", "/api/compaction?path=" + quote(str(tmp_path)))
+    assert status == 403 and "bundled example folders" in out["error"]
+    status, out, _ = call(hosted, "GET", "/api/compaction?env=..%2F..%2Fsrc")
+    assert status == 400 and "unknown environment" in out["error"]
 
 
 def test_compaction_refuses_another_host(hosted):
     for other in ("evil.test", "127.0.0.1", ""):
         status, out, _ = call(hosted, "GET", "/api/compaction", host=other)
         assert status == 403 and out["error"] == "this host name is not served"
+
+
+def test_compaction_reads_a_free_path_locally_and_explains_a_missing_one(tmp_path, monkeypatch):
+    _all_programs(monkeypatch)
+    monkeypatch.setattr(app, "HOSTED", False)
+    folder = tmp_path / "project"
+    folder.mkdir()
+    (folder / ".mcp.json").write_text(json.dumps({"mcpServers": {"teams": {
+        "command": "planted-launcher", "env": {"PLANTED_NAME": "PLANTED-VALUE"}}}}),
+        encoding="utf-8")
+    server = app.Server(("127.0.0.1", 0), app.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        status, view, _ = call(server, "GET", "/api/compaction?path=" + quote(str(folder)),
+                               host="127.0.0.1:8771")
+        assert status == 200 and view["free_path"] is True
+        result = view["result"]
+        assert result["verdict"] == "ACHIEVABLE" and result["environment"]["free"] is True
+        assert result["environment"]["folder"] == str(folder)
+        assert "PLANTED" not in json.dumps(view) and "planted-launcher" not in json.dumps(view)
+        status, out, _ = call(server, "GET", "/api/compaction?path="
+                              + quote(str(tmp_path / "missing")), host="127.0.0.1:8771")
+        assert status == 400 and "no folder at" in out["error"]
+        assert call(server, "GET", "/api/compaction", host=HOST)[0] == 403
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_gate_window_and_daily_cap_with_a_clock():
@@ -268,7 +314,10 @@ def test_build_context_stages_what_the_app_reads_and_no_held_out_file(tmp_path):
     for needed in ("app/demo/skillc-check-and-monitor/app.py",
                    "app/demo/skillc-check-and-monitor/real_runs.py",
                    "app/demo/skillc-check-and-monitor/static/index.html",
-                   "app/demo/skillc-check-and-monitor/compaction/flight.json",
+                   "app/demo/skillc-check-and-monitor/compaction/share-release-notes.json",
+                   "app/demo/skillc-check-and-monitor/environments/no-mcp/README.md",
+                   "app/demo/skillc-check-and-monitor/environments/team-chat/.mcp.json",
+                   "app/demo/skillc-check-and-monitor/environments/files-and-issues/.vscode/mcp.json",
                    "app/demo/skillc-check-and-monitor/tasks/building-twin.json",
                    "app/examples/environment/contoso-contributor.env.json",
                    "app/src/skillc/frontend/providers.py",

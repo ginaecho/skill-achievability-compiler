@@ -1,32 +1,33 @@
 # Hosted demo (Azure Container Apps)
 
-https://skillc-check-and-monitor.lemonbay-f30b1bef.swedencentral.azurecontainerapps.io/
-(Entra sign-in, this tenant only). Deployed 2026-12-02, image tag `20261202f`. Names in angle
-brackets below are placeholders for these names. The commands create and change cloud
-resources; run them only on purpose.
+The hosted app was deleted on 2026-12-02 and the commands below recreate it; the demo now runs on
+a laptop (see the demo's README).
+
+It was served under the app's own host name on Azure Container Apps (Entra sign-in, this tenant
+only), last image tag `20261202f`. The table lists the names it used; names in angle brackets
+below are placeholders for these names. The commands create and change cloud resources; run them
+only on purpose.
 
 | Resource | Name |
 |---|---|
 | Resource group | `rg-skillc-demo` (swedencentral), shared with `skillc-a365-demo` |
 | Container registry | `acrskillcdemo` (admin user off; the app pulls with its system identity) |
 | Container Apps environment | `cae-skillc-demo` |
-| Container app | `skillc-check-and-monitor`: 0.5 CPU, 1 GiB, **exactly one replica** (0 to 1) |
-| Azure AI Foundry resource and deployment | `foundary-tzuc06` (`rg-tzuc06`), `gpt-5.4`; the app's system identity has "Cognitive Services OpenAI User" on the resource |
+| Container app | `skillc-check-and-monitor` (deleted): 0.5 CPU, 1 GiB, **exactly one replica** (0 to 1) |
+| Azure AI Foundry resource and deployment | `foundary-tzuc06` (`rg-tzuc06`), `gpt-5.4`; the app's system identity had "Cognitive Services OpenAI User" on the resource |
 | Entra app | `skillc-a365-demo`, app id `7556ea51-0424-415b-8c53-df1ab2b5238e`, shared with the other demo; the secret named `check-and-monitor` ends 2026-12-30 |
 
-Real agent runs are on (`SKILLC_ALLOW_MODEL_CALLS=1` and `SKILLC_DEMO_REAL_RUNS=1` on the
-container), with the default limits. The deployed image `20261202c` still has the earlier Act 1
-("A question", with typed questions); a new build replaces it with the compaction act. The
-typed-question variables still set on the container (`SKILLC_DEMO_RATE_PER_CLIENT` and the
-others removed from the table below) are ignored by the new image and can be removed.
+A recreated app has real agent runs off until they are switched on (see "Real agent runs"
+below); the deleted one had them on, with the default limits.
 
 The image runs `app.py` with `SKILLC_DEMO_HOSTED=1`: it binds `0.0.0.0:$PORT` (8000), never
 opens a browser, answers only the host names in `SKILLC_DEMO_ALLOWED_HOSTS`, and turns off what
 reads the server's machine or needs a personal sign-in (the "this machine" task and its probe,
 and the Copilot CLI engine). Real agent runs are off unless switched on (see "Real agent runs"
-below). Act 1 (compaction) parses, binds and checks one fixed example pack
-(`compaction/flight.json`) with no model call. Acts 2 and 3 run on the recorded, simulated
-tenant.
+below). Act 1 (compaction) checks one fixed example pack
+(`compaction/share-release-notes.json`) against the three bundled folders in `environments/`
+only (a typed folder path is refused with 403), with no model call; it looks programs up on the
+server's PATH. Acts 2 and 3 run on the recorded, simulated tenant.
 
 **One replica is required**: z3 runs behind a lock in the process, and the real-run rate limit
 and daily cap are counted in memory. Two replicas would double the cap.
@@ -53,7 +54,9 @@ az containerapp create -g <resource-group> -n <app-name> --environment <environm
 
 `build_context.py` stages only what the app reads: `src/skillc`, the demo's `app.py`,
 `real_runs.py`, `sim_tenant.py` (the simulated tenant of a real run), `hook_wrapper.py`,
-`static/`, `tasks/`, `compaction/` (Act 1's example), the environment file the tasks load (`examples/environment/contoso-contributor.env.json`), and
+`static/`, `tasks/`, `compaction/` (Act 1's example), `environments/` (the folders Act 1 reads,
+with their MCP configuration files), the environment file the tasks load
+(`examples/environment/contoso-contributor.env.json`), and
 `deploy/selfcheck.py` (staged as the demo's `selfcheck.py`). It never copies the benchmark
 question sets (in particular `benchmark/questions/heldout.json`), `runs/` or docs, and it fails if
 such a file is staged. The Dockerfile pins `z3-solver` and `pyyaml`; the build installs them from
