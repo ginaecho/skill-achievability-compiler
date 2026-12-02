@@ -27,6 +27,19 @@ from skillc.env.nl import intent_from_text  # noqa: E402
 from skillc.frontend.runtime import Runtime, load_runtime  # noqa: E402
 from skillc.frontend.urlguard import find_urls, scrub  # noqa: E402
 
+from skillc.frontend import providers as _providers  # noqa: E402
+
+_REAL_TOKEN = _providers.azure_cli_token
+
+
+@pytest.fixture(autouse=True)
+def _keep_the_real_token_function():
+    # bi_benchmark imports reliability on first use; that import swaps in a
+    # process-wide token cache.  Put the original back for other test modules.
+    yield
+    _providers.azure_cli_token = _REAL_TOKEN
+
+
 BASE = json.loads(bi.BASE_MANIFEST.read_text(encoding="utf-8"))
 GOOD = ("```ce\nSkill `s`.\nTool `t` (owner `agent`): via `bash`; adds `g`.\nGoal: `g`.\n"
         "Protocol:\n  - `agent` uses `t`.\n```")
