@@ -3,7 +3,8 @@
 # the container app (see README.md); it is not set here on purpose.
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 SKILLC_DEMO_HOSTED=1 PORT=8000
-RUN pip install --no-cache-dir "z3-solver==5.1.0.0" "pyyaml==6.0.2"
+# Packages come only from the Microsoft feed proxy, at pinned versions.
+RUN PIP_INDEX_URL=https://packagefeedproxy.microsoft.io/pypi/simple/ pip install --no-cache-dir "z3-solver==5.1.0.0" "pyyaml==6.0.2"
 WORKDIR /app
 COPY app/ /app/
 RUN useradd --system --uid 10001 demo

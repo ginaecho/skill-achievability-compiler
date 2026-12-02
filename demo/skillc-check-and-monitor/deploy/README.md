@@ -1,15 +1,20 @@
 # Hosted demo (Azure Container Apps)
 
-Not deployed yet. Names in angle brackets are placeholders: put in your own. The commands below
-create and change cloud resources; run them only on purpose.
+https://skillc-check-and-monitor.lemonbay-f30b1bef.swedencentral.azurecontainerapps.io/
+(Entra sign-in, this tenant only). Deployed 2026-12-02, image tag `20261202a`. Names in angle
+brackets below are placeholders for these names. The commands create and change cloud
+resources; run them only on purpose.
 
 | Resource | Name |
 |---|---|
-| Resource group | `<resource-group>` |
-| Container registry | `<registry>` (admin user off; the app pulls with its identity) |
-| Container Apps environment | `<environment>` |
-| Container app | `<app-name>`: 0.5 CPU, 1 GiB, **exactly one replica** (0 to 1) |
-| Azure AI Foundry resource and deployment | `<foundry-resource>`, `<deployment>` |
+| Resource group | `rg-skillc-demo` (swedencentral), shared with `skillc-a365-demo` |
+| Container registry | `acrskillcdemo` (admin user off; the app pulls with its system identity) |
+| Container Apps environment | `cae-skillc-demo` |
+| Container app | `skillc-check-and-monitor`: 0.5 CPU, 1 GiB, **exactly one replica** (0 to 1) |
+| Azure AI Foundry resource and deployment | `foundary-tzuc06` (`rg-tzuc06`), `gpt-5.4`; the app's system identity has "Cognitive Services OpenAI User" on the resource |
+| Entra app | `skillc-a365-demo`, app id `7556ea51-0424-415b-8c53-df1ab2b5238e`, shared with the other demo; the secret named `check-and-monitor` ends 2026-12-30 |
+
+Typed questions are on (`SKILLC_ALLOW_MODEL_CALLS=1` on the container), with the default limits.
 
 The image runs `app.py` with `SKILLC_DEMO_HOSTED=1`: it binds `0.0.0.0:$PORT` (8000), never
 opens a browser, answers only the host names in `SKILLC_DEMO_ALLOWED_HOSTS`, and turns off what
