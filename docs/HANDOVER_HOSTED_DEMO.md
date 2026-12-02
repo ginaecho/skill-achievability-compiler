@@ -4,6 +4,19 @@ Written 2026-12-02 by the agent that worked in a cloud session, for the agent th
 the owner's Windows laptop. Branch: `claude/gifted-albattani-a2wu26`. Read `CLAUDE.md` first; its
 two rules (no URL in any model prompt, test only in a sandbox) apply to everything below.
 
+> **Update (later on 2026-12-02): Act 1 "A question" is removed from the demo.** The owner
+> wanted it gone: it showed question answering, not what skillc does. Act 1 of
+> `demo/skillc-check-and-monitor` is now "Compaction": the paper's flight example, one fixed
+> pack (`compaction/flight.json`, written by hand and labelled so) parsed, bound to the
+> environment's grants and checked at each request, with no model call (`GET /api/compaction`).
+> Gone from the demo: `questions/` (examples and recordings), the question routes, `--llm`,
+> `--llm-provider`, `--llm-model`, `--record-questions`, typed questions in the hosted demo and
+> their variables. `scripts/question_frontend.py`, `scripts/question_eval.py` and
+> `benchmark/questions/` stay; the demo no longer imports or stages them. Hosted real runs are
+> unchanged (`SKILLC_DEMO_REAL_RUNS=1`, `SKILLC_ALLOW_MODEL_CALLS=1`, `AZURE_OPENAI_ENDPOINT`).
+> Sections 2.2, 3 and 4 below describe the earlier question act and are kept as history; the
+> steps that record or check the demo's questions no longer apply.
+
 ## 1. What the owner wants
 
 1. The demo must not contain logic written by hand for a specific question. For the gas-station
@@ -189,9 +202,9 @@ native runs turned off.
 |---|---|
 | Question front end, prompts, answer rule | `scripts/question_frontend.py` |
 | Evaluation against the plain model | `scripts/question_eval.py` |
-| Act 1 server code | `demo/skillc-check-and-monitor/app.py`, section "act 1: a question" |
-| Act 1 page | `demo/skillc-check-and-monitor/static/index.html`, `renderQuestion`, `askQuestion` |
-| Example questions, recordings | `demo/skillc-check-and-monitor/questions/` |
+| Act 1 (compaction) server code | `demo/skillc-check-and-monitor/app.py`, section "act 1: compaction" |
+| Act 1 page | `demo/skillc-check-and-monitor/static/index.html`, `renderCompaction` |
+| Act 1 example (skill, request, grants, pack) | `demo/skillc-check-and-monitor/compaction/flight.json` |
 | Question sets | `benchmark/questions/dev.json`, `heldout.json` |
 | Providers and the URL guard | `src/skillc/frontend/providers.py`, `urlguard.py` |
 | Existing hosted demo to copy from | `demo/skillc-a365-demo/deploy/` |

@@ -1,7 +1,7 @@
 # Hosted demo (Azure Container Apps)
 
 https://skillc-check-and-monitor.lemonbay-f30b1bef.swedencentral.azurecontainerapps.io/
-(Entra sign-in, this tenant only). Deployed 2026-12-02, image tag `20261202c`. Names in angle
+(Entra sign-in, this tenant only). Deployed 2026-12-02, image tag `20261202d`. Names in angle
 brackets below are placeholders for these names. The commands create and change cloud
 resources; run them only on purpose.
 
@@ -14,17 +14,22 @@ resources; run them only on purpose.
 | Azure AI Foundry resource and deployment | `foundary-tzuc06` (`rg-tzuc06`), `gpt-5.4`; the app's system identity has "Cognitive Services OpenAI User" on the resource |
 | Entra app | `skillc-a365-demo`, app id `7556ea51-0424-415b-8c53-df1ab2b5238e`, shared with the other demo; the secret named `check-and-monitor` ends 2026-12-30 |
 
-Typed questions and real agent runs are on (`SKILLC_ALLOW_MODEL_CALLS=1` and `SKILLC_DEMO_REAL_RUNS=1` on the container), with the default limits.
+Real agent runs are on (`SKILLC_ALLOW_MODEL_CALLS=1` and `SKILLC_DEMO_REAL_RUNS=1` on the
+container), with the default limits. The deployed image `20261202c` still has the earlier Act 1
+("A question", with typed questions); a new build replaces it with the compaction act. The
+typed-question variables still set on the container (`SKILLC_DEMO_RATE_PER_CLIENT` and the
+others removed from the table below) are ignored by the new image and can be removed.
 
 The image runs `app.py` with `SKILLC_DEMO_HOSTED=1`: it binds `0.0.0.0:$PORT` (8000), never
 opens a browser, answers only the host names in `SKILLC_DEMO_ALLOWED_HOSTS`, and turns off what
 reads the server's machine or needs a personal sign-in (the "this machine" task and its probe,
-`--record-questions`, the Copilot provider and the Copilot CLI engine). Real agent runs are off
-unless switched on (see "Real agent runs" below). Act 1 answers the example questions from
-`questions/recorded/` with no model call. Acts 2 and 3 run on the recorded, simulated tenant.
+and the Copilot CLI engine). Real agent runs are off unless switched on (see "Real agent runs"
+below). Act 1 (compaction) parses, binds and checks one fixed example pack
+(`compaction/flight.json`) with no model call. Acts 2 and 3 run on the recorded, simulated
+tenant.
 
-**One replica is required**: z3 runs behind a lock in the process, and the rate limit and the
-daily cap are counted in memory. Two replicas would double the cap.
+**One replica is required**: z3 runs behind a lock in the process, and the real-run rate limit
+and daily cap are counted in memory. Two replicas would double the cap.
 
 ## Build and update
 
@@ -46,10 +51,9 @@ az containerapp create -g <resource-group> -n <app-name> --environment <environm
   --env-vars SKILLC_DEMO_ALLOWED_HOSTS=<app-host-name>
 ```
 
-`build_context.py` stages only what the app reads: `src/skillc`, `scripts/question_frontend.py`,
-the demo's `app.py`, `real_runs.py`, `sim_tenant.py` (the simulated tenant of a real run),
-`hook_wrapper.py`, `static/`, `tasks/`, `questions/examples.json` and `questions/recorded/`, the
-environment file the tasks load (`examples/environment/contoso-contributor.env.json`), and
+`build_context.py` stages only what the app reads: `src/skillc`, the demo's `app.py`,
+`real_runs.py`, `sim_tenant.py` (the simulated tenant of a real run), `hook_wrapper.py`,
+`static/`, `tasks/`, `compaction/` (Act 1's example), the environment file the tasks load (`examples/environment/contoso-contributor.env.json`), and
 `deploy/selfcheck.py` (staged as the demo's `selfcheck.py`). It never copies the benchmark
 question sets (in particular `benchmark/questions/heldout.json`), `runs/` or docs, and it fails if
 such a file is staged. The Dockerfile pins `z3-solver` and `pyyaml`; the build installs them from
@@ -69,36 +73,18 @@ IMPOSSIBLE check launches nothing, and no run folder is left behind.
 | `SKILLC_DEMO_HOSTED` | `1` (set in the image) | hosted mode |
 | `PORT` | `8000` | the port the server binds |
 | `SKILLC_DEMO_ALLOWED_HOSTS` | empty: **the app refuses to start** | comma-separated host names the app answers (the app's host name, and a custom domain if any) |
-| `SKILLC_ALLOW_MODEL_CALLS` | unset: typed questions off | `1` turns on typed questions (the owner's decision; it spends money) |
-| `AZURE_OPENAI_ENDPOINT` | unset | the Foundry resource root, needed for typed questions |
-| `AZURE_OPENAI_DEPLOYMENT` | the front end's default | the deployment typed questions use |
+| `SKILLC_ALLOW_MODEL_CALLS` | unset: no model call | `1` is the opt-in to model calls, needed for real runs (the owner's decision; it spends money) |
+| `AZURE_OPENAI_ENDPOINT` | unset | the Foundry resource root, needed for real runs |
+| `AZURE_OPENAI_DEPLOYMENT` | `gpt-5.4` | the deployment real runs use |
 | `AZURE_CLIENT_ID` | unset | client id of a user-assigned identity; unset uses the system identity |
-| `SKILLC_DEMO_RATE_PER_CLIENT` | `5` | typed questions per address per window |
-| `SKILLC_DEMO_RATE_WINDOW_SECONDS` | `600` | the rate-limit window |
-| `SKILLC_DEMO_DAILY_QUESTION_CAP` | `50` | typed questions per UTC day that reach the model, for all viewers together |
-| `SKILLC_DEMO_MAX_CONCURRENT_QUESTIONS` | `2` | typed questions in flight at once |
-| `SKILLC_DEMO_QUESTION_TIMEOUT_SECONDS` | `120` | wall-clock limit per typed question (and per model call) |
 | `SKILLC_DEMO_REAL_RUNS` | unset: real runs off | `1` turns on real agent runs (also needs `SKILLC_ALLOW_MODEL_CALLS=1` and `AZURE_OPENAI_ENDPOINT`) |
 | `SKILLC_DEMO_REAL_RUNS_PER_CLIENT` | `2` | real runs per address per window |
 | `SKILLC_DEMO_REAL_RUN_WINDOW_SECONDS` | `3600` | the real-run rate-limit window |
 | `SKILLC_DEMO_DAILY_REAL_RUN_CAP` | `10` | real runs per UTC day, for all viewers together |
 | `SKILLC_DEMO_REAL_RUN_TIMEOUT_SECONDS` | `300` | wall-clock limit per lane of a real run |
 
-The address of a viewer is the last entry of `X-Forwarded-For`, which the platform's proxy adds.
-A refused question gets HTTP 429 (rate limit or daily cap, with `Retry-After`), 503 (too many in
-flight), 504 (timeout), 403 (typed questions off) or 502 (the model step failed), each with a
-JSON `error`. Typed questions are not stored, logged or written to disk.
-
-To turn typed questions on:
-
-```bash
-az containerapp update -g <resource-group> -n <app-name> \
-  --set-env-vars SKILLC_ALLOW_MODEL_CALLS=1 AZURE_OPENAI_ENDPOINT=<foundry-endpoint> \
-  AZURE_OPENAI_DEPLOYMENT=<deployment> SKILLC_DEMO_DAILY_QUESTION_CAP=<cap>
-```
-
-To turn them off again: `az containerapp update -g <resource-group> -n <app-name>
---remove-env-vars SKILLC_ALLOW_MODEL_CALLS`.
+The address of a viewer (for the real-run rate limit) is the last entry of `X-Forwarded-For`,
+which the platform's proxy adds.
 
 ## Real agent runs
 
@@ -122,15 +108,17 @@ Every run counts, because the agent-alone lane always calls the model. Cost: eac
 model tokens; see "Cost per Play" in the demo's README (measured on the laptop with Copilot CLI:
 up to about 380,000 tokens per Play when both lanes run). Keep the daily cap low.
 
-To turn real runs on (typed questions must already be on, see above):
+To turn real runs on:
 
 ```bash
 az containerapp update -g <resource-group> -n <app-name> \
-  --set-env-vars SKILLC_DEMO_REAL_RUNS=1 SKILLC_DEMO_DAILY_REAL_RUN_CAP=<cap>
+  --set-env-vars SKILLC_DEMO_REAL_RUNS=1 SKILLC_ALLOW_MODEL_CALLS=1 \
+  AZURE_OPENAI_ENDPOINT=<foundry-endpoint> AZURE_OPENAI_DEPLOYMENT=<deployment> \
+  SKILLC_DEMO_DAILY_REAL_RUN_CAP=<cap>
 ```
 
 To turn them off again: `az containerapp update -g <resource-group> -n <app-name>
---remove-env-vars SKILLC_DEMO_REAL_RUNS`.
+--remove-env-vars SKILLC_DEMO_REAL_RUNS SKILLC_ALLOW_MODEL_CALLS`.
 
 ## Model credentials: managed identity
 

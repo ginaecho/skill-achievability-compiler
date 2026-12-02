@@ -16,7 +16,6 @@ from pathlib import Path
 import pytest
 
 from skillc.frontend import providers
-from skillc.frontend.ce import extract_ce
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "demo" / "skillc-check-and-monitor"
@@ -25,24 +24,6 @@ app = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(app)
 
 HOST = "demo.test"
-FERRY_Q = ("The bike shop is across the river. The ferry takes 5 minutes but does not carry "
-           "bicycles; riding over the bridge takes 15 minutes. Should I take the ferry or "
-           "the bridge?")
-TYPED_Q = "Should I take the stairs or the lift to the roof garden?"
-
-
-def stub_model(calls: list):
-    """The front end's own worked example (a ferry), so no test writes a demo question."""
-    def complete(system, user, json_mode):
-        calls.append(user)
-        if system == app.qf.PURPOSES_SYSTEM:
-            return json.dumps({"options": [{"id": "ferry", "text": "take the ferry"},
-                                           {"id": "bridge", "text": "ride over the bridge"}],
-                               "purposes": ["get my bicycle repaired at the shop"]}), {}
-        if system == app.qf.BASELINE_SYSTEM:
-            return "The ferry is quicker.\nANSWER: take the ferry", {}
-        return "```ce\n" + extract_ce(app.qf.WORLD_EXAMPLE) + "\n```", {}
-    return complete
 
 
 @pytest.fixture
@@ -56,17 +37,9 @@ def no_model(monkeypatch):
 
 
 @pytest.fixture
-def hosted(monkeypatch, tmp_path, no_model):
+def hosted(monkeypatch, no_model):
     monkeypatch.setattr(app, "HOSTED", True)
     monkeypatch.setattr(app, "ALLOWED_HOSTS", {HOST})
-    monkeypatch.setattr(app, "_LIVE", {})
-    monkeypatch.setattr(app, "GATE", app.QuestionGate())
-    monkeypatch.setattr(app, "QLLM", {**app.QLLM, "enabled": False, "provider": None})
-    questions = tmp_path / "questions"
-    (questions / "recorded").mkdir(parents=True)
-    (questions / "examples.json").write_text(
-        (DEMO / "questions" / "examples.json").read_text(encoding="utf-8"), encoding="utf-8")
-    monkeypatch.setattr(app, "QUESTIONS_DIR", questions)
     server = app.Server(("127.0.0.1", 0), app.Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -87,24 +60,6 @@ def call(server, method, path, body=None, host=HOST, headers=None):
     return resp.status, json.loads(raw) if raw.startswith(b"{") else raw, dict(resp.headers)
 
 
-def live_model(monkeypatch, calls: list, delay: float = 0):
-    """Typed questions on, with the stub in place of the Azure deployment."""
-    monkeypatch.setitem(app.QLLM, "enabled", True)
-    monkeypatch.setitem(app.QLLM, "provider", app.HOSTED_PROVIDER)
-    original = app.ask_model
-
-    def ask_model(question, what_if=(), **kw):
-        time.sleep(delay)
-        return original(question, what_if, **{**kw, "complete": stub_model(calls)})
-    monkeypatch.setattr(app, "ask_model", ask_model)
-
-
-def record_ferry():
-    record = app.ask_model(FERRY_Q, complete=stub_model([]))
-    path = app.QUESTIONS_DIR / "recorded" / f"{app.question_key(FERRY_Q)}.json"
-    path.write_text(json.dumps(record), encoding="utf-8")
-
-
 # --- A and B: the hosted switch, the host check, the local-only routes ------------------------
 
 def test_local_only_routes_are_refused_in_plain_words(hosted):
@@ -118,12 +73,14 @@ def test_local_only_routes_are_refused_in_plain_words(hosted):
     assert status == 403 and "hosted demo" in out["error"]
     status, tasks, _ = call(hosted, "GET", "/api/tasks")
     assert status == 200 and [t["source"] for t in tasks["tasks"]] == ["recorded"]
-    assert tasks["hosted"]["note"] and tasks["hosted"]["typed_questions"] is False
+    assert tasks["hosted"]["note"] and set(tasks["hosted"]) == {"note", "real_runs"}
+    assert "questions" not in tasks
     with pytest.raises(app.Unavailable):
         app.machine_probe(app.TASKS["release-note-here"], probe=lambda: None)
     with pytest.raises(app.Unavailable):
         app.real_job("building-twin", {}, "check", "azure")
-    assert app.record_examples("azure-openai", None) == 2
+    for path in ("/api/question", "/api/compaction"):
+        assert call(hosted, "POST", path, {"question": "x"})[0] == 404
 
 
 def test_acts_2_and_3_on_the_recorded_tenant_stay(hosted):
@@ -144,8 +101,7 @@ def test_host_check_accepts_an_allowed_host_and_refuses_others(hosted):
 
 
 def _args(**kw):
-    base = {"real": False, "record_questions": False, "llm_provider": "azure-openai",
-            "llm_model": None}
+    base = {"real": False}
     return argparse.Namespace(**{**base, **kw})
 
 
@@ -157,8 +113,7 @@ def test_hosted_start_refuses_an_empty_host_list_and_local_only_options(monkeypa
     assert "refusing to start" in capsys.readouterr().err
     monkeypatch.setattr(app, "ALLOWED_HOSTS", {HOST})
     assert "not available" in app.setup_hosted(_args(real=True))
-    assert "not available" in app.setup_hosted(_args(record_questions=True))
-    assert "only azure-openai" in app.setup_hosted(_args(llm_provider="copilot"))
+    assert app.setup_hosted(_args()) is None
     monkeypatch.setenv("SKILLC_DEMO_ALLOWED_HOSTS", " Demo.Test., other.test ,")
     assert app.allowed_hosts() == {"demo.test", "other.test"}
 
@@ -176,77 +131,28 @@ def test_the_local_host_check_is_unchanged_when_not_hosted(monkeypatch):
         server.server_close()
 
 
-# --- C: typed questions ---------------------------------------------------------------------
+# --- C: Act 1, compaction: no model, the same host check -------------------------------------
 
-def test_no_model_is_called_without_the_opt_in(hosted, monkeypatch):
-    monkeypatch.delenv("SKILLC_ALLOW_MODEL_CALLS", raising=False)
-    monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://unit.openai.azure.com")
-    assert app.setup_hosted(_args()) is None
-    assert app.QLLM["enabled"] is False
-    status, out, _ = call(hosted, "POST", "/api/question", {"question": TYPED_Q})
-    assert status == 403 and "typed questions are off" in out["error"]
-    assert app.GATE.status()["used_today"] == 0
-    with pytest.raises(providers.ModelCallsDisabled):
-        providers.require_model_opt_in()
+def test_compaction_answers_an_allowed_host_with_no_model(hosted):
+    status, view, _ = call(hosted, "GET", "/api/compaction")
+    assert status == 200
+    off, on = view["variants"]["not_granted"], view["variants"]["granted"]
+    assert off["verdict"] == "IMPOSSIBLE" and "email_send" in " ".join(off["reasons"])
+    assert on["verdict"] == "ACHIEVABLE"
+    assert on["witness"] == ["search_flights", "book_flight", "send_confirmation"]
+    assert call(hosted, "GET", "/api/compaction?anything=1", host=HOST.upper())[0] == 200
 
 
-def test_the_opt_in_and_the_azure_provider_turn_typed_questions_on(hosted, monkeypatch):
-    monkeypatch.setenv("SKILLC_ALLOW_MODEL_CALLS", "1")
-    monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://unit.openai.azure.com")
-    monkeypatch.setenv("AZURE_OPENAI_DEPLOYMENT", "unit-deployment")
-    assert app.setup_hosted(_args()) is None
-    assert app.QLLM["enabled"] and app.QLLM["provider"] == "azure-openai"
-    assert app.QLLM["model"] == "unit-deployment"
-    info = app.enable_question_llm("copilot", None)
-    assert info["enabled"] is False and "only azure-openai" in info["why"]
-
-
-def test_a_recorded_question_is_answered_with_no_model_call_and_not_counted(hosted, monkeypatch):
-    record_ferry()
-    calls = []
-    live_model(monkeypatch, calls)
-    status, view, _ = call(hosted, "POST", "/api/question", {"question": FERRY_Q})
-    assert status == 200 and view["source"] == "recorded"
-    assert view["worlds"][0]["cells"]["ferry"]["verdict"] == "IMPOSSIBLE"
-    assert calls == [] and app.GATE.status()["used_today"] == 0
-
-
-def test_a_typed_question_reaches_the_stub_and_is_not_stored(hosted, monkeypatch, capsys):
-    calls = []
-    live_model(monkeypatch, calls)
-    runs = ROOT / "runs"
-    before = sorted(p.name for p in runs.iterdir()) if runs.is_dir() else []
-    files_before = sorted(app.QUESTIONS_DIR.rglob("*"))
-    status, view, _ = call(hosted, "POST", "/api/question", {"question": TYPED_Q},
-                           headers={"X-Forwarded-For": "203.0.113.9"})
-    assert status == 200 and view["source"] == "live" and calls
-    assert app.GATE.status()["used_today"] == 1
-    assert app._LIVE == {}
-    assert sorted(app.QUESTIONS_DIR.rglob("*")) == files_before
-    assert (sorted(p.name for p in runs.iterdir()) if runs.is_dir() else []) == before
-    out = capsys.readouterr()
-    assert "roof garden" not in out.out + out.err
-
-
-def test_the_per_client_rate_limit_holds(hosted, monkeypatch):
-    monkeypatch.setattr(app, "GATE", app.QuestionGate(per_client=2, window=600, daily=100))
-    live_model(monkeypatch, [])
-    one = {"X-Forwarded-For": "198.51.100.7, 203.0.113.1"}     # the platform's entry is last
-    for _ in range(2):
-        assert call(hosted, "POST", "/api/question", {"question": TYPED_Q}, headers=one)[0] \
-            == 200
-    status, out, headers = call(hosted, "POST", "/api/question", {"question": TYPED_Q},
-                                headers=one)
-    assert status == 429 and "per 10 minutes" in out["error"]
-    assert int(headers["Retry-After"]) > 0
-    other = {"X-Forwarded-For": "198.51.100.7, 203.0.113.2"}
-    assert call(hosted, "POST", "/api/question", {"question": TYPED_Q}, headers=other)[0] \
-        == 200
+def test_compaction_refuses_another_host(hosted):
+    for other in ("evil.test", "127.0.0.1", ""):
+        status, out, _ = call(hosted, "GET", "/api/compaction", host=other)
+        assert status == 403 and out["error"] == "this host name is not served"
 
 
 def test_gate_window_and_daily_cap_with_a_clock():
     now = [86400 * 20000 + 3600.0]                      # 01:00 UTC on some day
-    gate = app.QuestionGate(per_client=2, window=60, daily=3, clock=lambda: now[0])
+    gate = app.RunGate(per_client=2, window=60, daily=3, concurrent=2,
+                       clock=lambda: now[0])
     for client in ("a", "a"):
         gate.admit(client)
         gate.release()
@@ -265,47 +171,14 @@ def test_gate_window_and_daily_cap_with_a_clock():
     assert gate.status()["used_today"] == 1
 
 
-def test_the_daily_cap_holds_over_http(hosted, monkeypatch):
-    monkeypatch.setattr(app, "GATE", app.QuestionGate(per_client=10, daily=2))
-    live_model(monkeypatch, [])
-    for i in range(2):
-        assert call(hosted, "POST", "/api/question", {"question": TYPED_Q},
-                    headers={"X-Forwarded-For": f"203.0.113.{i}"})[0] == 200
-    status, out, headers = call(hosted, "POST", "/api/question", {"question": TYPED_Q},
-                                headers={"X-Forwarded-For": "203.0.113.50"})
-    assert status == 429 and "today's limit" in out["error"] and "Retry-After" in headers
-    record_ferry()                                      # a recording still answers
-    assert call(hosted, "POST", "/api/question", {"question": FERRY_Q})[0] == 200
-
-
-def test_in_flight_limit_and_timeout(hosted, monkeypatch):
-    monkeypatch.setattr(app, "GATE", app.QuestionGate(concurrent=1, timeout=0.3))
-    live_model(monkeypatch, [], delay=1.0)
-    status, out, _ = call(hosted, "POST", "/api/question", {"question": TYPED_Q})
-    assert status == 504 and "did not finish within" in out["error"]
-    status, out, _ = call(hosted, "POST", "/api/question", {"question": TYPED_Q},
-                          headers={"X-Forwarded-For": "203.0.113.77"})
-    assert status == 503                                # the first is still running
-    deadline = time.time() + 5
-    while app.GATE._running and time.time() < deadline:
-        time.sleep(0.05)
-    assert app.GATE._running == 0
-
-
-def test_length_links_and_model_failures(hosted, monkeypatch):
-    live_model(monkeypatch, [])
-    status, out, _ = call(hosted, "POST", "/api/question", {"question": "x" * 601})
-    assert status == 400 and "600 characters" in out["error"]
-    status, out, _ = call(hosted, "POST", "/api/question",
-                          {"question": TYPED_Q + " see roof.example.com"})
-    assert status == 400 and "remove links" in out["error"]
-
-    def broken(question, what_if=(), **kw):
-        raise RuntimeError(f"provider echoed: {question}")
-    monkeypatch.setattr(app, "ask_model", broken)
-    status, out, _ = call(hosted, "POST", "/api/question", {"question": TYPED_Q})
-    assert status == 502 and "roof" not in out["error"]
-    assert app.GATE.status()["used_today"] == 1        # only the one that reached the gate
+def test_gate_in_flight_limit():
+    gate = app.RunGate(per_client=5, daily=5, concurrent=1)
+    gate.admit("a")
+    with pytest.raises(app.Refused) as e:
+        gate.admit("b")
+    assert e.value.status == 503 and "already running" in e.value.message
+    gate.release()
+    gate.admit("b")
 
 
 # --- D: managed identity ------------------------------------------------------------------
@@ -392,17 +265,18 @@ def test_build_context_stages_what_the_app_reads_and_no_held_out_file(tmp_path):
     assert build.main(out) == 0
     staged = {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}
     assert "Dockerfile" in staged
-    for needed in ("app/scripts/question_frontend.py",
-                   "app/demo/skillc-check-and-monitor/app.py",
+    for needed in ("app/demo/skillc-check-and-monitor/app.py",
                    "app/demo/skillc-check-and-monitor/real_runs.py",
                    "app/demo/skillc-check-and-monitor/static/index.html",
-                   "app/demo/skillc-check-and-monitor/questions/examples.json",
+                   "app/demo/skillc-check-and-monitor/compaction/flight.json",
                    "app/demo/skillc-check-and-monitor/tasks/building-twin.json",
                    "app/examples/environment/contoso-contributor.env.json",
                    "app/src/skillc/frontend/providers.py",
                    "app/src/skillc/data/env/azure_builtin_roles.json"):
         assert needed in staged
     assert not any("heldout" in p.lower() for p in staged)
+    assert not any("/questions/" in p or "question_frontend" in p for p in staged)
+    assert not (out / "app" / "scripts").exists()
     assert not any(p.split("/")[1] in ("benchmark", "runs", "docs") for p in staged
                    if p.startswith("app/"))
     assert not any("deploy/" in p or p.endswith(".pyc") for p in staged)
@@ -424,7 +298,7 @@ def real_on(hosted, monkeypatch):
     monkeypatch.setenv("SKILLC_ALLOW_MODEL_CALLS", "1")
     monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://unit.openai.azure.com")
     monkeypatch.delenv("AZURE_OPENAI_DEPLOYMENT", raising=False)
-    monkeypatch.setattr(app, "REAL_GATE", app.QuestionGate.real_runs_from_env())
+    monkeypatch.setattr(app, "REAL_GATE", app.RunGate.real_runs_from_env())
     return hosted
 
 
@@ -536,7 +410,7 @@ def test_hosted_real_run_per_client_limit_and_one_at_a_time(real_on, monkeypatch
 
 
 def test_hosted_real_run_daily_cap(real_on, monkeypatch):
-    monkeypatch.setattr(app, "REAL_GATE", app.QuestionGate(
+    monkeypatch.setattr(app, "REAL_GATE", app.RunGate(
         per_client=10, window=3600, daily=2, concurrent=1, timeout=300, noun="real runs",
         fallback="The replays still work."))
     fake_run(monkeypatch, [])
@@ -551,12 +425,12 @@ def test_real_run_gate_defaults_and_clock(monkeypatch):
     for name in ("SKILLC_DEMO_REAL_RUNS_PER_CLIENT", "SKILLC_DEMO_REAL_RUN_WINDOW_SECONDS",
                  "SKILLC_DEMO_DAILY_REAL_RUN_CAP", "SKILLC_DEMO_REAL_RUN_TIMEOUT_SECONDS"):
         monkeypatch.delenv(name, raising=False)
-    gate = app.QuestionGate.real_runs_from_env()
+    gate = app.RunGate.real_runs_from_env()
     assert (gate.per_client, gate.window, gate.daily, gate.concurrent, gate.timeout) == \
         (2, 3600, 10, 1, 300)
     monkeypatch.setenv("SKILLC_DEMO_DAILY_REAL_RUN_CAP", "3")
     now = [86400 * 20000 + 3600.0]
-    gate = app.QuestionGate.real_runs_from_env()
+    gate = app.RunGate.real_runs_from_env()
     gate.clock = lambda: now[0]
     for client in ("a", "a", "b"):
         gate.admit(client)

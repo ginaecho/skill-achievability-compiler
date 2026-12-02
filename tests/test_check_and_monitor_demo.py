@@ -1,11 +1,12 @@
 """demo/skillc-check-and-monitor: every decision the page shows comes from the engine, without a server."""
 import importlib.util
-import json
 from pathlib import Path
 
 import pytest
 
-from skillc.frontend.ce import compile_ce, extract_ce
+from skillc.checker import check
+from skillc.frontend.ce import parse_ce_detailed
+from skillc.frontend.runtime import Runtime, bind_runtime
 
 MODULE_PATH = Path(__file__).resolve().parents[1] / "demo" / "skillc-check-and-monitor" / "app.py"
 SPEC = importlib.util.spec_from_file_location("skillc_check_and_monitor_app", MODULE_PATH)
@@ -25,192 +26,88 @@ def _node(result, node_id):
     return next(n for n in result["graph"]["nodes"] if n["id"] == node_id)
 
 
-# --- act 1 -------------------------------------------------------------------------------
+# --- act 1: compaction, on one small example ----------------------------------------------
 
-# Act 1 writes no logic by hand: a model does. These tests stand a stub in for the model.
-# The stub replies with the worked example of the front end's own prompt (a ferry that does
-# not carry bicycles), so no test writes the logic of a demo question either.
-
-FERRY_Q = ("The bike shop is across the river. The ferry takes 5 minutes but does not carry "
-           "bicycles; riding over the bridge takes 15 minutes. Should I take the ferry or "
-           "the bridge?")
-FERRY_OPTIONS = {"options": [{"id": "ferry", "text": "take the ferry"},
-                             {"id": "bridge", "text": "ride over the bridge"}],
-                 "purposes": ["get my bicycle repaired at the shop"]}
+def _variant(granted: bool) -> dict:
+    return app.compaction_view()["variants"]["granted" if granted else "not_granted"]
 
 
-def stub_model(log=None):
-    def complete(system, user, json_mode):
-        if log is not None:
-            log.append(system)
-        if system == app.qf.PURPOSES_SYSTEM:
-            return json.dumps(FERRY_OPTIONS), {"input_tokens": 100, "output_tokens": 20}
-        if system == app.qf.BASELINE_SYSTEM:
-            return "The ferry is quicker.\nANSWER: take the ferry", {}
-        ce = extract_ce(app.qf.WORLD_EXAMPLE)
-        if "look at the river" in user:      # an asked purpose: the bicycle is not needed
-            ce = ce.replace("requires `me_at_shop` and `bike_at_shop`", "requires `me_at_shop`")
-        return "```ce\n" + ce + "\n```", {"input_tokens": 900, "output_tokens": 200}
-    return complete
+def test_without_the_email_grant_the_checker_says_impossible_and_names_it():
+    v = _variant(False)
+    assert (v["verdict"], v["reason"]) == ("IMPOSSIBLE", "BLOCKED_GUARD")
+    assert v["blocked"] == {"send_confirmation": ["email_send"]}
+    assert v["reasons"] == ["Tool `send_confirmation` is blocked: the runtime does not grant "
+                            "email_send."]
+    assert "email_send" in v["detail"] and v["witness"] == [] and v["tokens"] == 0
+    walk = v["walk"]
+    assert [s["state"] for s in walk["steps"]] == ["ran", "ran", "blocked"]
+    assert walk["steps"][2]["missing"] == ["needs:email_send"]
+    assert walk["goal"]["missing"] == ["confirmation_sent"] and not walk["goal"]["reached"]
+    tool = next(b for b in v["blocks"] if b["name"] == "send_confirmation")
+    assert tool["needs"] == [{"grant": "email_send", "granted": False}]
+    assert tool["blocked"] == ["email_send"]
 
 
-@pytest.fixture
-def no_live(monkeypatch):
-    monkeypatch.setattr(app, "_LIVE", {})
-    monkeypatch.setitem(app.QLLM, "enabled", False)
+def test_with_the_email_grant_the_checker_gives_the_three_tool_witness():
+    v = _variant(True)
+    assert (v["verdict"], v["reason"]) == ("ACHIEVABLE", "OK")
+    assert v["witness"] == ["search_flights", "book_flight", "send_confirmation"]
+    assert v["reasons"] == [] and v["blocked"] == {}
+    assert [s["state"] for s in v["walk"]["steps"]] == ["ran", "ran", "ran"]
+    assert [s["adds"] for s in v["walk"]["steps"]] == [["flight_found"], ["flight_booked"],
+                                                       ["confirmation_sent"]]
+    assert v["walk"]["goal"]["reached"]
 
 
-def test_no_question_logic_is_written_by_hand():
-    source = MODULE_PATH.read_text(encoding="utf-8")
-    for word in ("car_at_station", "me_at_station", "refuel", "gas-station"):
-        assert word not in source
-    examples = (MODULE_PATH.parent / "questions" / "examples.json").read_text(encoding="utf-8")
-    assert "`" not in examples and "requires" not in examples
-    for item in app.question_examples():
-        assert set(item) == {"question", "what_if"}
+def test_the_verdict_is_the_checker_s_on_the_bound_pack():
+    data = app.compaction_example()
+    for granted in (False, True):
+        grants = ["flight_search", "flight_booking"] + (["email_send"] if granted else [])
+        rt = Runtime.from_dict({"name": "x", "description": "", "lacks": [], "grants": grants,
+                                "tools": data["runtime"]["tools"]})
+        parsed = parse_ce_detailed(data["pack"])
+        direct = check(bind_runtime(parsed.pack, parsed.bindings, rt).pack)
+        v = _variant(granted)
+        assert (v["verdict"], v["reason"], v["detail"]) == (direct.label, direct.reason,
+                                                            direct.detail)
 
 
-def test_without_a_model_or_a_recording_the_question_is_refused(no_live):
-    with pytest.raises(ValueError, match="no logic is written by hand"):
-        app.ask("Should I take the stairs or the lift to the roof?")
-
-
-def test_question_verdicts_come_from_the_checker_on_the_model_document(no_live):
-    view = app.ask(FERRY_Q, complete=stub_model())
-    world = view["worlds"][0]
-    assert world["origin"] == "model" and view["source"] == "live" and view["tokens"] == 0
-    for option, cell in world["cells"].items():
-        plan = app.qf.option_plans(compile_ce(world["ce"]), view["options"])[option]
-        direct = app.qf.check(plan)
-        assert (cell["verdict"], cell["reason"]) == (direct.label, direct.reason)
-    ferry, bridge = world["cells"]["ferry"], world["cells"]["bridge"]
-    assert (ferry["verdict"], ferry["reason"], ferry["unmet"]) == (
-        "IMPOSSIBLE", "BLOCKED_GUARD", ["bike_at_shop"])
-    assert [s["state"] for s in ferry["steps"]] == ["ran", "blocked"]
-    assert bridge["verdict"] == "ACHIEVABLE" and view["answer"] == "bridge"
-    assert view["baseline"]["answer"] == "take the ferry"
-    assert view["provenance"]["calls"] == 3 and view["provenance"]["input_tokens"] == 1000
-
-
-def test_an_asked_purpose_gets_its_own_model_document(no_live):
-    log = []
-    app.ask(FERRY_Q, complete=stub_model(log))
-    calls = len(log)
-    view = app.ask(FERRY_Q, "look at the river from the other bank", complete=stub_model(log))
-    assert len(log) == calls + 1                       # one more document, nothing redone
-    asked = view["worlds"][1]
-    assert asked["origin"] == "asked" and asked["answer"] == "ferry"     # both work; 5 < 15
-    assert view["answer"] == "bridge"                  # the answer rests on the model's purpose
-
-
-def test_a_recording_holds_no_verdict_and_is_checked_again(no_live, tmp_path, monkeypatch):
-    record = app.ask_model(FERRY_Q, complete=stub_model())
-    assert "verdict" not in json.dumps(record) and "IMPOSSIBLE" not in json.dumps(record)
-    monkeypatch.setattr(app, "QUESTIONS_DIR", tmp_path)
-    (tmp_path / "recorded").mkdir()
-    (tmp_path / "recorded" / f"{app.question_key(FERRY_Q)}.json").write_text(
-        json.dumps(record), encoding="utf-8")
-    view = app.ask("  " + FERRY_Q.upper())             # same question, other spacing and case
-    assert view["source"] == "recorded" and not view["stale"]
-    assert view["worlds"][0]["cells"]["ferry"]["verdict"] == "IMPOSSIBLE"
-    assert view["digest"] == app.ask(FERRY_Q)["digest"]
-    with pytest.raises(ValueError, match="no recorded model run covers the purpose"):
-        app.ask(FERRY_Q, "sell the bicycle")
-    record["worlds"][0]["ce"] = record["worlds"][0]["ce"].replace(
-        "requires `me_at_shop` and `bike_at_shop`", "requires `me_at_shop`")
-    (tmp_path / "recorded" / f"{app.question_key(FERRY_Q)}.json").write_text(
-        json.dumps(record), encoding="utf-8")
-    assert app.ask(FERRY_Q)["worlds"][0]["cells"]["ferry"]["verdict"] == "ACHIEVABLE"
-
-
-def test_a_document_the_parser_refuses_is_reported_not_guessed(no_live):
-    record = app.ask_model(FERRY_Q, complete=stub_model())
-    record["worlds"][0]["ce"] = "this is not Controlled English"
-    view = app.question_view(record, "recorded")
-    assert view["worlds"][0]["error"]
-    assert {c["verdict"] for c in view["worlds"][0]["cells"].values()} == {"INVALID"}
-
-
-def test_every_committed_recording_is_a_real_model_run_and_parses():
-    for path in sorted((MODULE_PATH.parent / "questions" / "recorded").glob("*.json")):
-        record = json.loads(path.read_text(encoding="utf-8"))
-        assert record["schema"] == app.QUESTION_SCHEMA
-        assert record["provenance"]["calls"] > 0 and record["provenance"]["model"]
-        assert path.stem == app.question_key(record["question"])
-        app.question_view(record, "recorded")
-
-
-def _recorded_worlds():
-    for path in sorted((MODULE_PATH.parent / "questions" / "recorded").glob("*.json")):
-        view = app.question_view(json.loads(path.read_text(encoding="utf-8")), "recorded")
-        for world in view["worlds"]:
-            yield path.stem, world
-
-
-def _chip_atoms(conditions):
-    out = []
-    for c in conditions:
-        out += [c] if isinstance(c, str) else c["atoms"]
-    return out
-
-
-def test_each_sentence_of_a_recording_becomes_one_logic_block():
-    seen = 0
-    for _stem, world in _recorded_worlds():
-        pack = compile_ce(world["ce"])
-        blocks = world["blocks"]
-        kinds = [b["kind"] for b in blocks]
-        assert kinds.count("start") == 1 and kinds.count("goal") == 1
-        assert [b["name"] for b in blocks if b["kind"] == "step"] == list(pack["capabilities"])
-        lines = world["ce"].splitlines()
-        firsts = []
-        for b in blocks:
-            assert b["sentence"] and b["sentence"] in world["ce"]
-            assert all(line in lines for line in b["sentence"].split("\n"))
-            firsts.append(lines.index(b["sentence"].split("\n")[0]))
-        assert firsts == sorted(firsts)                 # document order
-        seen += 1
-    assert seen == 6
+def test_every_pack_sentence_has_one_logic_block_in_order():
+    view = app.compaction_view()
+    sentences = app.pack_sentences(view["pack"])
+    assert len(sentences) == 8
+    for v in view["variants"].values():
+        assert [b["sentence"] for b in v["blocks"]] == sentences
+        assert [b["kind"] for b in v["blocks"]] == ["skill", "roles", "tool", "tool", "tool",
+                                                    "start", "goal", "protocol"]
+        assert "other" not in {b["kind"] for b in v["blocks"]}
 
 
 def test_logic_blocks_invent_nothing():
-    for _stem, world in _recorded_worlds():
-        pack = compile_ce(world["ce"])
-        by = {b["name"]: b for b in world["blocks"] if b["kind"] == "step"}
-        for name, cap in pack["capabilities"].items():
+    data = app.compaction_example()
+    parsed = parse_ce_detailed(data["pack"])
+    for v in app.compaction_view()["variants"].values():
+        by = {b["name"]: b for b in v["blocks"] if b["kind"] == "tool"}
+        assert list(by) == list(parsed.pack["capabilities"])
+        for name, cap in parsed.pack["capabilities"].items():
             b = by[name]
             assert b["adds"] == cap["add"] and b["removes"] == cap["del"]
-            assert set(_chip_atoms(b["needs"])) == set(app._atoms(cap["pre"]))
-            assert len(b["effects"]) == len(cap["assigns"]) + len(cap["nondet"])
-            assert all(f"`{a}`" in b["sentence"] for a in [*_chip_atoms(b["needs"]),
-                                                           *b["adds"], *b["removes"]])
-        start = next(b for b in world["blocks"] if b["kind"] == "start")
-        assert start["facts"] == pack["init_true"]
-        assert len(start["numbers"]) == len(pack["init_constraints"])
-        goal = next(b for b in world["blocks"] if b["kind"] == "goal")
-        assert set(_chip_atoms(goal["needs"])) == set(app._atoms(pack["goal"]))
+            assert [n["grant"] for n in b["needs"]] == parsed.bindings[name]["needs"]
+            for word in [n["grant"] for n in b["needs"]] + b["requires"] + b["adds"]:
+                assert f"`{word}`" in b["sentence"]
+        goal = next(b for b in v["blocks"] if b["kind"] == "goal")
+        assert goal["requires"] == ["flight_booked", "confirmation_sent"]
+        order = next(b for b in v["blocks"] if b["kind"] == "protocol")
+        assert order["values"] == ["search_flights", "book_flight", "send_confirmation"]
 
 
-def test_logic_blocks_read_numbers_and_choices_in_words():
-    worlds = {w["purpose"]: w for _s, w in _recorded_worlds()}
-    deadline = worlds["buy a snack at the station shop and be there within 10 minutes"]
-    by = {b["name"]: b for b in deadline["blocks"]}
-    assert by["walk"]["effects"] == ["+10 minutes"]
-    assert {"text": "minutes ≤ 10", "atoms": []} in by["Goal"]["needs"]
-    either = [c for c in by["buy_snack"]["needs"] if isinstance(c, dict)]
-    assert len(either) == 1 and " or " in either[0]["text"]
-    assert "drive_meets_deadline" in either[0]["atoms"]
-    oven = {b["name"]: b for b in worlds["bake my bread"]["blocks"]}
-    assert oven["countertop_oven"]["effects"] == ["degrees = 200", "+5 minutes"]
-    assert {"text": "degrees = 220", "atoms": []} in oven["bake_bread"]["needs"]
-    assert oven["Start"]["numbers"] == ["minutes = 0", "degrees = 0"]
-
-
-def test_a_document_that_does_not_parse_has_no_logic_blocks(no_live):
-    record = app.ask_model(FERRY_Q, complete=stub_model())
-    assert app.question_view(record, "recorded")["worlds"][0]["blocks"]
-    record["worlds"][0]["ce"] = "this is not Controlled English"
-    assert app.question_view(record, "recorded")["worlds"][0]["blocks"] == []
+def test_the_page_holds_no_verdict_for_act_1():
+    data = (MODULE_PATH.parent / "compaction" / "flight.json").read_text(encoding="utf-8")
+    page = (MODULE_PATH.parent / "static" / "index.html").read_text(encoding="utf-8")
+    for word in ("IMPOSSIBLE", "ACHIEVABLE", "BLOCKED_GUARD"):
+        assert word not in data
+    assert "/api/compaction" in page and "/api/question" not in page
+    assert not (MODULE_PATH.parent / "questions").exists()
 
 
 def test_two_routes_get_two_short_fix_labels():

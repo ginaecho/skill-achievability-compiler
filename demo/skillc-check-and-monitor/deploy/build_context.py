@@ -2,13 +2,12 @@
 
     python demo/skillc-check-and-monitor/deploy/build_context.py OUT_DIR
 
-Copies src/skillc, scripts/question_frontend.py, the demo's app.py, real_runs.py (imported by
-app.py), sim_tenant.py (the simulated tenant a hosted real run calls) and hook_wrapper.py (the
-monitor's hook, read by the Copilot path of real_runs.py), static/, tasks/,
-questions/examples.json and the recordings in questions/recorded/, the environment files the
-tasks name (Act 2 and 3 load them), and deploy/selfcheck.py as the demo's selfcheck.py (the
-Dockerfile runs it). Never copies benchmark question sets, runs/ or docs/. OUT_DIR must not
-exist.
+Copies src/skillc, the demo's app.py, real_runs.py (imported by app.py), sim_tenant.py (the
+simulated tenant a hosted real run calls) and hook_wrapper.py (the monitor's hook, read by the
+Copilot path of real_runs.py), static/, tasks/, compaction/ (Act 1's example), the environment
+files the tasks name (Act 2 and 3 load them), and deploy/selfcheck.py as the demo's
+selfcheck.py (the Dockerfile runs it). Never copies benchmark question sets, runs/ or docs/.
+OUT_DIR must not exist.
 """
 from __future__ import annotations
 
@@ -53,22 +52,13 @@ def main(out: Path) -> int:
         sys.exit(f"{out} exists; pass a new directory")
     app = out / "app"
     shutil.copytree(ROOT / "src" / "skillc", app / "src" / "skillc", ignore=SKIP)
-    (app / "scripts").mkdir(parents=True)
-    shutil.copy2(ROOT / "scripts" / "question_frontend.py", app / "scripts")
     dest = app / "demo" / DEMO.name
     dest.mkdir(parents=True)
     for name in ("app.py", "real_runs.py", "sim_tenant.py", "hook_wrapper.py"):
         shutil.copy2(DEMO / name, dest)
     shutil.copy2(HERE / "selfcheck.py", dest / "selfcheck.py")
-    for name in ("static", "tasks"):
+    for name in ("static", "tasks", "compaction"):
         shutil.copytree(DEMO / name, dest / name, ignore=SKIP)
-    (dest / "questions").mkdir()
-    shutil.copy2(DEMO / "questions" / "examples.json", dest / "questions")
-    recorded = sorted((DEMO / "questions" / "recorded").glob("*.json"))
-    if recorded:
-        (dest / "questions" / "recorded").mkdir()
-        for p in recorded:
-            shutil.copy2(p, dest / "questions" / "recorded")
     files = task_files()
     for p in files:
         target = app / p.relative_to(ROOT)
@@ -76,7 +66,7 @@ def main(out: Path) -> int:
         shutil.copy2(p, target)
     shutil.copy2(HERE / "Dockerfile", out / "Dockerfile")
     check_staged(out)
-    print(f"staged {out} ({len(recorded)} recorded questions, {len(files)} task files)")
+    print(f"staged {out} ({len(files)} task files)")
     return 0
 
 

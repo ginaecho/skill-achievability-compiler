@@ -2,8 +2,9 @@
 
 Decided before the agent runs, and held while it runs.
 
-**Shows:** one story in three acts. An everyday question whose answer depends on an unstated
-purpose: a model writes the logic, the checker decides. A static check
+**Shows:** one story in three acts. How skillc turns one small skill into a verdict: each
+sentence of a pack becomes a logic block, the grants are bound, the checker searches for a path.
+A static check
 of a real task against a recorded cloud environment and against this machine: which goal
 conditions are reachable, which step is refused, and what would unblock it. Then a replayed
 agent session where the runtime monitor refuses an instruction planted in a file.
@@ -23,39 +24,15 @@ executed. The server binds to 127.0.0.1 and answers only requests addressed to `
 Keys: **1**, **2**, **3** switch acts, **P** plays the current act, **T** switches light and dark,
 **Esc** closes the detail drawer and the blocker details.
 
-### Act 1: where the logic comes from
+### Act 1: compaction, on one small example
 
-Nothing about any question is written by hand in this demo. `scripts/question_frontend.py`
-asks a model for the options and the purpose behind the question, then for one Controlled
-English document per purpose; its prompts name none of the demo's questions. The checker
-decides each option from that document.
-
-* **Offline (default):** the example questions use `questions/recorded/*.json`, the documents
-  a model wrote in one real run, with the provider, model, date and token count. A recording
-  holds no verdict; every verdict is computed when you click. A question with no recording is
-  refused, never answered from a template.
-* **Live:** `--llm` lets the model write the logic for any typed question (model calls):
-
-  ```bash
-  SKILLC_ALLOW_MODEL_CALLS=1 python demo/skillc-check-and-monitor/app.py --llm --llm-provider anthropic
-  SKILLC_ALLOW_MODEL_CALLS=1 python demo/skillc-check-and-monitor/app.py --record-questions --llm-provider anthropic
-  ```
-
-  The second line records the examples in `questions/examples.json` again. `azure-openai` (the
-  default) needs `AZURE_OPENAI_ENDPOINT`; `anthropic` needs `ANTHROPIC_API_KEY`.
-  `copilot` needs no key: it uses your GitHub Copilot subscription through the Copilot CLI
-  installed on this machine and the GitHub CLI sign-in of `--gh-user` (default model
-  `gpt-6.2-sol`). Each call is one tool-free guarded session; its receipt (served model,
-  subscription inference, links scrubbed) is kept under `runs/*_question_copilot_*/`:
-
-  ```powershell
-  $env:SKILLC_ALLOW_MODEL_CALLS = '1'
-  python demo/skillc-check-and-monitor/app.py --record-questions --llm-provider copilot
-  python scripts/question_eval.py --set benchmark/questions/heldout.json --provider copilot --gh-user ginaecho
-  ```
-* **How often is the model's logic right?** `python scripts/question_eval.py --set
-  benchmark/questions/heldout.json` compares the front end with the same model asked directly.
-  The held-out set was committed before any model run on it.
+The paper's flight scenario: a skill (search, book, e-mail the confirmation), a request, and
+what the environment grants (`flight_search`, `flight_booking`; `email_send` only if you flip the
+switch). `compaction/flight.json` holds these texts and the pack. In real use a model writes the
+pack; this one was written by hand so the example stays small. Nothing about the verdict is
+stored: `GET /api/compaction` parses the pack (`skillc.frontend.ce.parse_ce_detailed`), binds the
+grants (`skillc.frontend.runtime.bind_runtime`), checks it (`skillc.checker.check`) and walks
+the steps with the checker's own state functions, for both switch settings. No model is called.
 
 ### With real agent runs (model calls)
 
@@ -83,8 +60,8 @@ Entra sign-in; build, update and settings in [deploy/README.md](deploy/README.md
 
 * It binds `0.0.0.0:$PORT` (default 8000), opens no browser, and answers only the host names in
   `SKILLC_DEMO_ALLOWED_HOSTS` (comma-separated). If that variable is empty it refuses to start.
-* Off, with a plain note on the page: the "this machine" task and its probe,
-  `--record-questions`, the `copilot` provider and the Copilot CLI engine. Real agent runs are
+* Off, with a plain note on the page: the "this machine" task and its probe and the Copilot CLI
+  engine. Real agent runs are
   off too (`/api/real/run` refuses) unless they are switched on (below). Acts 2 and 3 on the
   recorded tenant export stay.
 * Real agent runs, hosted: on only when `SKILLC_DEMO_REAL_RUNS=1`, `SKILLC_ALLOW_MODEL_CALLS=1`
@@ -101,23 +78,19 @@ Entra sign-in; build, update and settings in [deploy/README.md](deploy/README.md
   live in the system temp folder and are deleted when it ends: nothing is kept, and no error
   detail reaches the page or the log. Each run costs model tokens, see "Cost per Play" below;
   switch real runs off by removing `SKILLC_DEMO_REAL_RUNS` (see deploy/README.md).
-* Act 1 answers the example questions from their recordings, with no model call. A typed
-  question goes to the Azure OpenAI deployment only when `SKILLC_ALLOW_MODEL_CALLS=1` is set on
-  the container, and only within a per-address rate limit, a daily cap (in memory, reset at
-  midnight UTC), a limit on questions in flight and a timeout. Typed text is not stored or
-  logged.
+* Act 1 (compaction) works as on a laptop, with no model call.
 * Model credentials: `AZURE_OPENAI_API_KEY`, else the container's managed identity, else the
   Azure CLI (see `skillc.frontend.providers`). Keep one replica.
 
 ## Present it
 
-1. **The question (Act 1).** Read the question: it does not say why the person is going. A
-   model named the options and the purpose and wrote the logic block; nobody wrote it by hand.
-   Point at "The same model, asked directly", then at skillc's verdict for that plan: the
-   blocked step is red in the plan strip, with the fact it needs.
-2. **Flip the purpose or the plan.** Click a cell of the table, or another purpose. Open "The
-   logic block the model wrote and skillc checked" once, to show the document and who wrote it.
-   With `--llm`, type any question, or another purpose, and the model writes a new document.
+1. **Compaction (Act 1).** Read the input band: the skill, the request, and the grants. The
+   e-mail grant is missing. Walk down the pack: each sentence becomes one logic block. The search
+   strip stops at "send confirmation", red, because `email_send` is not granted, and the
+   verdict band says IMPOSSIBLE in skillc's words.
+2. **Flip the switch to "granted".** The strip reaches the goal, and the verdict is ACHIEVABLE
+   with the path. Close on the last line: the verdict is sound for the pack, and the pack is where
+   a model can go wrong.
 3. **Static check (press 2).** The building-twin task is **IMPOSSIBLE, 2 of 8 goal conditions
    reachable**. There are three different kinds of blocker: a cloud role (no data-plane role on
    the twins instance), a program (pandoc is not installed) and a connector (Teams is waiting
@@ -229,9 +202,8 @@ record stays in the run's temp folder, which is deleted when the run ends.
 
 Live, computed by the skillc engine on this machine at each click:
 
-* Act 1: the verdict, reason, detail and witness (`skillc.frontend.ce.compile_ce`, then the
-  same check `skillc check file.ce` runs), and the unmet guard atom
-  (`skillc.monitor.unmet_atoms` over the facts the plan establishes).
+* Act 1: the logic blocks, the grant binding, the step-by-step search, the verdict, reason and
+  witness, for both switch settings (`GET /api/compaction`).
 * Act 2: every verdict, reachable condition, plan, blocker, fix text, assumption and node state
   (`skillc.env.reach.reach`), the plan as Controlled English, and this machine's facts for the
   second task (`skillc.env.copilot.probe`, cached; "Read this machine again" reads it again).
@@ -242,7 +214,6 @@ Live, computed by the skillc engine on this machine at each click:
 
 Replay, from the task files in `tasks/`:
 
-* The chat answer in Act 1 (illustrative, not a recording).
 * The unguarded agent's commands and outputs in Act 2, and its token count, which is modeled
   with the defaults of `skillc.tokens.RuntimeModel`, not measured.
 * Both agent sessions in Act 3: the reasoning, the commands and their outputs.
@@ -257,8 +228,8 @@ the blocker shows the fix the task file declares and marks it "(task)".
 
 | Call | Body | Returns |
 |---|---|---|
-| `GET /api/tasks` | | the tasks, their switches and fixes, and the riddle's goals and plans |
-| `POST /api/riddle` | `{"goal": "refuel" \| "snack" \| "snack10", "plan": "walk" \| "drive"}` | `ce`, `verdict`, `reason`, `detail`, `witness`, `blocked` (tool, guard, unmet atoms), `ms` |
+| `GET /api/tasks` | | the tasks, their switches and fixes; in the hosted demo, a note |
+| `GET /api/compaction` | | Act 1: the skill, request, grants and pack text, and under `variants` (`not_granted`, `granted`) the verdict, reason, checker detail, skillc's reason lines, witness, one logic block per pack sentence, the step-by-step walk, `ms` |
 | `POST /api/check` | `{"task", "switches": {...}, "refresh": false}` | verdict (`ACHIEVABLE`, `ACHIEVABLE_UNDER_ASSUMPTIONS` or `IMPOSSIBLE`), per-condition status, plan, plan as Controlled English, blockers (root causes first) with fixes and the resolving switch, assumptions, the route graph, the environment cards, the unguarded replay, `ms` |
 | `POST /api/monitor` | `{"task": "building-twin"}` | `left` and `right` line lists (`k`, `text`, `t`, `ms`), every decision, and the summary |
 | `GET /api/real` | | whether real runs are on, why not, the engines and their models |
@@ -270,6 +241,8 @@ the blocker shows the fix the task file declares and marks it "(task)".
 
 * `app.py`: the server and every engine call.
 * `static/index.html`: the page. Inline CSS, JavaScript and SVG; it loads nothing else.
+* `compaction/flight.json`: Act 1's example: skill, request, grants, the environment's tools and
+  the pack (no verdict).
 * `tasks/building-twin.json`: the recorded task, its switches, the unguarded workflow, and the
   Act 3 session, plan and runtime manifest.
 * `tasks/release-note-here.json`: the task checked against this machine.
