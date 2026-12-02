@@ -84,13 +84,12 @@ Entra sign-in; build, update and settings in [deploy/README.md](deploy/README.md
 
 ## Present it
 
-1. **Compaction (Act 1).** Read the input band: the skill, the request, and the grants. The
-   e-mail grant is missing. Walk down the pack: each sentence becomes one logic block. The search
-   strip stops at "send confirmation", red, because `email_send` is not granted, and the
-   verdict band says IMPOSSIBLE in skillc's words.
-2. **Flip the switch to "granted".** The strip reaches the goal, and the verdict is ACHIEVABLE
-   with the path. Close on the last line: the verdict is sound for the pack, and the pack is where
-   a model can go wrong.
+1. **Compaction (Act 1).** Read the pipeline picture: the skill, the request and the grants go
+   in, a pack comes out, and skillc checks it. The e-mail grant is missing. Walk down the pack:
+   each sentence becomes one logic block. The fact-flow diagram stops at "send confirmation",
+   red, because `email_send` is not granted, and the verdict box of the pipeline says IMPOSSIBLE.
+2. **Flip the switch to "granted".** The diagram reaches the goal, and the verdict is ACHIEVABLE.
+   Say it yourself: the verdict is sound for the pack, and the pack is where a model can go wrong.
 3. **Static check (press 2).** The building-twin task is **IMPOSSIBLE, 2 of 8 goal conditions
    reachable**. There are three different kinds of blocker: a cloud role (no data-plane role on
    the twins instance), a program (pandoc is not installed) and a connector (Teams is waiting

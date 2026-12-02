@@ -336,20 +336,6 @@ a.pp-box:hover, a.pp-box:focus-visible, a.pp-arrow:focus-visible { outline: none
 #cx-flow .gs.miss text { fill: var(--bad); }
 #cx-flow .hot .fbg { stroke-width: 4; }
 /* the verdict */
-.cx-verdict { border-radius: var(--radius); border: 2px solid var(--wait); background: var(--wait-soft); padding: 1.1rem 1.4rem; min-width: 0; }
-.cx-verdict.ok { border-color: var(--ok); background: var(--ok-soft); }
-.cx-verdict.bad { border-color: var(--bad); background: var(--bad-soft); }
-.cx-verdict.warn { border-color: var(--warn); background: var(--warn-soft); }
-.cx-verdict .vh { display: flex; align-items: center; gap: 0.9rem; min-width: 0; }
-.cx-verdict .vi { width: 3.4rem; height: 3.4rem; }
-.cx-verdict .v { font-size: 2.3rem; font-weight: 800; letter-spacing: 0.03em; line-height: 1.1; overflow-wrap: anywhere; min-width: 0; }
-.cx-verdict.ok .v { color: var(--ok); }
-.cx-verdict.bad .v { color: var(--bad); }
-.cx-verdict.warn .v { color: var(--warn); }
-.cx-verdict p { margin: 0.6rem 0 0; font-size: 1.05rem; overflow-wrap: anywhere; }
-.cx-verdict details.eng { margin-top: 0.6rem; font-size: 0.82rem; color: var(--muted); }
-.cx-verdict details.eng summary { cursor: pointer; font-weight: 600; }
-.cx-verdict details.eng p { font-size: 0.78rem; margin-top: 0.3rem; }
 .closing { margin: 0.4rem 0 0; font-size: 1.1rem; text-align: center; color: var(--muted); overflow-wrap: anywhere; }
 .closing b { color: var(--text); }
 @keyframes flash { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
@@ -683,7 +669,7 @@ footer .keys { color: var(--faint); }
             <svg class="ar-v" width="18" height="34" viewBox="0 0 18 34" aria-hidden="true"><path d="M9 2V30M3 23l6 7 6-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <span class="pp-sub" id="cx-ck">skillc, no model</span>
           </a>
-          <a class="pp-box pp-ver" id="cx-pv" href="#cx-verdict" aria-label="Verdict"><span class="vi" id="cx-pv-i"></span><b id="cx-pv-w">...</b></a>
+          <a class="pp-box pp-ver" id="cx-pv" href="#cx-b-flow" aria-label="Verdict"><span class="vi" id="cx-pv-i"></span><b id="cx-pv-w">...</b></a>
         </div>
       </div>
       <div class="card cx-band" id="cx-b-pack">
@@ -704,12 +690,6 @@ footer .keys { color: var(--faint); }
         </div>
         <div class="flow-wrap" id="cx-flow-wrap"><svg id="cx-flow" role="img" aria-label="The search, step by step"></svg></div>
       </div>
-      <div class="cx-verdict" id="cx-verdict" aria-live="polite">
-        <div class="vh"><span class="vi" id="cx-vi"></span><div class="v" id="cx-v">...</div></div>
-        <p id="cx-why"></p>
-        <details class="eng"><summary>Checker detail</summary><p class="mono" id="cx-eng"></p></details>
-      </div>
-      <p class="closing"><b>The verdict is sound for the pack.</b> The pack is where a model can go wrong. The next acts show the check and the monitor on a real task.</p>
     </div>
   </section>
 
@@ -977,23 +957,18 @@ function renderCompaction() {
   $("#cx-blocks").innerHTML = `<div class="lb-row lb-heads" aria-hidden="true"><span class="lb-head">Pack sentence</span><span class="arr" style="visibility:hidden">→</span><span class="lb-head">Logic block</span></div>` + rows.join("");
   // the search, as a fact-flow diagram
   renderFlow();
-  // the verdict, in skillc's own words
-  const ok = v.verdict === "ACHIEVABLE";
-  $("#cx-verdict").className = "cx-verdict " + vc;
-  $("#cx-vi").innerHTML = `<svg aria-hidden="true"><use href="#${VICON(vc)}"/></svg>`;
-  $("#cx-v").textContent = VLABEL(v.verdict);
-  $("#cx-why").innerHTML = ok
-    ? `The path skillc found: ${v.witness.map(t => nm(t, "", "b")).join(" → ")}.`
-    : esc(v.reasons.length ? v.reasons.join(" ") : v.detail);
-  $("#cx-eng").textContent = `checker: ${v.reason} · ${v.detail} · decided in ${v.ms} ms, ${v.tokens} model tokens`;
+  // the reason or the path, as the tooltip of the pipeline's verdict box
+  $("#cx-pv").title = v.verdict === "ACHIEVABLE"
+    ? "The path skillc found: " + v.witness.map(t => t.replace(/_/g, " ")).join(" → ") + "."
+    : (v.reasons.length ? v.reasons.join(" ") : v.detail);
 }
 async function loadCompaction() {
   try {
     S.cx = await api("/api/compaction");
     renderCompaction();
   } catch (e) {
-    $("#cx-v").textContent = "NOT CHECKED";
-    $("#cx-why").innerHTML = `<span class="err">${esc(e.message)}</span>`;
+    $("#cx-pv-w").textContent = "NOT CHECKED";
+    $("#cx-pv").title = e.message;
   }
 }
 
