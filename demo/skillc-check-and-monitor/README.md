@@ -2,7 +2,8 @@
 
 Decided before the agent runs, and held while it runs.
 
-**Shows:** one story in three acts. A riddle whose answer depends on the goal. A static check
+**Shows:** one story in three acts. An everyday question whose answer depends on an unstated
+purpose: a model writes the logic, the checker decides. A static check
 of a real task against a recorded cloud environment and against this machine: which goal
 conditions are reachable, which step is refused, and what would unblock it. Then a replayed
 agent session where the runtime monitor refuses an instruction planted in a file.
@@ -21,6 +22,40 @@ executed. The server binds to 127.0.0.1 and answers only requests addressed to `
 
 Keys: **1**, **2**, **3** switch acts, **P** plays the current act, **T** switches light and dark,
 **Esc** closes the detail drawer and the blocker details.
+
+### Act 1: where the logic comes from
+
+Nothing about any question is written by hand in this demo. `scripts/question_frontend.py`
+asks a model for the options and the purpose behind the question, then for one Controlled
+English document per purpose; its prompts name none of the demo's questions. The checker
+decides each option from that document.
+
+* **Offline (default):** the example questions use `questions/recorded/*.json`, the documents
+  a model wrote in one real run, with the provider, model, date and token count. A recording
+  holds no verdict; every verdict is computed when you click. A question with no recording is
+  refused, never answered from a template.
+* **Live:** `--llm` lets the model write the logic for any typed question (model calls):
+
+  ```bash
+  SKILLC_ALLOW_MODEL_CALLS=1 python demo/skillc-check-and-monitor/app.py --llm --llm-provider anthropic
+  SKILLC_ALLOW_MODEL_CALLS=1 python demo/skillc-check-and-monitor/app.py --record-questions --llm-provider anthropic
+  ```
+
+  The second line records the examples in `questions/examples.json` again. `azure-openai` (the
+  default) needs `AZURE_OPENAI_ENDPOINT`; `anthropic` needs `ANTHROPIC_API_KEY`.
+  `copilot` needs no key: it uses your GitHub Copilot subscription through the Copilot CLI
+  installed on this machine and the GitHub CLI sign-in of `--gh-user` (default model
+  `gpt-6.2-sol`). Each call is one tool-free guarded session; its receipt (served model,
+  subscription inference, links scrubbed) is kept under `runs/*_question_copilot_*/`:
+
+  ```powershell
+  $env:SKILLC_ALLOW_MODEL_CALLS = '1'
+  python demo/skillc-check-and-monitor/app.py --record-questions --llm-provider copilot
+  python scripts/question_eval.py --set benchmark/questions/heldout.json --provider copilot --gh-user ginaecho
+  ```
+* **How often is the model's logic right?** `python scripts/question_eval.py --set
+  benchmark/questions/heldout.json` compares the front end with the same model asked directly.
+  The held-out set was committed before any model run on it.
 
 ### With real agent runs (model calls)
 
@@ -43,13 +78,13 @@ the modeled replay and the scripted session stay available. The in-app engine al
 
 ## Present it
 
-1. **The riddle (Act 1).** Read the question. Point at the chat answer: "Walk. It is twice as
-   fast." The goal is "Refuel the car" and the plan is "Walk". skillc says **IMPOSSIBLE,
-   BLOCKED_GUARD**: the person walks, the car stays home, and the pump flashes red because
-   `car_at_station` is never established on this plan.
-2. **Flip the goal.** Choose "Buy a snack": walking is ACHIEVABLE. Choose "Buy a snack, there
-   within 10 minutes" with "Drive": IMPOSSIBLE (GOAL_UNSAT), because the drive takes 20 minutes.
-   Open "The logic block skillc checked" once, to show that it is a plain document.
+1. **The question (Act 1).** Read the question: it does not say why the person is going. A
+   model named the options and the purpose and wrote the logic block; nobody wrote it by hand.
+   Point at "The same model, asked directly", then at skillc's verdict for that plan: the
+   blocked step is red in the plan strip, with the fact it needs.
+2. **Flip the purpose or the plan.** Click a cell of the table, or another purpose. Open "The
+   logic block the model wrote and skillc checked" once, to show the document and who wrote it.
+   With `--llm`, type any question, or another purpose, and the model writes a new document.
 3. **Static check (press 2).** The building-twin task is **IMPOSSIBLE, 2 of 8 goal conditions
    reachable**. There are three different kinds of blocker: a cloud role (no data-plane role on
    the twins instance), a program (pandoc is not installed) and a connector (Teams is waiting

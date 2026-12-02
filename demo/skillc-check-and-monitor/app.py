@@ -4,8 +4,10 @@ Decided before the agent runs, and held while it runs.
 
 One page, three acts:
 
-1. **A question.** The gas-station riddle. The page builds a Controlled English document
-   for the chosen goal and plan, and the real checker decides it (`skillc check` path).
+1. **A question.** An everyday question whose answer depends on an unstated purpose. A model
+   writes the logic (options, purpose, one Controlled English document per purpose); nothing
+   about any question is written by hand. The real checker decides every option. Offline, the
+   model's documents are a recording of a real run; with `--llm`, any typed question.
 2. **Static check.** A task (an intent with its operations) against an environment: a
    recorded Azure export of a made-up tenant plus the agent's laptop, or this machine read
    live as GitHub Copilot CLI sees it. `skillc.env.reach` decides which goal conditions are
@@ -40,7 +42,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from skillc.cli import check_compiled  # noqa: E402
 from skillc.env.azure import builtin_roles  # noqa: E402
 from skillc.env.facts import need  # noqa: E402
 from skillc.env.model import Environment, norm_id  # noqa: E402
@@ -52,6 +53,9 @@ from skillc.tokens import RuntimeModel, estimate_tokens  # noqa: E402
 
 sys.path.insert(0, str(HERE))
 import real_runs  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "scripts"))
+import question_frontend as qf  # noqa: E402
 
 TASKS_DIR = HERE / "tasks"
 MAX_BODY = 64 * 1024
@@ -70,85 +74,212 @@ def _ms(start: float) -> float:
     return round((time.perf_counter() - start) * 1000, 1)
 
 
-# --- act 1: the riddle ------------------------------------------------------------------
+# --- act 1: a question ------------------------------------------------------------------
+#
+# No logic is written by hand here. A model reads the question, names the options and the
+# purpose behind it, and writes one Controlled English document per purpose
+# (scripts/question_frontend.py, prompts that name no example from this demo). The checker
+# then decides every option. Offline, the model's documents come from a recording of a real
+# run (questions/recorded/); the verdicts are never recorded, they are computed on request.
 
-RIDDLE = ("The gas station is a 10-minute walk from my home. Driving takes 20 minutes "
-          "because of traffic control. Should I walk or drive?")
-GOALS = {
-    "refuel": {"label": "Refuel the car", "tool": "refuel", "goal": "`car_refuelled`",
-               "line": "Tool `refuel` (owner `me`): requires `me_at_station` and "
-                       "`car_at_station`; adds `car_refuelled`."},
-    "snack": {"label": "Buy a snack", "tool": "buy", "goal": "`bought`",
-              "line": "Tool `buy` (owner `me`): requires `me_at_station`; adds `bought`."},
-    "snack10": {"label": "Buy a snack, there within 10 minutes", "tool": "buy",
-                "goal": "`bought` and `minutes` <= 10",
-                "line": "Tool `buy` (owner `me`): requires `me_at_station`; adds `bought`."},
-}
-PLANS = {"walk": "Walk", "drive": "Drive"}
-
-
-def riddle_ce(goal: str, plan: str) -> str:
-    """The Controlled English document for one goal and one plan (examples/controlled-english)."""
-    if goal not in GOALS or plan not in PLANS:
-        raise ValueError(f"goal is one of {sorted(GOALS)}, plan one of {sorted(PLANS)}")
-    g = GOALS[goal]
-    return "\n".join([
-        f"# {RIDDLE}",
-        f"# Goal: {g['label'].lower()}. Plan: {plan}.",
-        f"Skill `gas-station-{goal}-{plan}`.",
-        "Roles: `me`.",
-        "Tool `walk` (owner `me`): adds `me_at_station`; sets `minutes` to `minutes` + 10.",
-        "Tool `drive` (owner `me`): requires `car_at_home`; adds `me_at_station`, "
-        "`car_at_station`; removes `car_at_home`; sets `minutes` to `minutes` + 20.",
-        g["line"],
-        "Initially true: `car_at_home`.",
-        "Initially: `minutes` == 0.",
-        f"Goal: {g['goal']}.",
-        "Protocol:",
-        f"  - `me` uses `{plan}`.",
-        f"  - `me` uses `{g['tool']}`.",
-        ""])
+QUESTIONS_DIR = HERE / "questions"
+QUESTION_SCHEMA = "skillc-demo.question/1"
+MAX_QUESTION = 600
+QLLM: dict = {"enabled": False, "provider": None, "model": None, "gh_user": None,
+              "why": "start the demo with --llm and SKILLC_ALLOW_MODEL_CALLS=1"}
+_LIVE: dict[str, dict] = {}        # question key -> the record of this session's model run
 
 
-def blocked_guard(pack: dict, v) -> dict | None:
-    """For a BLOCKED_GUARD verdict: the tool the checker names, its guard, and the guard's
-    atoms that no step before it on this linear plan establishes (`monitor.unmet_atoms`)."""
-    import re
-    from skillc.monitor import unmet_atoms
-    if v.reason != "BLOCKED_GUARD":
+def question_examples() -> list[dict]:
+    """The example questions: text a person could type, and other purposes to try."""
+    return json.loads((QUESTIONS_DIR / "examples.json").read_text(encoding="utf-8"))["examples"]
+
+
+def _clean_question(text: str) -> str:
+    text = " ".join(str(text).split())
+    if not text:
+        raise ValueError("type a question")
+    if len(text) > MAX_QUESTION:
+        raise ValueError(f"the question is over {MAX_QUESTION} characters")
+    return text
+
+
+def question_key(question: str) -> str:
+    return hashlib.sha256(_clean_question(question).lower().encode("utf-8")).hexdigest()[:12]
+
+
+def recording(question: str) -> dict | None:
+    path = QUESTIONS_DIR / "recorded" / f"{question_key(question)}.json"
+    if not path.is_file():
         return None
-    named = re.search(r"capability '([^']+)'", " ".join([*v.frontier, v.detail]))
-    if not named or named.group(1) not in pack["capabilities"]:
-        return None
-    tool = named.group(1)
-    facts = set(pack.get("init_true", []))
-    for step in pack["protocol"]:
-        cap = (step.get("act") or {}).get("cap")
-        if cap == tool:
-            break
-        if cap in pack["capabilities"]:
-            facts = (facts - set(pack["capabilities"][cap].get("del", []))) \
-                | set(pack["capabilities"][cap].get("add", []))
-    guard = pack["capabilities"][tool]["pre"]
-    return {"tool": tool, "guard": guard, "facts_before": sorted(facts),
-            "unmet": unmet_atoms(guard, facts)}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data if data.get("schema") == QUESTION_SCHEMA else None
 
 
-def riddle(goal: str, plan: str) -> dict:
-    """Parse the document and decide it with the checker, as `skillc check file.ce` does."""
-    ce = riddle_ce(goal, plan)
+def enable_question_llm(provider: str | None, model: str | None,
+                        gh_user: str | None = None) -> dict:
+    """Turn the live model steps on, if the opt-in and the credential are present."""
+    provider = provider or qf.DEFAULT_PROVIDER
+    try:
+        qf.prepare_environment(provider)
+        if provider == "copilot":
+            qf.copilot_token(gh_user)            # fail now, not on the first question
+    except qf.ModelUnavailable as e:
+        QLLM.update(enabled=False, why=str(e))
+        return QLLM
+    QLLM.update(enabled=True, provider=provider, why="", gh_user=gh_user,
+                model=model or qf.Caller(provider=provider).model or "provider default")
+    return QLLM
+
+
+def ask_model(question: str, what_if=(), *, provider=None, model=None, complete=None,
+              base: dict | None = None) -> dict:
+    """The model steps, and nothing else: options, purposes, one document per purpose, and
+    the same model's direct answer. `base` extends an earlier record with more purposes."""
+    question = _clean_question(question)
+    provider = provider or QLLM["provider"] or qf.DEFAULT_PROVIDER
+    call = qf.Caller(model, complete=complete, provider=provider, gh_user=QLLM["gh_user"])
+    if base is None:
+        res = qf.answer_question(question, call=call)
+        record = {"schema": QUESTION_SCHEMA, "question": question, "options": res["options"],
+                  "error": res["error"],
+                  "worlds": [{"purpose": w["purpose"], "origin": "model", "ce": w["ce"],
+                              "error": w["error"], "retried": w["retried"]}
+                             for w in res["worlds"]]}
+        plain = qf.baseline(question, call=call)
+        record["baseline"] = {"answer": plain["answer"], "reply": plain["reply"]}
+    else:
+        record = copy.deepcopy(base)
+    have = {w["purpose"].lower() for w in record["worlds"]}
+    for purpose in what_if:
+        purpose = " ".join(str(purpose).split())[:200]
+        if not purpose or purpose.lower() in have or not record["options"]:
+            continue
+        w, _cells = qf.check_purpose(call, question, record["options"], purpose)
+        record["worlds"].append({"purpose": purpose, "origin": "asked", "ce": w["ce"],
+                                 "error": w["error"], "retried": w["retried"]})
+        have.add(purpose.lower())
+    old = (base or {}).get("provenance", {})
+    totals = call.totals()
+    record["provenance"] = {
+        "provider": provider, "model": call.model or "provider default",
+        "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "prompts_hash": qf.prompts_hash(),
+        **{k: totals[k] + old.get(k, 0)
+           for k in ("calls", "input_tokens", "output_tokens", "seconds")}}
+    return record
+
+
+def _plan_steps(plan: dict, cell: dict) -> list[dict]:
+    """The single-option plan as steps: each tool, what it requires and changes, and
+    whether the checker let it run."""
+    steps, blocked = [], cell.get("blocked_tool")
+    state = "ran"
+    for tool in qf._acts(plan.get("protocol") or []):
+        cap = plan["capabilities"].get(tool) or {}
+        if state == "ran" and tool == blocked:
+            state = "blocked"
+        steps.append({"tool": tool, "requires": cap.get("pre", True), "adds": cap.get("add", []),
+                      "removes": cap.get("del", []), "sets": sorted(cap.get("assigns") or {}),
+                      "state": state, "unmet": cell.get("unmet", []) if state == "blocked" else []})
+        if state == "blocked":
+            state = "not reached"
+    return steps
+
+
+def question_view(record: dict, source: str) -> dict:
+    """Parse the recorded documents and decide every option with the checker, now."""
+    options = record["options"]
+    out_worlds, table = [], {}
     with LOCK:
         start = time.perf_counter()
-        pack = compile_ce(ce)
-        v = check_compiled(pack, None)
+        for w in record["worlds"]:
+            world = {"pack": None, "error": w.get("error", "")}
+            if w["ce"]:
+                try:
+                    world["pack"] = compile_ce(w["ce"])
+                    world["error"] = ""
+                except Exception as e:  # noqa: BLE001 - a document the parser refuses
+                    world["error"] = f"{type(e).__name__}: {e}"[:300]
+            cells = qf.check_world(world, options)
+            pack = world["pack"]
+            if pack is not None and not world["error"]:
+                plans = qf.option_plans(pack, options)
+                for o, cell in cells.items():
+                    if plans.get(o) is not None:
+                        cell["steps"] = _plan_steps(plans[o], cell)
+            out_worlds.append({
+                "purpose": w["purpose"], "origin": w["origin"], "ce": w["ce"],
+                "error": world["error"], "retried": w.get("retried", False), "cells": cells,
+                "answer": qf.purpose_answer(cells),
+                "start": sorted(pack["init_true"]) if pack else [],
+                "goal": pack["goal"] if pack else None})
+            if w["origin"] == "model":
+                table[w["purpose"]] = cells
+        decision = qf.decide(table) if table else {"answer": "error", "by_purpose": {}}
         ms = _ms(start)
-    out = {"goal": goal, "plan": plan, "ce": ce, "verdict": v.label, "reason": v.reason,
-           "detail": v.detail, "witness": [list(w) for w in v.witness],
-           "frontier": list(v.frontier), "ms": ms, "tool": GOALS[goal]["tool"],
-           "minutes": 10 if plan == "walk" else 20, "tokens": 0, "blocked": None}
-    out["blocked"] = blocked_guard(pack, v)
-    out["digest"] = _digest([out["verdict"], out["reason"], out["detail"], out["witness"]])
-    return out
+    prov = record.get("provenance", {})
+    view = {"question": record["question"], "source": source, "options": options,
+            "worlds": out_worlds, "answer": decision["answer"],
+            "explanation": qf.explain(record["question"], options, table, decision)
+            if table else "", "error": record.get("error", ""),
+            "baseline": record.get("baseline"), "provenance": prov,
+            "stale": bool(prov) and prov.get("prompts_hash") != qf.prompts_hash(),
+            "ms": ms, "tokens": 0, "llm": QLLM["enabled"]}
+    view["digest"] = _digest([[w["purpose"], {o: [c["verdict"], c["reason"]]
+                                              for o, c in w["cells"].items()}]
+                              for w in out_worlds])
+    return view
+
+
+def ask(question: str, purpose: str = "", complete=None) -> dict:
+    """One question, with an optional further purpose. Live when the demo was started with
+    --llm; otherwise from the recording of a real model run, checked again now."""
+    question = _clean_question(question)
+    purpose = " ".join(str(purpose).split())
+    key = question_key(question)
+    known = _LIVE.get(key) or recording(question)
+    has = known and (not purpose or purpose.lower() in
+                     {w["purpose"].lower() for w in known["worlds"]})
+    if has and (key in _LIVE or not (QLLM["enabled"] or complete)):
+        return question_view(known, "live" if key in _LIVE else "recorded")
+    if not (QLLM["enabled"] or complete):
+        what = (f"the purpose {purpose!r}" if known else "this question")
+        raise ValueError(f"no recorded model run covers {what}, and no logic is written by "
+                         f"hand: a model has to write it. {QLLM['why']}")
+    extra = [purpose] if purpose else []
+    if key in _LIVE:
+        record = ask_model(question, extra, complete=complete, model=QLLM["model"],
+                           base=_LIVE[key])
+    else:
+        examples = {question_key(e["question"]): e for e in question_examples()}
+        record = ask_model(question, [*examples.get(key, {}).get("what_if", []), *extra],
+                           complete=complete, model=QLLM["model"])
+    _LIVE[key] = record
+    return question_view(record, "live")
+
+
+def record_examples(provider: str | None, model: str | None,
+                    gh_user: str | None = None) -> int:
+    """Run the model on every example question and save what it wrote (an agreed run)."""
+    info = enable_question_llm(provider, model, gh_user)
+    if not info["enabled"]:
+        print(f"cannot record: {info['why']}", file=sys.stderr)
+        return 2
+    out = QUESTIONS_DIR / "recorded"
+    out.mkdir(parents=True, exist_ok=True)
+    for example in question_examples():
+        record = ask_model(example["question"], example.get("what_if", []),
+                           provider=info["provider"], model=model)
+        (out / f"{question_key(example['question'])}.json").write_text(
+            json.dumps(record, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        view = question_view(record, "recorded")
+        print(f"{example['question'][:70]}\n  answer: {view['answer']}  "
+              f"plain model: {record['baseline']['answer']}")
+        for w in view["worlds"]:
+            print(f"  [{w['origin']}] {w['purpose']}: "
+                  + ", ".join(f"{o}={c['verdict']}" for o, c in w["cells"].items()))
+    return 0
 
 
 # --- act 2: tasks --------------------------------------------------------------------
@@ -819,10 +950,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.OK, real_status())
         if path == "/api/tasks":
             return self._json(HTTPStatus.OK, {"tasks": tasks_list(),
-                                             "riddle": {"text": RIDDLE,
-                                                        "goals": {k: v["label"]
-                                                                  for k, v in GOALS.items()},
-                                                        "plans": PLANS}})
+                                             "questions": {
+                                                 "examples": [e["question"] for e in
+                                                              question_examples()],
+                                                 "llm": dict(QLLM)}})
         return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
     def do_POST(self) -> None:
@@ -835,9 +966,9 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"{}")
             if not isinstance(body, dict):
                 raise ValueError("expected a JSON object")
-            if self.path == "/api/riddle":
-                return self._json(HTTPStatus.OK, riddle(str(body.get("goal", "")),
-                                                        str(body.get("plan", ""))))
+            if self.path == "/api/question":
+                return self._json(HTTPStatus.OK, ask(str(body.get("question", "")),
+                                                     str(body.get("purpose", ""))))
             if self.path == "/api/check":
                 return self._json(HTTPStatus.OK, static_check(
                     str(body.get("task", "")), body.get("switches") or {},
@@ -909,7 +1040,19 @@ def main(argv=None) -> int:
     ap.add_argument("--azure-model", default=OPTIONS.azure_model)
     ap.add_argument("--real-timeout", type=int, default=OPTIONS.timeout,
                     help="wall-clock seconds per lane")
+    ap.add_argument("--llm", action="store_true",
+                    help="Act 1: let a model write the logic for any typed question "
+                         "(also needs SKILLC_ALLOW_MODEL_CALLS=1)")
+    ap.add_argument("--llm-provider", choices=sorted(qf.CREDENTIAL), default=qf.DEFAULT_PROVIDER)
+    ap.add_argument("--llm-model", help="default: the provider's")
+    ap.add_argument("--record-questions", action="store_true",
+                    help="run the model on the example questions, save what it wrote under "
+                         "questions/recorded/, and exit")
     args = ap.parse_args(argv)
+    if args.record_questions:
+        return record_examples(args.llm_provider, args.llm_model, args.gh_user)
+    if args.llm:
+        enable_question_llm(args.llm_provider, args.llm_model, args.gh_user)
     OPTIONS.real = args.real
     OPTIONS.copilot_model, OPTIONS.gh_user = args.copilot_model, args.gh_user
     OPTIONS.azure_model, OPTIONS.timeout = args.azure_model, args.real_timeout
@@ -922,6 +1065,9 @@ def main(argv=None) -> int:
     address = urlunsplit(("http", f"127.0.0.1:{args.port}", "/", "", ""))
     mode = ("real runs ON: model calls on Play" if real_runs.availability(OPTIONS)["enabled"]
             else "offline, no model call")
+    if args.llm:
+        mode += ("; Act 1 asks " + QLLM["provider"] if QLLM["enabled"]
+                 else "; Act 1 model steps off: " + QLLM["why"])
     print(f"skillc check and monitor: {address}  ({mode}; Ctrl+C to stop)", flush=True)
     if not args.no_browser:
         threading.Timer(0.4, webbrowser.open, args=(address,)).start()

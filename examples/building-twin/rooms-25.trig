@@ -1,0 +1,69 @@
+# A small, made-up building for the goal "set every room to 25 degC". No real tenant data.
+# Each room shows one way the goal can fail:
+#   skillc twin rooms examples/building-twin/rooms-25.trig --to 25
+@prefix brick: <https://brickschema.org/schema/Brick#> .
+@prefix ref:   <https://brickschema.org/schema/Brick/ref#> .
+@prefix bacnet: <http://data.ashrae.org/bacnet/2020#> .
+@prefix unit:  <http://qudt.org/vocab/unit/> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix ex:    <urn:bdt:annex:> .
+
+<bdt:ontology:vendor> {
+  ex:OperatingPolicy rdfs:subClassOf ex:Policy .
+}
+
+<bdt:tenant:annex> {
+  ex:annex a brick:Building ; brick:timezone "Europe/Berlin" .
+  ex:floor1 a brick:Floor ; brick:isPartOf ex:annex .
+  ex:ahu1 a brick:AHU ; brick:isPartOf ex:floor1 ;
+      brick:feeds ex:vav_office, ex:vav_lab, ex:vav_library, ex:vav_meeting, ex:vav_kitchen, ex:vav_archive .
+
+  # Offices: everything on record, limits 16 to 26. Reachable.
+  ex:zone_office a brick:HVAC_Zone ; brick:isPartOf ex:floor1 ; brick:hasPart ex:office_a, ex:office_b .
+  ex:office_a a brick:Room .
+  ex:office_b a brick:Room .
+  ex:vav_office a brick:VAV ; brick:feeds ex:zone_office ; brick:hasPoint ex:sp_office .
+  ex:sp_office a brick:Zone_Air_Temperature_Setpoint ; brick:hasUnit unit:DEG_C ;
+      brick:minPresentValue 16.0 ; brick:maxPresentValue 26.0 ;
+      ref:hasExternalReference [ a ref:BACnetReference ; bacnet:object-identifier "analog-value,1" ] .
+
+  # Lab: the device stops at 22.
+  ex:zone_lab a brick:HVAC_Zone ; brick:isPartOf ex:floor1 ; brick:hasPart ex:lab .
+  ex:lab a brick:Room .
+  ex:vav_lab a brick:VAV ; brick:feeds ex:zone_lab ; brick:hasPoint ex:sp_lab .
+  ex:sp_lab a brick:Zone_Air_Temperature_Setpoint ; brick:hasUnit unit:DEG_C ;
+      brick:minPresentValue 18.0 ; brick:maxPresentValue 22.0 ;
+      ref:hasExternalReference [ a ref:BACnetReference ; bacnet:object-identifier "analog-value,2" ] .
+
+  # Library: the device allows 25, the operating policy for the zone does not.
+  ex:zone_library a brick:HVAC_Zone ; brick:isPartOf ex:floor1 ; brick:hasPart ex:library ;
+      ex:operatingPolicy ex:policy_quiet .
+  ex:policy_quiet a ex:OperatingPolicy ; ex:minSetpoint 18.0 ; ex:maxSetpoint 24.0 .
+  ex:library a brick:Room .
+  ex:vav_library a brick:VAV ; brick:feeds ex:zone_library ; brick:hasPoint ex:sp_library .
+  ex:sp_library a brick:Zone_Air_Temperature_Setpoint ; brick:hasUnit unit:DEG_C ;
+      brick:minPresentValue 16.0 ; brick:maxPresentValue 26.0 ;
+      ref:hasExternalReference [ a ref:BACnetReference ; bacnet:object-identifier "analog-value,3" ] .
+
+  # Meeting room: a set point with no BACnet reference. It can be read about, not written.
+  ex:zone_meeting a brick:HVAC_Zone ; brick:isPartOf ex:floor1 ; brick:hasPart ex:meeting .
+  ex:meeting a brick:Room .
+  ex:vav_meeting a brick:VAV ; brick:feeds ex:zone_meeting ; brick:hasPoint ex:sp_meeting .
+  ex:sp_meeting a brick:Zone_Air_Temperature_Setpoint ; brick:hasUnit unit:DEG_C ;
+      brick:minPresentValue 16.0 ; brick:maxPresentValue 26.0 .
+
+  # Kitchen: no limits on record.
+  ex:zone_kitchen a brick:HVAC_Zone ; brick:isPartOf ex:floor1 ; brick:hasPart ex:kitchen .
+  ex:kitchen a brick:Room .
+  ex:vav_kitchen a brick:VAV ; brick:feeds ex:zone_kitchen ; brick:hasPoint ex:sp_kitchen .
+  ex:sp_kitchen a brick:Zone_Air_Temperature_Setpoint ; brick:hasUnit unit:DEG_C ;
+      ref:hasExternalReference [ a ref:BACnetReference ; bacnet:object-identifier "analog-value,5" ] .
+
+  # Archive: air reaches it, but its VAV has no set point.
+  ex:zone_archive a brick:HVAC_Zone ; brick:isPartOf ex:floor1 ; brick:hasPart ex:archive .
+  ex:archive a brick:Room .
+  ex:vav_archive a brick:VAV ; brick:feeds ex:zone_archive .
+
+  # Storage: on the floor, in no zone, fed by nothing.
+  ex:storage a brick:Room ; brick:isPartOf ex:floor1 .
+}

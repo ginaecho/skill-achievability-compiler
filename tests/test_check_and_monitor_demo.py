@@ -1,11 +1,11 @@
 """demo/skillc-check-and-monitor: every decision the page shows comes from the engine, without a server."""
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
 
-from skillc.cli import check_compiled
-from skillc.frontend.ce import compile_ce
+from skillc.frontend.ce import compile_ce, extract_ce
 
 MODULE_PATH = Path(__file__).resolve().parents[1] / "demo" / "skillc-check-and-monitor" / "app.py"
 SPEC = importlib.util.spec_from_file_location("skillc_check_and_monitor_app", MODULE_PATH)
@@ -27,34 +27,117 @@ def _node(result, node_id):
 
 # --- act 1 -------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("goal", ["refuel", "snack", "snack10"])
-@pytest.mark.parametrize("plan", ["walk", "drive"])
-def test_riddle_agrees_with_a_direct_checker_call(goal, plan):
-    out = app.riddle(goal, plan)
-    direct = check_compiled(compile_ce(out["ce"]), None)
-    assert (out["verdict"], out["reason"], out["detail"]) == (direct.label, direct.reason,
-                                                              direct.detail)
-    assert out["witness"] == [list(w) for w in direct.witness]
-    assert out["tokens"] == 0 and out["ms"] >= 0
+# Act 1 writes no logic by hand: a model does. These tests stand a stub in for the model.
+# The stub replies with the worked example of the front end's own prompt (a ferry that does
+# not carry bicycles), so no test writes the logic of a demo question either.
+
+FERRY_Q = ("The bike shop is across the river. The ferry takes 5 minutes but does not carry "
+           "bicycles; riding over the bridge takes 15 minutes. Should I take the ferry or "
+           "the bridge?")
+FERRY_OPTIONS = {"options": [{"id": "ferry", "text": "take the ferry"},
+                             {"id": "bridge", "text": "ride over the bridge"}],
+                 "purposes": ["get my bicycle repaired at the shop"]}
 
 
-def test_riddle_verdicts():
-    got = {(g, p): app.riddle(g, p)["verdict"] for g in app.GOALS for p in app.PLANS}
-    assert got[("refuel", "walk")] == "IMPOSSIBLE"
-    assert app.riddle("refuel", "walk")["reason"] == "BLOCKED_GUARD"
-    assert got[("refuel", "drive")] == "ACHIEVABLE"
-    assert got[("snack", "walk")] == got[("snack", "drive")] == "ACHIEVABLE"
-    assert got[("snack10", "walk")] == "ACHIEVABLE"
-    assert got[("snack10", "drive")] == "IMPOSSIBLE"
+def stub_model(log=None):
+    def complete(system, user, json_mode):
+        if log is not None:
+            log.append(system)
+        if system == app.qf.PURPOSES_SYSTEM:
+            return json.dumps(FERRY_OPTIONS), {"input_tokens": 100, "output_tokens": 20}
+        if system == app.qf.BASELINE_SYSTEM:
+            return "The ferry is quicker.\nANSWER: take the ferry", {}
+        ce = extract_ce(app.qf.WORLD_EXAMPLE)
+        if "look at the river" in user:      # an asked purpose: the bicycle is not needed
+            ce = ce.replace("requires `me_at_shop` and `bike_at_shop`", "requires `me_at_shop`")
+        return "```ce\n" + ce + "\n```", {"input_tokens": 900, "output_tokens": 200}
+    return complete
 
 
-def test_riddle_names_the_unmet_guard_atom_from_the_pack():
-    b = app.riddle("refuel", "walk")["blocked"]
-    assert b["tool"] == "refuel"
-    assert b["guard"] == {"and": ["me_at_station", "car_at_station"]}
-    assert b["unmet"] == ["car_at_station"]
-    assert app.riddle("refuel", "drive")["blocked"] is None
-    assert app.riddle("snack10", "drive")["blocked"] is None     # GOAL_UNSAT, no guard
+@pytest.fixture
+def no_live(monkeypatch):
+    monkeypatch.setattr(app, "_LIVE", {})
+    monkeypatch.setitem(app.QLLM, "enabled", False)
+
+
+def test_no_question_logic_is_written_by_hand():
+    source = MODULE_PATH.read_text(encoding="utf-8")
+    for word in ("car_at_station", "me_at_station", "refuel", "gas-station"):
+        assert word not in source
+    examples = (MODULE_PATH.parent / "questions" / "examples.json").read_text(encoding="utf-8")
+    assert "`" not in examples and "requires" not in examples
+    for item in app.question_examples():
+        assert set(item) == {"question", "what_if"}
+
+
+def test_without_a_model_or_a_recording_the_question_is_refused(no_live):
+    with pytest.raises(ValueError, match="no logic is written by hand"):
+        app.ask("Should I take the stairs or the lift to the roof?")
+
+
+def test_question_verdicts_come_from_the_checker_on_the_model_document(no_live):
+    view = app.ask(FERRY_Q, complete=stub_model())
+    world = view["worlds"][0]
+    assert world["origin"] == "model" and view["source"] == "live" and view["tokens"] == 0
+    for option, cell in world["cells"].items():
+        plan = app.qf.option_plans(compile_ce(world["ce"]), view["options"])[option]
+        direct = app.qf.check(plan)
+        assert (cell["verdict"], cell["reason"]) == (direct.label, direct.reason)
+    ferry, bridge = world["cells"]["ferry"], world["cells"]["bridge"]
+    assert (ferry["verdict"], ferry["reason"], ferry["unmet"]) == (
+        "IMPOSSIBLE", "BLOCKED_GUARD", ["bike_at_shop"])
+    assert [s["state"] for s in ferry["steps"]] == ["ran", "blocked"]
+    assert bridge["verdict"] == "ACHIEVABLE" and view["answer"] == "bridge"
+    assert view["baseline"]["answer"] == "take the ferry"
+    assert view["provenance"]["calls"] == 3 and view["provenance"]["input_tokens"] == 1000
+
+
+def test_an_asked_purpose_gets_its_own_model_document(no_live):
+    log = []
+    app.ask(FERRY_Q, complete=stub_model(log))
+    calls = len(log)
+    view = app.ask(FERRY_Q, "look at the river from the other bank", complete=stub_model(log))
+    assert len(log) == calls + 1                       # one more document, nothing redone
+    asked = view["worlds"][1]
+    assert asked["origin"] == "asked" and asked["answer"] == "ferry"     # both work; 5 < 15
+    assert view["answer"] == "bridge"                  # the answer rests on the model's purpose
+
+
+def test_a_recording_holds_no_verdict_and_is_checked_again(no_live, tmp_path, monkeypatch):
+    record = app.ask_model(FERRY_Q, complete=stub_model())
+    assert "verdict" not in json.dumps(record) and "IMPOSSIBLE" not in json.dumps(record)
+    monkeypatch.setattr(app, "QUESTIONS_DIR", tmp_path)
+    (tmp_path / "recorded").mkdir()
+    (tmp_path / "recorded" / f"{app.question_key(FERRY_Q)}.json").write_text(
+        json.dumps(record), encoding="utf-8")
+    view = app.ask("  " + FERRY_Q.upper())             # same question, other spacing and case
+    assert view["source"] == "recorded" and not view["stale"]
+    assert view["worlds"][0]["cells"]["ferry"]["verdict"] == "IMPOSSIBLE"
+    assert view["digest"] == app.ask(FERRY_Q)["digest"]
+    with pytest.raises(ValueError, match="no recorded model run covers the purpose"):
+        app.ask(FERRY_Q, "sell the bicycle")
+    record["worlds"][0]["ce"] = record["worlds"][0]["ce"].replace(
+        "requires `me_at_shop` and `bike_at_shop`", "requires `me_at_shop`")
+    (tmp_path / "recorded" / f"{app.question_key(FERRY_Q)}.json").write_text(
+        json.dumps(record), encoding="utf-8")
+    assert app.ask(FERRY_Q)["worlds"][0]["cells"]["ferry"]["verdict"] == "ACHIEVABLE"
+
+
+def test_a_document_the_parser_refuses_is_reported_not_guessed(no_live):
+    record = app.ask_model(FERRY_Q, complete=stub_model())
+    record["worlds"][0]["ce"] = "this is not Controlled English"
+    view = app.question_view(record, "recorded")
+    assert view["worlds"][0]["error"]
+    assert {c["verdict"] for c in view["worlds"][0]["cells"].values()} == {"INVALID"}
+
+
+def test_every_committed_recording_is_a_real_model_run_and_parses():
+    for path in sorted((MODULE_PATH.parent / "questions" / "recorded").glob("*.json")):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        assert record["schema"] == app.QUESTION_SCHEMA
+        assert record["provenance"]["calls"] > 0 and record["provenance"]["model"]
+        assert path.stem == app.question_key(record["question"])
+        app.question_view(record, "recorded")
 
 
 def test_two_routes_get_two_short_fix_labels():
@@ -64,14 +147,6 @@ def test_two_routes_get_two_short_fix_labels():
     assert sorted(rt["apply"]["short"] for rt in role["routes"]) == ["Grant Data Owner",
                                                                      "Grant Owner"]
 
-
-def test_riddle_is_deterministic():
-    assert app.riddle("refuel", "walk")["digest"] == app.riddle("refuel", "walk")["digest"]
-
-
-def test_riddle_rejects_unknown_input():
-    with pytest.raises(ValueError):
-        app.riddle("fly", "walk")
 
 
 # --- act 2: the recorded task ---------------------------------------------------------

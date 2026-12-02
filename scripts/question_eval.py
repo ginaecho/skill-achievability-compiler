@@ -98,7 +98,8 @@ def cue_refuted(res: dict, item: dict) -> bool | None:
     return False
 
 
-def run_item(item: dict, model: str, *, frontend=None, base=None, complete=None) -> dict:
+def run_item(item: dict, model: str | None, *, frontend=None, base=None, complete=None,
+             provider: str = qf.DEFAULT_PROVIDER, gh_user: str | None = None) -> dict:
     """One repeat of one item. The arms receive `item["question"]` and nothing else."""
     frontend = frontend or qf.answer_question
     base = base or qf.baseline
@@ -106,7 +107,7 @@ def run_item(item: dict, model: str, *, frontend=None, base=None, complete=None)
     question = item["question"] + "\nOptions: " + "; ".join(item["options"])
     row = {"id": item["id"], "kind": item["kind"], "key": item["answer"]}
     t0 = time.perf_counter()
-    bc = qf.Caller(model, complete=complete)
+    bc = qf.Caller(model, complete=complete, provider=provider, gh_user=gh_user)
     try:
         b = base(question, call=bc)
         row["baseline"] = {"answer_text": b["answer"], "reply": b["reply"][-1500:],
@@ -117,7 +118,7 @@ def run_item(item: dict, model: str, *, frontend=None, base=None, complete=None)
     tot["model_seconds"] = tot.pop("seconds")
     row["baseline"].update(seconds=round(time.perf_counter() - t0, 2), **tot)
     t0 = time.perf_counter()
-    fc = qf.Caller(model, complete=complete)
+    fc = qf.Caller(model, complete=complete, provider=provider, gh_user=gh_user)
     try:
         f = frontend(question, call=fc)
         row["frontend"] = {
@@ -206,11 +207,13 @@ def main(argv=None) -> int:
     ap.add_argument("--set", required=True, type=Path)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--repeats", type=int, default=1)
-    ap.add_argument("--model", default=qf.DEFAULT_MODEL)
+    ap.add_argument("--model")
+    ap.add_argument("--provider", default=qf.DEFAULT_PROVIDER, choices=sorted(qf.CREDENTIAL))
+    ap.add_argument("--gh-user", help="copilot: the GitHub CLI account with the subscription")
     args = ap.parse_args(argv)
     items = load_set(args.set)
     try:
-        qf.prepare_environment()
+        qf.prepare_environment(args.provider)
     except qf.ModelUnavailable as e:
         print(f"cannot run the model steps: {e}", file=sys.stderr)
         return 2
@@ -220,7 +223,7 @@ def main(argv=None) -> int:
     rows = []
     for rep in range(args.repeats):
         for it in items:
-            row = run_item(it, args.model)
+            row = run_item(it, args.model, provider=args.provider, gh_user=args.gh_user)
             row["repeat"] = rep + 1
             rows.append(row)
             print(f"{it['id']} r{rep + 1}: baseline {row['baseline']['answer']} "
@@ -228,7 +231,8 @@ def main(argv=None) -> int:
             (out / "results.json").write_text(json.dumps(
                 {"rows": rows}, indent=1, ensure_ascii=False), encoding="utf-8")
     summary = summarize(rows)
-    meta = {"set": str(args.set), "model": args.model, "repeats": args.repeats,
+    meta = {"set": str(args.set), "provider": args.provider,
+            "model": args.model or qf.Caller(provider=args.provider).model or "provider default", "repeats": args.repeats,
             "items": len(items), "stamp": stamp, "prompts_hash": qf.prompts_hash()}
     (out / "results.json").write_text(json.dumps(
         {"meta": meta, "summary": summary, "rows": rows}, indent=1, ensure_ascii=False),

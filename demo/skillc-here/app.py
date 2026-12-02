@@ -48,6 +48,7 @@ from skillc.profiles import load_profile, normalize_tool  # noqa: E402
 
 GRAPH_EXAMPLE = ROOT / "examples" / "building-twin" / "campus-building.trig"
 GRAPH_SMALL = ROOT / "examples" / "building-twin" / "demo-building.trig"
+GRAPH_ROOMS = ROOT / "examples" / "building-twin" / "rooms-25.trig"
 SKETCH_EXAMPLES = [ROOT / "examples" / "building-twin" / n
                    for n in ("campus-sketch.txt", "campus-description.txt")]
 PICTURE_EXAMPLE = ROOT / "examples" / "building-twin" / "campus-sketch.svg"
@@ -446,6 +447,21 @@ def twin_explore(filename: str, data: bytes, tenant: str | None = None) -> dict:
         return {"text": text.replace(str(path), Path(filename).name or path.name)}
 
 
+def twin_rooms(filename: str, data: bytes, target, tenant: str | None = None) -> dict:
+    """The goal "every room at `target` degC", decided by the checker (skillc twin rooms)."""
+    from skillc.env.twin import load_twin
+    from skillc.env.twin_goal import check_rooms
+    try:
+        target = float(target)
+    except (TypeError, ValueError) as e:
+        raise ValueError("the target temperature is a number, in degrees Celsius") from e
+    if not -50 <= target <= 100:
+        raise ValueError("the target temperature is between -50 and 100 degrees Celsius")
+    with _LOCK, tempfile.TemporaryDirectory(prefix="skillc-here-") as tmp:
+        twin = load_twin(_graph_file(Path(tmp), filename, data), tenant=tenant or None)
+        return {k: v for k, v in check_rooms(twin, target).items() if k != "graph"}
+
+
 def _result(r) -> dict:
     return {"target": r.target, "verdict": r.verdict,
             "missing": [e.key for e in r.missing],
@@ -606,7 +622,7 @@ class Handler(BaseHTTPRequestHandler):
                 "graph": {"name": GRAPH_EXAMPLE.name,
                           "text": GRAPH_EXAMPLE.read_text(encoding="utf-8")},
                 "graphs": [{"name": g.name, "text": g.read_text(encoding="utf-8")}
-                           for g in (GRAPH_EXAMPLE, GRAPH_SMALL, *SKETCH_EXAMPLES)],
+                           for g in (GRAPH_EXAMPLE, GRAPH_ROOMS, GRAPH_SMALL, *SKETCH_EXAMPLES)],
                 "picture": {"name": PICTURE_EXAMPLE.name,
                             "svg": PICTURE_EXAMPLE.read_text(encoding="utf-8")},
                 "workflow": WORKFLOW_EXAMPLE.read_text(encoding="utf-8")})
@@ -648,6 +664,10 @@ class Handler(BaseHTTPRequestHandler):
                 out = twin_graph(body.get("filename", ""), graph, body.get("tenant"))
                 return self._json(HTTPStatus.OK, {
                     **out, "sketch": sketch_reading(body.get("filename", ""), graph)})
+            if self.path == "/api/twin/rooms":
+                return self._json(HTTPStatus.OK, twin_rooms(body.get("filename", ""), graph,
+                                                            body.get("target", 25),
+                                                            body.get("tenant")))
             if self.path == "/api/twin/explore":
                 return self._json(HTTPStatus.OK, twin_explore(body.get("filename", ""), graph,
                                                               body.get("tenant")))
