@@ -689,6 +689,7 @@ The HTML directory also shows internal imports and reverse import relationships.
 | [`env/report.py`](../src/skillc/env/report.py) | Text, SVG and HTML reports of environment/reach results | `reach` |
 | [`env/watch.py`](../src/skillc/env/watch.py) | Refresh environment snapshots in a sibling process | `foundry`, `selfprobe` |
 | [`env/twin.py`](../src/skillc/env/twin.py) | Graph evidence candidates, per-target packs and decisions | `checker` |
+| [`env/twin_goal.py`](../src/skillc/env/twin_goal.py) | Check one goal, such as every room at one temperature, over a whole building graph | `twin`, `checker` |
 | [`env/twin_sketch.py`](../src/skillc/env/twin_sketch.py) | Parse supported descriptions/arrow sketches into a building graph | `twin` |
 | [`env/twin_workflow.py`](../src/skillc/env/twin_workflow.py) | Explore graphs and map workflow needs to per-target evidence | `twin` |
 
