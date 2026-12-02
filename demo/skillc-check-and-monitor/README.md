@@ -76,6 +76,24 @@ the modeled replay and the scripted session stay available. The in-app engine al
 `--real` the app removes `AZURE_SUBSCRIPTION_ID` and `AZURE_TENANT_ID` from its own environment
 (on this machine they are stale and break the token request).
 
+### Hosted
+
+`SKILLC_DEMO_HOSTED=1` runs the demo as a web app (Azure Container Apps, behind the platform's
+Entra sign-in; build, update and settings in [deploy/README.md](deploy/README.md)):
+
+* It binds `0.0.0.0:$PORT` (default 8000), opens no browser, and answers only the host names in
+  `SKILLC_DEMO_ALLOWED_HOSTS` (comma-separated). If that variable is empty it refuses to start.
+* Off, with a plain note on the page: real agent runs (`/api/real/run` refuses), the "this
+  machine" task and its probe, `--record-questions`, and the `copilot` provider. Acts 2 and 3 on
+  the recorded tenant export stay.
+* Act 1 answers the example questions from their recordings, with no model call. A typed
+  question goes to the Azure OpenAI deployment only when `SKILLC_ALLOW_MODEL_CALLS=1` is set on
+  the container, and only within a per-address rate limit, a daily cap (in memory, reset at
+  midnight UTC), a limit on questions in flight and a timeout. Typed text is not stored or
+  logged.
+* Model credentials: `AZURE_OPENAI_API_KEY`, else the container's managed identity, else the
+  Azure CLI (see `skillc.frontend.providers`). Keep one replica.
+
 ## Present it
 
 1. **The question (Act 1).** Read the question: it does not say why the person is going. A
@@ -244,5 +262,6 @@ the blocker shows the fix the task file declares and marks it "(task)".
 * `sim_tenant.py`: the simulated tenant and connectors. `hook_wrapper.py`: the Copilot hook of the
   "With skillc" lane (skillc's own hook plus a decision log). `stub_agent.py`: a stand-in for
   Copilot CLI in tests.
+* `deploy/`: the hosted image (Dockerfile, `build_context.py`, README).
 * Tests: `tests/test_check_and_monitor_demo.py`, `tests/test_check_and_monitor_real.py` (no model
-  call: a stub agent and a stub chat).
+  call: a stub agent and a stub chat), `tests/test_check_and_monitor_hosted.py` (hosted mode).

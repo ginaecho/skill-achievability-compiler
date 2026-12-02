@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import subprocess
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -482,6 +483,8 @@ def azure_openai_chat(payload: dict, model: str | None, timeout: int) -> dict:
     headers = {"content-type": "application/json"}
     if key:
         headers["api-key"] = key
+    elif managed_identity_available():
+        headers["authorization"] = "Bearer " + managed_identity_token()
     else:
         headers["authorization"] = "Bearer " + azure_cli_token()
     body, table = guarded_body(payload)
@@ -569,6 +572,61 @@ def _azure_error(error) -> str:
         return f"HTTP {error.code} {detail.get('code', '')}: {detail.get('message', '')}".strip()
     except (AttributeError, KeyError, TypeError, ValueError):
         return f"HTTP {error.code} {error.reason}"
+
+
+# Managed identity (Azure Container Apps and App Service): the platform sets IDENTITY_ENDPOINT
+# and IDENTITY_HEADER in the container. AZURE_CLIENT_ID picks a user-assigned identity.
+MI_RESOURCE = "https://cognitiveservices.azure.com"
+MI_API_VERSION = "2019-08-01"
+MI_REFRESH_MARGIN = 300            # seconds before expiry at which a cached token is renewed
+_MI_CACHE: dict[tuple[str, str], tuple[str, float]] = {}
+_MI_LOCK = threading.Lock()
+
+
+def managed_identity_available() -> bool:
+    """True when the container's managed-identity endpoint and its secret header are set."""
+    return bool(os.environ.get("IDENTITY_ENDPOINT") and os.environ.get("IDENTITY_HEADER"))
+
+
+def managed_identity_token() -> str:
+    """A Cognitive Services token from the container's managed identity, cached until
+    MI_REFRESH_MARGIN seconds before it expires. This asks the platform's local identity
+    endpoint for a token; it sends no prompt and is not a model call."""
+    endpoint = os.environ.get("IDENTITY_ENDPOINT", "")
+    secret = os.environ.get("IDENTITY_HEADER", "")
+    client_id = os.environ.get("AZURE_CLIENT_ID", "")
+    if not (endpoint and secret):
+        raise RuntimeError("IDENTITY_ENDPOINT and IDENTITY_HEADER are not set")
+    parsed = urlparse(endpoint)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise RuntimeError("IDENTITY_ENDPOINT is not an http address")
+    cache_key = (endpoint, client_id)
+    with _MI_LOCK:
+        cached = _MI_CACHE.get(cache_key)
+        if cached and cached[1] - MI_REFRESH_MARGIN > time.time():
+            return cached[0]
+        params = {"resource": MI_RESOURCE, "api-version": MI_API_VERSION}
+        if client_id:
+            params["client_id"] = client_id
+        url = endpoint + ("&" if parsed.query else "?") + urlencode(params)
+        req = urllib.request.Request(url, headers={"X-IDENTITY-HEADER": secret})
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                out = json.load(r)
+        except urllib.error.HTTPError as error:
+            raise RuntimeError(
+                f"managed identity token request failed: HTTP {error.code}") from error
+        token = out.get("access_token") or ""
+        if not token:
+            raise RuntimeError("managed identity token request returned no token")
+        try:
+            expires = float(out.get("expires_on") or 0)
+        except (TypeError, ValueError):
+            expires = 0.0
+        if expires <= 0:
+            expires = time.time() + float(out.get("expires_in") or 600)
+        _MI_CACHE[cache_key] = (token, expires)
+        return token
 
 
 def azure_cli_token() -> str:

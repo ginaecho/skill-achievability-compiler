@@ -22,6 +22,12 @@ time. Agent behaviour (the chat answer, the unguarded lane, the sessions) is rep
 Standard library plus skillc. No model call, no network. Binds to 127.0.0.1 only.
 
     python demo/skillc-check-and-monitor/app.py [--port 8771] [--no-browser]
+
+With SKILLC_DEMO_HOSTED=1 (the Azure deployment, see deploy/) the server binds 0.0.0.0:$PORT,
+answers only the host names in SKILLC_DEMO_ALLOWED_HOSTS, and turns off everything that reads
+or starts programs on the server's machine (real runs, "this machine", recording, Copilot).
+Typed questions reach the Azure OpenAI deployment only with SKILLC_ALLOW_MODEL_CALLS=1, behind
+a per-client rate limit, a daily cap and a timeout; typed text is not stored.
 """
 from __future__ import annotations
 
@@ -29,6 +35,7 @@ import argparse
 import copy
 import hashlib
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -48,6 +55,7 @@ from skillc.env.model import Environment, norm_id  # noqa: E402
 from skillc.env.reach import _fill, load_intent, reach, readable  # noqa: E402
 from skillc.frontend.ce import compile_ce, render_ce  # noqa: E402
 from skillc.frontend.runtime import Runtime  # noqa: E402
+from skillc.frontend.urlguard import find_urls  # noqa: E402
 from skillc.monitor import Config, Monitor  # noqa: E402
 from skillc.tokens import RuntimeModel, estimate_tokens  # noqa: E402
 
@@ -62,6 +70,35 @@ MAX_BODY = 64 * 1024
 LOCK = threading.Lock()          # z3 and the monitor's state are not thread-safe
 TOKEN_NOTE = ("modeled, not measured: skillc.tokens.RuntimeModel defaults (system 2,500 "
               "tokens, +700 per turn, 250 output per turn), the task as the skill text")
+
+# Hosted (Azure Container Apps, see deploy/): the server is not on the viewer's machine, so
+# what reads or starts programs here is off. Read once at start; tests patch these names.
+HOSTED = os.environ.get("SKILLC_DEMO_HOSTED") == "1"
+HOSTED_OFF = ("This is the hosted demo: the server is not on your computer, so it does not read "
+              "a machine or start programs. Real agent runs and the \"this machine\" task are "
+              "available only when you run the demo on your own computer.")
+
+
+def _env_number(name: str, default: float, cast=int):
+    """A positive number from the environment, else `default`."""
+    try:
+        value = cast(os.environ.get(name, "") or default)
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def allowed_hosts() -> set[str]:
+    """SKILLC_DEMO_ALLOWED_HOSTS: the host names the hosted server answers (comma-separated)."""
+    raw = os.environ.get("SKILLC_DEMO_ALLOWED_HOSTS", "")
+    return {h.strip().lower().rstrip(".") for h in raw.split(",") if h.strip()}
+
+
+ALLOWED_HOSTS = allowed_hosts()
+
+
+class Unavailable(ValueError):
+    """A feature that is off in the hosted demo (HTTP 403)."""
 
 
 def _digest(value) -> str:
@@ -121,6 +158,8 @@ def enable_question_llm(provider: str | None, model: str | None,
     """Turn the live model steps on, if the opt-in and the credential are present."""
     provider = provider or qf.DEFAULT_PROVIDER
     try:
+        if HOSTED and provider != HOSTED_PROVIDER:
+            raise qf.ModelUnavailable(f"the hosted demo asks only {HOSTED_PROVIDER}")
         qf.prepare_environment(provider)
         if provider == "copilot":
             qf.copilot_token(gh_user)            # fail now, not on the first question
@@ -133,12 +172,14 @@ def enable_question_llm(provider: str | None, model: str | None,
 
 
 def ask_model(question: str, what_if=(), *, provider=None, model=None, complete=None,
-              base: dict | None = None) -> dict:
+              base: dict | None = None, timeout: int | None = None) -> dict:
     """The model steps, and nothing else: options, purposes, one document per purpose, and
-    the same model's direct answer. `base` extends an earlier record with more purposes."""
+    the same model's direct answer. `base` extends an earlier record with more purposes.
+    `timeout` is the limit in seconds for each model call (default: the caller's)."""
     question = _clean_question(question)
     provider = provider or QLLM["provider"] or qf.DEFAULT_PROVIDER
-    call = qf.Caller(model, complete=complete, provider=provider, gh_user=QLLM["gh_user"])
+    call = qf.Caller(model, complete=complete, provider=provider, gh_user=QLLM["gh_user"],
+                     **({"timeout": timeout} if timeout else {}))
     if base is None:
         res = qf.answer_question(question, call=call)
         record = {"schema": QUESTION_SCHEMA, "question": question, "options": res["options"],
@@ -262,6 +303,9 @@ def ask(question: str, purpose: str = "", complete=None) -> dict:
 def record_examples(provider: str | None, model: str | None,
                     gh_user: str | None = None) -> int:
     """Run the model on every example question and save what it wrote (an agreed run)."""
+    if HOSTED:
+        print("cannot record in the hosted demo: record on your own computer", file=sys.stderr)
+        return 2
     info = enable_question_llm(provider, model, gh_user)
     if not info["enabled"]:
         print(f"cannot record: {info['why']}", file=sys.stderr)
@@ -282,6 +326,163 @@ def record_examples(provider: str | None, model: str | None,
     return 0
 
 
+# --- act 1, hosted: typed questions from strangers ------------------------------------------
+#
+# A recorded example is answered from its recording: no model call, not counted. A typed
+# question reaches the model only when SKILLC_ALLOW_MODEL_CALLS=1 is set on the container and
+# the provider is Azure OpenAI, and only past QuestionGate: a per-client rate limit, a daily
+# cap (in memory, resets at UTC midnight), a limit on questions in flight, and a wall-clock
+# timeout. Typed text is not stored: not in _LIVE, not on disk, not in a log.
+
+HOSTED_PROVIDER = "azure-openai"
+
+
+class Refused(Exception):
+    """A typed question refused by a limit: HTTP status, message, seconds to wait."""
+
+    def __init__(self, status: HTTPStatus, message: str, retry_after: int | None = None):
+        super().__init__(message)
+        self.status, self.message, self.retry_after = status, message, retry_after
+
+
+class QuestionGate:
+    """The limits on typed questions that reach a model. Thread-safe; nothing is persisted."""
+
+    def __init__(self, per_client: int = 5, window: float = 600, daily: int = 50,
+                 concurrent: int = 2, timeout: float = 120, clock=time.time):
+        self.per_client, self.window, self.daily = per_client, window, daily
+        self.concurrent, self.timeout, self.clock = concurrent, timeout, clock
+        self._lock = threading.Lock()
+        self._seen: dict[str, list[float]] = {}
+        self._day, self._used, self._running = "", 0, 0
+
+    @classmethod
+    def from_env(cls) -> QuestionGate:
+        return cls(per_client=_env_number("SKILLC_DEMO_RATE_PER_CLIENT", 5),
+                   window=_env_number("SKILLC_DEMO_RATE_WINDOW_SECONDS", 600, float),
+                   daily=_env_number("SKILLC_DEMO_DAILY_QUESTION_CAP", 50),
+                   concurrent=_env_number("SKILLC_DEMO_MAX_CONCURRENT_QUESTIONS", 2),
+                   timeout=_env_number("SKILLC_DEMO_QUESTION_TIMEOUT_SECONDS", 120, float))
+
+    def _today(self, now: float) -> str:
+        return time.strftime("%Y-%m-%d", time.gmtime(now))
+
+    def admit(self, client: str) -> None:
+        """Count one question for `client`, or raise Refused. Release it with `release`."""
+        with self._lock:
+            now = self.clock()
+            if self._today(now) != self._day:
+                self._day, self._used = self._today(now), 0
+            if self._used >= self.daily:
+                midnight = (int(now) // 86400 + 1) * 86400
+                raise Refused(HTTPStatus.TOO_MANY_REQUESTS,
+                              f"today's limit of {self.daily} typed questions is reached; it "
+                              "resets at midnight UTC. The example questions still work.",
+                              max(1, int(midnight - now)))
+            recent = [t for t in self._seen.get(client, []) if now - t < self.window]
+            if len(recent) >= self.per_client:
+                wait = max(1, int(self.window - (now - recent[0])) + 1)
+                raise Refused(HTTPStatus.TOO_MANY_REQUESTS,
+                              f"at most {self.per_client} typed questions per "
+                              f"{int(self.window // 60) or 1} minutes from one address; try "
+                              f"again in {wait} seconds.", wait)
+            if self._running >= self.concurrent:
+                raise Refused(HTTPStatus.SERVICE_UNAVAILABLE,
+                              "other typed questions are being answered; try again in a "
+                              "minute.", 30)
+            if len(self._seen) > 10_000:           # drop addresses with no recent question
+                self._seen = {c: ts for c, ts in self._seen.items()
+                              if ts and now - ts[-1] < self.window}
+            self._seen[client] = [*recent, now]
+            self._used += 1
+            self._running += 1
+
+    def release(self) -> None:
+        with self._lock:
+            self._running = max(0, self._running - 1)
+
+    def status(self) -> dict:
+        with self._lock:
+            used = self._used if self._today(self.clock()) == self._day else 0
+            return {"per_client": self.per_client, "window_seconds": self.window,
+                    "daily": self.daily, "used_today": used, "timeout_seconds": self.timeout}
+
+
+GATE = QuestionGate.from_env()
+
+
+def _within(seconds: float, job, done):
+    """Run `job()` on a worker thread and wait at most `seconds`. `done()` runs when the job
+    really ends (also after a timeout), so the gate's in-flight count stays true."""
+    box: dict = {}
+
+    def run():
+        try:
+            box["value"] = job()
+        except BaseException as e:  # noqa: BLE001 - handed to the request thread
+            box["error"] = e
+        finally:
+            done()
+    worker = threading.Thread(target=run, daemon=True, name="skillc-question")
+    worker.start()
+    worker.join(seconds)
+    if worker.is_alive():
+        raise Refused(HTTPStatus.GATEWAY_TIMEOUT,
+                      f"the model did not finish within {int(seconds)} seconds; try a shorter "
+                      "question or try again later.")
+    if "error" in box:
+        raise box["error"]
+    return box["value"]
+
+
+def hosted_ask(question: str, purpose: str = "", client: str = "", complete=None,
+               gate: QuestionGate | None = None) -> dict:
+    """Act 1 in the hosted demo. A recording answers without a model and is not counted; any
+    other question goes through the gate to the Azure OpenAI deployment. Nothing is kept."""
+    gate = gate or GATE
+    question = _clean_question(question)
+    purpose = " ".join(str(purpose).split())[:200]
+    known = recording(question)
+    if known and (not purpose or purpose.lower() in
+                  {w["purpose"].lower() for w in known["worlds"]}):
+        return question_view(known, "recorded")
+    if complete is None and not (QLLM["enabled"] and QLLM["provider"] == HOSTED_PROVIDER):
+        what = f"the purpose {purpose!r}" if known else "this question"
+        raise Unavailable(f"no recorded model run covers {what}, and typed questions are off "
+                          "in this hosted demo. Pick one of the example questions.")
+    if find_urls(question) or find_urls(purpose):          # the guard would refuse it anyway
+        raise ValueError("remove links, host names and e-mail addresses from the question")
+    gate.admit(client or "unknown")
+
+    def job():
+        if known:
+            record = ask_model(question, [purpose], complete=complete, model=QLLM["model"],
+                               base=known, timeout=int(gate.timeout))
+        else:
+            examples = {question_key(e["question"]): e for e in question_examples()}
+            extra = [*examples.get(question_key(question), {}).get("what_if", []),
+                     *([purpose] if purpose else [])]
+            record = ask_model(question, extra, complete=complete, model=QLLM["model"],
+                               timeout=int(gate.timeout))
+        return question_view(record, "live")
+    return _within(gate.timeout, job, gate.release)
+
+
+def hosted_info() -> dict | None:
+    """What the page needs to know about the hosted demo (None when it runs locally)."""
+    if not HOSTED:
+        return None
+    live = QLLM["enabled"] and QLLM["provider"] == HOSTED_PROVIDER
+    return {"note": HOSTED_OFF, "typed_questions": live,
+            "questions_note": ("Typed questions go to a model, with limits: "
+                               f"{GATE.per_client} per {int(GATE.window // 60) or 1} minutes "
+                               f"from one address and {GATE.daily} a day in total. Typed "
+                               "text is not stored." if live else
+                               "Typed questions are off in this hosted demo; the example "
+                               "questions use a recorded model run."),
+            "limits": GATE.status() if live else None}
+
+
 # --- act 2: tasks --------------------------------------------------------------------
 
 def load_tasks() -> dict[str, dict]:
@@ -300,11 +501,15 @@ _PROBES: dict[str, dict] = {}      # task id -> {"env": dict, "captured": str, "
 def _task(task_id: str) -> dict:
     if task_id not in TASKS:
         raise ValueError(f"unknown task {task_id!r}; one of {sorted(TASKS)}")
+    if HOSTED and TASKS[task_id]["source"] == "this-machine":
+        raise Unavailable(HOSTED_OFF)
     return TASKS[task_id]
 
 
 def machine_probe(task: dict, refresh: bool = False, probe=None) -> dict:
     """This machine as a Copilot CLI agent started in this repository sees it. Cached."""
+    if HOSTED:
+        raise Unavailable(HOSTED_OFF)
     cached = _PROBES.get(task["id"])
     if cached is not None and not refresh:
         return cached
@@ -757,7 +962,8 @@ def tasks_list() -> list[dict]:
                        for sid in m.get("fixes", [])},
              "monitor": "monitor" in m,
              "switches": [{"id": s["id"], "label": s["label"]} for s in m["switches"]]}
-            for m in TASKS.values()]
+            for m in TASKS.values()
+            if not (HOSTED and m["source"] == "this-machine")]
 
 
 # --- act 3: runtime monitor ---------------------------------------------------------------
@@ -903,6 +1109,11 @@ def real_context(task_id: str, given: dict | None, scenario: str):
 
 
 def real_status() -> dict:
+    if HOSTED:
+        return {"enabled": False, "hosted": True, "stub": False, "engines": {}, "tasks": {},
+                "why": "Real agent runs are not available in this hosted demo: they start "
+                       "programs and call a model on the server. Run the demo on your own "
+                       "computer for them. The replays below show the same runs."}
     info = real_runs.availability(OPTIONS)
     info["tasks"] = {t["id"]: {"real": "real" in t,
                                "monitor": bool((t.get("real") or {}).get("monitor_switches")),
@@ -918,6 +1129,8 @@ def real_status() -> dict:
 
 def real_job(task_id: str, given: dict | None, scenario: str, engine: str, chat=None):
     """The job of POST /api/real/run: `job(emit)` runs both lanes."""
+    if HOSTED:
+        raise Unavailable(real_status()["why"])
     task, env, intent, values, r, verdict, ms = real_context(task_id, given, scenario)
 
     def job(emit):
@@ -935,9 +1148,23 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _local_host(self) -> bool:
-        """Answer only requests addressed to the loopback name (DNS rebinding)."""
+        """Answer only requests addressed to the loopback name (DNS rebinding); hosted, only
+        the names in SKILLC_DEMO_ALLOWED_HOSTS."""
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+        if HOSTED:
+            return bool(host) and host.lower().rstrip(".") in ALLOWED_HOSTS
         return host in ("127.0.0.1", "localhost")
+
+    def _refuse_host(self) -> None:
+        self._json(HTTPStatus.FORBIDDEN, {"error": "this host name is not served" if HOSTED
+                                          else "answers 127.0.0.1 only"})
+
+    def _client(self) -> str:
+        """The viewer's address: the last X-Forwarded-For entry (the one the platform's proxy
+        appends), else the socket address."""
+        hops = [h.strip() for h in (self.headers.get("X-Forwarded-For") or "").split(",")
+                if h.strip()]
+        return hops[-1] if hops else self.client_address[0]
 
     def do_GET(self) -> None:
         path = self.path.partition("?")[0]
@@ -945,7 +1172,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(HTTPStatus.OK, (HERE / "static" / "index.html").read_bytes(),
                               "text/html; charset=utf-8")
         if not self._local_host():
-            return self._json(HTTPStatus.FORBIDDEN, {"error": "answers 127.0.0.1 only"})
+            return self._refuse_host()
         if path == "/api/real":
             return self._json(HTTPStatus.OK, real_status())
         if path == "/api/tasks":
@@ -953,12 +1180,13 @@ class Handler(BaseHTTPRequestHandler):
                                              "questions": {
                                                  "examples": [e["question"] for e in
                                                               question_examples()],
-                                                 "llm": dict(QLLM)}})
+                                                 "llm": dict(QLLM)},
+                                             "hosted": hosted_info()})
         return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
     def do_POST(self) -> None:
         if not self._local_host():
-            return self._json(HTTPStatus.FORBIDDEN, {"error": "answers 127.0.0.1 only"})
+            return self._refuse_host()
         try:
             length = int(self.headers.get("Content-Length") or 0)
             if length > MAX_BODY:
@@ -966,6 +1194,8 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"{}")
             if not isinstance(body, dict):
                 raise ValueError("expected a JSON object")
+            if self.path == "/api/question" and HOSTED:
+                return self._hosted_question(body)
             if self.path == "/api/question":
                 return self._json(HTTPStatus.OK, ask(str(body.get("question", "")),
                                                      str(body.get("purpose", ""))))
@@ -977,11 +1207,34 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(HTTPStatus.OK, runtime_monitor(str(body.get("task", ""))))
             if self.path == "/api/real/run":
                 return self._real_run(body)
+        except Unavailable as e:
+            return self._json(HTTPStatus.FORBIDDEN, {"error": str(e), "hosted": HOSTED})
         except (ValueError, json.JSONDecodeError) as e:
             return self._json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
         return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
+    def _hosted_question(self, body: dict) -> None:
+        """POST /api/question in the hosted demo. The typed text is never logged or kept;
+        a model failure is reported without its details, which could echo the text."""
+        try:
+            view = hosted_ask(str(body.get("question", "")), str(body.get("purpose", "")),
+                              client=self._client())
+        except Refused as e:
+            headers = {"Retry-After": str(e.retry_after)} if e.retry_after else {}
+            return self._json(e.status, {"error": e.message}, headers)
+        except Unavailable as e:
+            return self._json(HTTPStatus.FORBIDDEN, {"error": str(e), "hosted": True})
+        except ValueError as e:
+            return self._json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
+        except Exception:  # noqa: BLE001 - the model or its transport failed
+            return self._json(HTTPStatus.BAD_GATEWAY,
+                              {"error": "the model step failed; try again later"})
+        return self._json(HTTPStatus.OK, view)
+
     def _real_run(self, body: dict) -> None:
+        if HOSTED:
+            return self._json(HTTPStatus.FORBIDDEN, {"error": real_status()["why"],
+                                                     "hosted": True})
         info = real_runs.availability(OPTIONS)
         if not info["enabled"]:
             return self._json(HTTPStatus.FORBIDDEN, {"error": info["why"]})
@@ -1013,18 +1266,49 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             REAL_LOCK.release()
 
-    def _json(self, status, payload) -> None:
+    def _json(self, status, payload, headers: dict | None = None) -> None:
         self._send(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                   "application/json; charset=utf-8")
+                   "application/json; charset=utf-8", headers)
 
-    def _send(self, status, body: bytes, ctype: str) -> None:
+    def _send(self, status, body: bytes, ctype: str, headers: dict | None = None) -> None:
         self.send_response(status)
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address) -> None:
+        """Hosted: one line, no traceback (a traceback could carry a typed question)."""
+        if HOSTED:
+            print(f"request failed: {sys.exc_info()[0].__name__}", file=sys.stderr, flush=True)
+        else:
+            super().handle_error(request, client_address)
+
+
+def setup_hosted(args) -> str | None:
+    """Check the hosted settings and turn on typed questions if the opt-in is set.
+    Returns a reason to refuse to start, or None."""
+    if not ALLOWED_HOSTS:
+        return ("SKILLC_DEMO_ALLOWED_HOSTS is empty: set it to the host name(s) this app is "
+                "served under (comma-separated); the hosted demo does not answer any host")
+    if args.real or args.record_questions:
+        return "--real and --record-questions are not available in the hosted demo"
+    if args.llm_provider != HOSTED_PROVIDER:
+        return f"the hosted demo asks only {HOSTED_PROVIDER}, not {args.llm_provider}"
+    if os.environ.get("SKILLC_ALLOW_MODEL_CALLS") == "1":
+        enable_question_llm(HOSTED_PROVIDER,
+                            args.llm_model or os.environ.get("AZURE_OPENAI_DEPLOYMENT"))
+    else:
+        QLLM.update(enabled=False, why="typed questions are off in this hosted demo")
+    return None
 
 
 def main(argv=None) -> int:
@@ -1049,6 +1333,8 @@ def main(argv=None) -> int:
                     help="run the model on the example questions, save what it wrote under "
                          "questions/recorded/, and exit")
     args = ap.parse_args(argv)
+    if HOSTED:
+        return serve_hosted(args)
     if args.record_questions:
         return record_examples(args.llm_provider, args.llm_model, args.gh_user)
     if args.llm:
@@ -1071,6 +1357,27 @@ def main(argv=None) -> int:
     print(f"skillc check and monitor: {address}  ({mode}; Ctrl+C to stop)", flush=True)
     if not args.no_browser:
         threading.Timer(0.4, webbrowser.open, args=(address,)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+def serve_hosted(args) -> int:
+    """SKILLC_DEMO_HOSTED=1: bind all interfaces on $PORT, never open a browser."""
+    why = setup_hosted(args)
+    if why:
+        print(f"refusing to start: {why}", file=sys.stderr, flush=True)
+        return 2
+    port = _env_number("PORT", 8000)
+    server = Server(("0.0.0.0", port), Handler)
+    mode = (f"typed questions ON ({QLLM['model']}), {GATE.daily} a day"
+            if QLLM["enabled"] else "typed questions off, recordings only")
+    print(f"skillc check and monitor, hosted: port {port}, {len(ALLOWED_HOSTS)} allowed host "
+          f"name(s); {mode}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
