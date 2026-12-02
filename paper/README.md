@@ -322,13 +322,42 @@ enumerates every source's execution coverage in
 audited snapshot and recomputes the summary before rendering. Its
 `fig_real_skills_cohort.pdf` and `fig_real_skills.pdf` are no longer used by
 the paper. The second reads the retained run summaries and writes the
-Evaluation section's Figure 3 (`fig_skillc_confusion.pdf`, confusion matrices),
+Evaluation section's Figure 3 (`fig_skillc_gate_map.pdf`, repeats blocked per
+task and model, with the cause of every wrong verdict),
 Figure 4 (`fig_skillc_tokens.pdf`, token ledger and break-even model),
-Table 1 (`skillc_task_table.tex`, every task and model) and
-`skillc_value_numbers.tex`. It stops if the pooled counts differ from the
+Table 1 (`skillc_model_table.tex`, counts and rates per compacting model),
+Table 2 (`skillc_error_table.tex`, every wrong verdict by cause),
+Table 3 (`skillc_task_table.tex`, every task and model),
+Table 4 (`skillc_token_table.tex`, gate cost against avoided tokens) and
+`skillc_value_numbers.tex`. Table 2 splits the misses with the reviewed list
+`MISS_GOAL_INTACT` in the script (the nine misses whose pack keeps the goal
+and omits the blocking constraint); all other counts come from the summaries.
+It stops if the pooled counts differ from the
 frozen 119/14/5/0. The historical `make_eval_figures.py` generates neither.
-Then build `skillachievability.tex` as below; `main_submission.tex` includes
-the same source and should be rebuilt when its PDF is distributed.
+Then build `skillachievability.tex` as below.
+
+## Revision of 2026-12-01: result tables and SkillGuard comparison
+
+The Evaluation section is organised by four research questions, each closed by
+a one-line answer. Three generated tables were added (Tables 1, 2 and 4 above).
+Related Work cites SkillGuard (arXiv 2606.03024) and compares seven systems in
+Table 5; the figures in its last column are each paper's own. Corrections from
+checking the text against the run summaries: the protected-edit example has
+twenty executions, not ten; Sonnet's three unresolved signature executions
+stopped at the output limit and were not content-filtered (only Opus's five
+were); the fifth wrong block is a valid pack with a mis-written guard, so wrong
+blocks come from "faulty", not "invalid", packs; avoided tokens per trial for
+the Claude models are 19.3k and 19.9k; the Agentic Model Checking entry lists
+all six authors.
+
+Figures, same revision: the four confusion matrices and the interval plot
+(`fig_skillc_confusion`, `fig_skillc_models`) are replaced by one gate map,
+whose numbers are those of Tables 1 to 3. Figure 2 is now a worked example
+that maps each pack sentence to its formal object and the rule that uses it,
+then gives the search and the verdict, for two recorded packs for the protected-file edit (`pilot-guarded`,
+`claude-opus-5.5` repeat 1 and `gpt-5.6-sol` repeat 5); its verdict, reason and
+witness were reproduced offline by running the checker on the stored replies
+with the frozen grants.
 
 ## Source of truth for the core rules
 
@@ -465,7 +494,8 @@ revised documents (figure numbering, Table 1, the workflow figure), the
 documents and the revision notes are current.
 
 `MLADS_AGENT_Submission.docx` is the canonical implementation-focused technical-talk
-proposal adapted from `main_submission.pdf` and repository evidence using the
+proposal adapted from the submission manuscript (`main_submission.pdf`, since
+removed from this directory) and repository evidence using the
 supplied December 2026 MLADS Word template.
 `MLADS_AGENT_Submission.pdf` is its rendered preview. The Word document follows the
 template's Introduction, Related Work, Methodology, Data, Results, and
@@ -573,8 +603,6 @@ not reproduce.
 Set-Location paper
 xelatex --disable-installer -halt-on-error -interaction=nonstopmode skillachievability.tex
 xelatex --disable-installer -halt-on-error -interaction=nonstopmode skillachievability.tex
-xelatex --disable-installer -halt-on-error -interaction=nonstopmode main_submission.tex
-xelatex --disable-installer -halt-on-error -interaction=nonstopmode main_submission.tex
 ```
 
 Requires a TeX Live with `mathpartir` (`texlive-science`) and the usual

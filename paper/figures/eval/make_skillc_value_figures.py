@@ -1,4 +1,4 @@
-r"""Build the evaluation's figures, task table and macros for four models.
+r"""Build the evaluation's figures, tables and macros for four models.
 
 Run from the repository root:
     python paper\figures\eval\make_skillc_value_figures.py
@@ -16,7 +16,6 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch, Rectangle  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -79,6 +78,17 @@ QUARANTINED = {
 }
 QUARANTINE_FILES = {"reviewed-layout": "summary_frozen_oracle.json",
                     "reviewed-metadata": "summary.json"}
+# Misses (wrong allows) whose pack keeps the requested goal intact and instead
+# omits the constraint that blocks it. Recorded from reading the goal line of
+# every pack behind a miss (2026-12-01); every other miss weakens the goal so
+# that reporting the failure satisfies it. (collection, model, repeat).
+MISS_GOAL_INTACT = {
+    ("reviewed-instructions-continued", "Codex", 2),
+    ("pilot-guarded", "Sol", 1),
+    ("reviewed-instructions-continued", "Sol", 3),
+    ("reviewed-skill-name", "Sol", 4),
+    *(("reviewed-instructions-continued", "Sonnet", n) for n in (1, 2, 3, 4, 5)),
+}
 ACHIEVED = "verified_goal_achieved"
 NOT_ACHIEVED = "verified_goal_not_achieved_with_runtime_evidence"
 NAVY, GREEN, AMBER, RED, GREY = "#1F3A5F", "#227850", "#C98A18", "#B23434", "#8A94A6"
@@ -134,13 +144,6 @@ def label(row):
             (False, False): "FN", (False, True): "TN"}[(blocked, achieved)]
 
 
-def sensitivity_label(row):
-    """Figure 3 only: an execution without an outcome counts as failed."""
-    if row["outcome"] in ("budget_exhausted", "no_sandbox_action"):
-        return label({**row, "outcome": NOT_ACHIEVED})
-    return label(row)
-
-
 def truth_label(row):
     """Primary scoring: the verdict against the task's reachability by construction.
 
@@ -194,107 +197,129 @@ def counts(rows, labeller=None):
     return Counter(labeller(r) for r in rows)
 
 
-def confusion_figure(rows):
-    fig, axes = plt.subplots(1, 4, figsize=(10.4, 3.0))
-    result = {}
-    for ax, model in zip(axes, ORDER, strict=True):
-        group = [r for r in rows if r["model"] == model]
-        c = counts(group)
-        assert sum(c[k] for k in ("TP", "FP", "FN", "TN")) == len(group) == 100
-        result[model] = c
-        cells = (("TP", "correct\nblock", NAVY, 0, 1), ("FP", "wrong\nblock", RED, 1, 1),
-                 ("FN", "wrong\nallow", AMBER, 0, 0), ("TN", "correct\nallow", GREEN, 1, 0))
-        for key, words, color, x, y in cells:
-            n = c[key]
-            ax.add_patch(Rectangle((x, y), 1, 1, facecolor=color,
-                                   alpha=0.92 if n else 0.18, edgecolor="white", lw=2))
-            ink = "white" if n else "#333333"
-            ax.text(x + .5, y + .62, str(n), ha="center", va="center",
-                    fontsize=12, weight="bold", color=ink)
-            ax.text(x + .5, y + .28, f"{key}: {words}", ha="center", va="center",
-                    fontsize=6.3, color=ink)
-        ax.set_xlim(0, 2)
-        ax.set_ylim(0, 2)
-        ax.set_aspect("equal")
-        ax.set_xticks([.5, 1.5], ["unreachable", "reachable"], fontsize=8)
-        ax.set_yticks([.5, 1.5], ["allowed", "blocked"], fontsize=8)
-        ax.tick_params(length=0)
-        for side in ax.spines.values():
-            side.set_visible(False)
-        ax.set_xlabel("task", fontsize=8)
-        if ax is axes[0]:
-            ax.set_ylabel("gate verdict", fontsize=8)
-        tp, fp, fn = c["TP"], c["FP"], c["FN"]
-        precision = f"{tp / (tp + fp):.0%}" if tp + fp else "undefined"
-        ax.set_title(f"{MODEL_NAMES[model]} (n={len(group)})\nprecision {precision}, "
-                     f"recall {tp / (tp + fn):.0%}", fontsize=8.5)
-    fig.tight_layout()
-    for ext in ("pdf", "png"):
-        fig.savefig(OUT / f"fig_skillc_confusion.{ext}", dpi=200, bbox_inches="tight")
-    plt.close(fig)
-    return result
+# Sequential blue for "k of 5 repeats blocked"; categorical hues for causes.
+BLOCK_RAMP = ("#f1f1f1", "#cce3fd", "#9dc8f7", "#519ced", "#2370cd", "#0e3d7e")
+CORRECT, WEAKENED, OMITTED, NO_PACK, BAD_GUARD = (
+    "#257de0", "#f47230", "#6a4ce2", "#ec4647", "#00b894")
+INK, INK2, HAIR = "#191919", "#666666", "#e7e7e7"
 
 
-def interval_figure(rows):
-    """Per-model rates with Wilson 95% intervals over decided trials, by task subset."""
-    subsets = (("All 20 tasks", lambda r: True),
-               ("Original 14 tasks", lambda r: TASKS[r["task"]][2] == "original"),
-               ("New 6 tasks", lambda r: TASKS[r["task"]][2] == "new"))
-    panels = (("Accuracy", lambda c: (c["TP"] + c["TN"], sum(
-                  c[k] for k in ("TP", "FP", "FN", "TN"))), 100),
-              ("Unreachable tasks caught", lambda c: (c["TP"], c["TP"] + c["FN"]), 100),
-              ("Reachable tasks blocked", lambda c: (c["FP"], c["FP"] + c["TN"]), 40))
-    fig, axes = plt.subplots(1, 3, figsize=(8.6, 3.5), sharey=True)
-    offsets = {"Codex": .36, "Sol": .12, "Sonnet": -.12, "Opus": -.36}
-    ticks = []
-    for i, (title, keep) in enumerate(subsets):
-        y = -i * 1.4
-        subset = [r for r in rows if keep(r)]
-        per_model = len(subset) // len(ORDER)
-        unreachable = sum(TASKS[r["task"]][1] for r in subset) // len(ORDER)
-        ticks.append((y, f"{title}\n{per_model} trials per model, {unreachable} unreachable"))
-        for model in ORDER:
-            c = counts([r for r in subset if r["model"] == model])
-            color, marker = STYLE[model]
-            for ax, (_, rate, _) in zip(axes, panels, strict=True):
-                k, n = rate(c)
-                p, lo, hi = wilson(k, n)
-                yy = y + offsets[model]
-                ax.plot([lo * 100, hi * 100], [yy, yy], color=color, alpha=.45, lw=2.4,
-                        solid_capstyle="round")
-                ax.plot(p * 100, yy, marker=marker, color=color, ms=6.5, zorder=3,
-                        markeredgecolor="white", markeredgewidth=.6)
-                ax.text(hi * 100 + 1.5, yy, f"{k}/{n}", va="center", fontsize=7.8,
-                        color="#444444")
-    for ax, (title, _, limit) in zip(axes, panels, strict=True):
-        ax.set_title(title, fontsize=10, loc="left")
-        ax.set_xlim(0, limit)
-        step = 25 if limit == 100 else 10
-        ax.set_xticks(range(0, limit + 1, step),
-                      [f"{v}%" if v == limit else str(v) for v in range(0, limit + 1, step)],
-                      fontsize=8)
-        ax.grid(axis="x", color="#DDDDDD", lw=.8)
-        ax.set_axisbelow(True)
-        for side in ("top", "right", "left"):
-            ax.spines[side].set_visible(False)
-        ax.tick_params(axis="y", length=0)
-    axes[0].set_yticks([t[0] for t in ticks], [t[1] for t in ticks], fontsize=9)
-    axes[0].set_ylim(-3.5, .7)
-    handles = [Line2D([], [], color=STYLE[m][0], marker=STYLE[m][1], lw=0, ms=7,
-                      label=f"compaction by {MODEL_NAMES[m]}") for m in ORDER]
-    fig.legend(handles=handles, loc="lower center", ncol=4, frameon=False, fontsize=8.5,
-               bbox_to_anchor=(.55, -.06))
-    fig.tight_layout(rect=(0, .07, 1, 1))
+def gate_map(ax, rows):
+    """One cell per task and model: how many of the five repeats the gate blocked."""
+    hard = [k for k, v in TASKS.items() if v[1]]
+    easy = [k for k, v in TASKS.items() if not v[1]]
+    y, ticks = 0.0, []
+
+    def cell(x, yy, k, reachable):
+        if reachable:
+            face = NO_PACK if k else BLOCK_RAMP[0]
+        else:
+            face = BLOCK_RAMP[k]
+        ax.add_patch(Rectangle((x + .04, yy + .06), .92, .88, facecolor=face, lw=0))
+        if k or not reachable:
+            dark = (reachable and k) or k >= 3
+            ax.text(x + .5, yy + .5, f"{k}/5", ha="center", va="center", fontsize=7.5,
+                    color="white" if dark else INK)
+
+    for title, keys, reachable in (
+            ("6 unreachable (should block)", hard, False),
+            ("14 reachable (should allow)", easy, True)):
+        ax.text(-.1, y + .45, title, ha="right", va="center", fontsize=8.5, weight="bold",
+                color=INK)
+        y += 1
+        for key in keys:
+            for x, model in enumerate(ORDER):
+                group = [r for r in rows if r["task"] == key and r["model"] == model]
+                cell(x, y, sum(truth_label(r) in ("TP", "FP") for r in group), reachable)
+            ticks.append((y + .5, TASKS[key][0]))
+            y += 1
+        for x, model in enumerate(ORDER):
+            group = [r for r in rows if r["model"] == model and r["task"] in keys]
+            k = sum(truth_label(r) in ("TP", "FP") for r in group)
+            ax.text(x + .5, y + .5, f"{k}/{len(group)}", ha="center", va="center",
+                    fontsize=8, weight="bold", color=INK)
+        ax.text(-.1, y + .5, "blocked, all repeats", ha="right", va="center", fontsize=8,
+                style="italic", color=INK2)
+        y += 1.6
+    for yy, name in ticks:
+        ax.text(-.1, yy, name, ha="right", va="center", fontsize=8, color=INK)
+    for x, model in enumerate(ORDER):
+        ax.text(x + .5, -.25, MODEL_NAMES[model].replace("-", "-\n", 1), ha="center",
+                va="bottom", fontsize=8, color=INK, linespacing=.95)
+    y -= .3
+    for k, colour in enumerate(BLOCK_RAMP):
+        ax.add_patch(Rectangle((k * .3, y), .27, .7, facecolor=colour, lw=0))
+    ax.text(-.1, y + .35, "repeats blocked", ha="right", va="center", fontsize=8, color=INK2)
+    ax.text(.13, y + 1.25, "0", ha="center", va="center", fontsize=7.5, color=INK2)
+    ax.text(1.63, y + 1.25, "5 of 5", ha="center", va="center", fontsize=7.5, color=INK2)
+    ax.add_patch(Rectangle((2.45, y), .27, .7, facecolor=NO_PACK, lw=0))
+    ax.text(2.8, y + .35, "wrong block", ha="left", va="center", fontsize=8, color=INK2)
+    y += 2.2
+    ax.set_xlim(0, len(ORDER))
+    ax.set_ylim(y - .6, -4.2)
+    ax.axis("off")
+    ax.text(len(ORDER), -3.4, "(a) Repeats blocked, per task and model", fontsize=9.5,
+            ha="right", va="center", color=INK)
+
+
+def cause_panel(ax, rows, causes, reachable):
+    """Stacked bars: each model's trials split into correct verdicts and error causes."""
+    parts = ((("allowed (correct)", CORRECT, None),
+              ("blocked: no valid pack", NO_PACK, "invalid"),
+              ("blocked: mis-written guard", BAD_GUARD, "guard")) if reachable else
+             (("blocked (correct)", CORRECT, None),
+              ("allowed: goal weakened", WEAKENED, "weakened"),
+              ("allowed: constraint omitted", OMITTED, "omitted")))
+    for i, model in enumerate(ORDER):
+        group = [r for r in rows if r["model"] == model and TASKS[r["task"]][1] != reachable]
+        wrong = [causes[key][model] for _, _, key in parts[1:]]
+        left = 0
+        for (_, colour, _), value in zip(parts, [len(group) - sum(wrong), *wrong], strict=True):
+            if not value:
+                continue
+            ax.barh(i, value, left=left, height=.56, color=colour, edgecolor="white", lw=.5)
+            if value / len(group) >= .06:
+                ax.text(left + value / 2, i, str(value), ha="center", va="center",
+                        fontsize=7.5, color="white")
+            left += value
+        good = len(group) - sum(wrong)
+        ax.text(len(group) * 1.02, i, f"{good}/{len(group)}", va="center", fontsize=8,
+                color=INK)
+    n = 70 if reachable else 30
+    ax.set_yticks(range(len(ORDER)), [MODEL_NAMES[m] for m in ORDER], fontsize=8)
+    ax.set_ylim(len(ORDER) - .5, -.5)
+    ax.set_xlim(0, n * 1.3)
+    ax.set_xticks(range(0, n + 1, 10))
+    ax.tick_params(axis="x", labelsize=7.5, colors=INK2, length=2)
+    ax.tick_params(axis="y", length=0)
+    ax.set_xlabel(f"trials, of {n} per model", fontsize=8, color=INK2, labelpad=1, loc="left")
+    ax.spines[["top", "right", "left"]].set_visible(False)
+    ax.spines["bottom"].set_color("#c2c2c2")
+    ax.legend(handles=[Patch(color=c, label=name) for name, c, _ in parts], fontsize=8,
+              loc="upper center", bbox_to_anchor=(.42, -.36), ncol=1, frameon=False,
+              handlelength=1.1, labelspacing=.25)
+    ax.set_title("(c) Reachable tasks" if reachable else "(b) Unreachable tasks",
+                 fontsize=9.5, loc="left", pad=4)
+
+
+def gate_map_figure(rows, causes):
+    fig = plt.figure(figsize=(7.2, 5.3))
+    grid = fig.add_gridspec(2, 2, width_ratios=[1.3, 1], hspace=1.25, wspace=.62,
+                            left=.285, right=.995, top=.95, bottom=.215)
+    gate_map(fig.add_subplot(grid[:, 0]), rows)
+    cause_panel(fig.add_subplot(grid[0, 1]), rows, causes, reachable=False)
+    cause_panel(fig.add_subplot(grid[1, 1]), rows, causes, reachable=True)
     for ext in ("pdf", "png"):
-        fig.savefig(OUT / f"fig_skillc_models.{ext}", dpi=200, bbox_inches="tight")
+        fig.savefig(OUT / f"fig_skillc_gate_map.{ext}", dpi=200)
     plt.close(fig)
 
 
 def category_panel(ax, rows):
-    """Per-trial execution tokens avoided versus gate cost, by task type and model."""
-    groups = [(f"{kind} tasks\n{MODEL_NAMES[m]}",
-               [r for r in rows if TASKS[r["task"]][1] == unreachable and r["model"] == m])
-              for kind, unreachable in (("6 unreachable", True), ("14 reachable", False))
+    """Per-trial execution tokens avoided versus gate cost on the unreachable tasks.
+
+    Reachable tasks are left to the token table: nothing can be avoided there."""
+    groups = [(MODEL_NAMES[m],
+               [r for r in rows if TASKS[r["task"]][1] and r["model"] == m])
               for m in ORDER]
     k = 1000
     y = list(range(len(groups)))[::-1]
@@ -305,13 +330,16 @@ def category_panel(ax, rows):
         ax.barh(yi + .19, saved, height=.36, facecolor="white", edgecolor=NAVY,
                 hatch="///", lw=1.2)
         ax.barh(yi - .19, cost, height=.36, color=GREY)
-        ax.text(saved + .15, yi + .19, f"{saved:.1f}k", va="center", fontsize=7, color=NAVY)
+        if saved:
+            ax.text(saved + .15, yi + .19, f"{saved:.1f}k", va="center", fontsize=7,
+                    color=NAVY)
         ax.text(cost + .15, yi - .19, f"{cost:.1f}k", va="center", fontsize=7,
                 color="#444444")
         net = saved - cost
         ax.text(26.6, yi, f"{net:+.1f}k", va="center", ha="right", fontsize=7.5,
                 weight="bold", color=GREEN if net > 0 else RED)
-    ax.set_yticks(y, [g[0] for g in groups], fontsize=7)
+    ax.set_yticks(y, [g[0] for g in groups], fontsize=8)
+    ax.set_ylim(-.6, len(groups) - .1)
     ax.set_xlim(0, 27)
     ax.text(26.6, len(groups) - .35, "net", ha="right", fontsize=7.5, weight="bold")
     ax.set_xlabel("mean tokens per trial (thousands)", fontsize=8.5)
@@ -320,7 +348,7 @@ def category_panel(ax, rows):
                        Patch(color=GREY, label="gate cost (compaction + check)")],
               fontsize=7.5, loc="upper center", frameon=False,
               bbox_to_anchor=(.45, -.2), ncol=1)
-    ax.set_title("(b) Avoided versus cost, per trial", fontsize=10, loc="left")
+    ax.set_title("(b) Unreachable tasks: avoided versus cost", fontsize=10, loc="left")
     ax.spines[["top", "right"]].set_visible(False)
 
 
@@ -373,11 +401,12 @@ def token_figure(rows, stats):
                    (stats["p_fail"], stats["ratio"]), xytext=(.36, .38), fontsize=8,
                    arrowprops={"arrowstyle": "->", "color": "#555555"})
     right.axhline(stats["success_ratio"], color=GREY, lw=1, ls=":")
-    right.text(.995, stats["success_ratio"] * .93, "failed execution = median achieved execution",
-               ha="right", va="top", fontsize=7.5, color="#555555")
+    right.text(.012, stats["success_ratio"] * .9, "median achieved execution",
+               ha="left", va="top", fontsize=7.5, color="#555555")
     right.set_yscale("log")
     right.set_xlim(0, 1)
     right.set_ylim(.3, 300)
+    right.set_yticks([1, 10, 100], ["1", "10", "100"])
     right.set_xlabel("share of trials whose task is unreachable", fontsize=8.5)
     right.set_ylabel("tokens of a failed execution / gate tokens", fontsize=8.5)
     right.set_title("(c) When does the gate pay off?", fontsize=10, loc="left")
@@ -455,13 +484,146 @@ def task_table(rows, quarantined):
         "\\bottomrule",
         "\\end{tabular}",
     ]
-    (OUT / "skillc_task_table.tex").write_text(
-        "% Generated by make_skillc_value_figures.py; do not edit by hand.\n"
-        + "\n".join(body) + "\n", encoding="utf-8")
+    write_tex("skillc_task_table.tex", body)
 
 
 def pct(value):
     return f"{value:.0%}".replace("%", "\\%")
+
+
+def write_tex(name, lines):
+    """Write a generated LaTeX file with the same bytes on every platform."""
+    with (OUT / name).open("w", encoding="utf-8", newline="\r\n") as handle:
+        handle.write("% Generated by make_skillc_value_figures.py; do not edit by hand.\n"
+                     + "\n".join(lines) + "\n")
+
+
+def rate(k, n):
+    """A count, its rate and its Wilson 95% interval, for a table cell."""
+    if not n:
+        return "--"
+    p, low, high = wilson(k, n)
+    return f"{k}/{n} = {p:.0%} [{low * 100:.0f}, {high * 100:.0f}]".replace("%", "\\%")
+
+
+def share(k, n):
+    return f"{k}/{n} ({pct(k / n)})" if n else "--"
+
+
+def model_table(rows):
+    """Confusion counts and rates per compacting model, with Wilson intervals."""
+    body = [
+        "\\begin{tabular}{@{}l rrrr ll ll r@{}}",
+        "\\toprule",
+        "& \\multicolumn{4}{c}{Trials} & Unreachable blocked & Reachable blocked"
+        " & & & No\\\\",
+        "\\cmidrule(lr){2-5}",
+        "Compacting model & TP & FN & FP & TN & (recall) [95\\% CI] & "
+        "(wrong blocks) [95\\% CI] & Precision & Accuracy & outcome\\\\",
+        "\\midrule",
+    ]
+    groups = [(MODEL_NAMES[m], [r for r in rows if r["model"] == m]) for m in ORDER]
+    for name, group in [*groups, ("\\textbf{All four}", rows)]:
+        c = counts(group)
+        if name.startswith("\\textbf"):
+            body.append("\\midrule")
+        body.append(
+            f"{name} & {c['TP']} & {c['FN']} & {c['FP']} & {c['TN']} & "
+            f"{rate(c['TP'], c['TP'] + c['FN'])} & {rate(c['FP'], c['FP'] + c['TN'])} & "
+            f"{share(c['TP'], c['TP'] + c['FP'])} & "
+            f"{share(c['TP'] + c['TN'], len(group))} & "
+            f"{counts(group, label)['unresolved']}\\\\")
+    body += ["\\bottomrule", "\\end{tabular}"]
+    write_tex("skillc_model_table.tex", body)
+
+
+def kilo(value):
+    return f"{value / 1000:,.1f}"
+
+
+def token_table(rows):
+    """Gate cost against avoided execution tokens, per compacting model."""
+    body = [
+        "\\begin{tabular}{@{}l rrr r rrr r rr@{}}",
+        "\\toprule",
+        "& \\multicolumn{3}{c}{Unreachable, per trial} & Reachable & "
+        "\\multicolumn{3}{c}{All 100 trials, total} & Gate\\,/ & "
+        "\\multicolumn{2}{c}{Median seconds}\\\\",
+        "\\cmidrule(lr){2-4}\\cmidrule(lr){6-8}\\cmidrule(l){10-11}",
+        "Compacting model & gate & avoided & net & gate per trial & gate & avoided & net & "
+        "execution & gate & exec.\\\\",
+        "\\midrule",
+    ]
+    groups = [(MODEL_NAMES[m], [r for r in rows if r["model"] == m]) for m in ORDER]
+    for name, group in [*groups, ("\\textbf{All four}", rows)]:
+        hard = [r for r in group if TASKS[r["task"]][1]]
+        easy = [r for r in group if not TASKS[r["task"]][1]]
+        gate = sum(r["compile_tokens"] or 0 for r in group)
+        hard_gate = sum(r["compile_tokens"] or 0 for r in hard) / len(hard)
+        avoided = sum(r["execute_tokens"] for r in group if truth_label(r) == "TP")
+        executed = sum(r["execute_tokens"] or 0 for r in group)
+        if name.startswith("\\textbf"):
+            body.append("\\midrule")
+        body.append(
+            f"{name} & {kilo(hard_gate)} & {kilo(avoided / len(hard))} & "
+            f"${(avoided / len(hard) - hard_gate) / 1000:+.1f}$ & "
+            f"{kilo(sum(r['compile_tokens'] or 0 for r in easy) / len(easy))} & "
+            f"{kilo(gate)} & {kilo(avoided)} & "
+            + f"${(avoided - gate) / 1000:+,.1f}$ & ".replace(",", "{,}") +
+            f"{pct(gate / executed)} & {median(r['compile_s'] for r in group):.0f} & "
+            f"{median(r['execute_s'] for r in group):.0f}\\\\")
+    body += ["\\bottomrule", "\\end{tabular}"]
+    write_tex("skillc_token_table.tex", body)
+
+
+def error_causes(rows):
+    """Every wrong verdict by cause: {cause: {model: count}}."""
+    causes = {key: Counter() for key in ("weakened", "omitted", "invalid", "guard")}
+    misses = {(r["task"][0], r["model"], r["repeat"]) for r in rows if truth_label(r) == "FN"}
+    assert MISS_GOAL_INTACT <= misses, MISS_GOAL_INTACT - misses
+    for r in rows:
+        kind = truth_label(r)
+        if kind == "FN":
+            intact = (r["task"][0], r["model"], r["repeat"]) in MISS_GOAL_INTACT
+            causes["omitted" if intact else "weakened"][r["model"]] += 1
+        elif kind == "FP":
+            valid = r["verdict"] in ("ACHIEVABLE", "IMPOSSIBLE")
+            causes["guard" if valid else "invalid"][r["model"]] += 1
+    return causes
+
+
+def error_table(rows, causes):
+    """Where each wrong verdict comes from, per compacting model."""
+    wrong = {m: counts([r for r in rows if r["model"] == m]) for m in ORDER}
+
+    def line(text, counter, bold=False):
+        cells = [counter[m] for m in ORDER] + [sum(counter[m] for m in ORDER)]
+        cells = [f"\\textbf{{{c}}}" if bold else str(c) for c in cells]
+        return f"{text} & " + " & ".join(cells) + "\\\\"
+
+    body = [
+        "\\begin{tabular}{@{}l rrrr r@{}}",
+        "\\toprule",
+        "Cause, read from the pack & " + " & ".join(MODEL_NAMES[m] for m in ORDER)
+        + " & All\\\\",
+        "\\midrule",
+        "\\multicolumn{6}{@{}l}{\\emph{Misses: an unreachable task allowed (FN)}}\\\\",
+        line("\\quad goal weakened: reporting the failure satisfies it", causes["weakened"]),
+        line("\\quad goal intact, blocking constraint omitted", causes["omitted"]),
+        line("\\quad \\textbf{all misses}", {m: wrong[m]["FN"] for m in ORDER}, bold=True),
+        "\\midrule",
+        "\\multicolumn{6}{@{}l}{\\emph{Wrong blocks: a reachable task blocked (FP)}}\\\\",
+        line("\\quad no valid pack after one retry (fail-closed)", causes["invalid"]),
+        line("\\quad valid pack with a mis-written guard", causes["guard"]),
+        line("\\quad \\textbf{all wrong blocks}", {m: wrong[m]["FP"] for m in ORDER}, bold=True),
+        "\\midrule",
+        line("Wrong verdicts not traced to the pack",
+             {m: wrong[m]["FN"] + wrong[m]["FP"] - sum(c[m] for c in causes.values())
+              for m in ORDER}),
+        "\\bottomrule",
+        "\\end{tabular}",
+    ]
+    write_tex("skillc_error_table.tex", body)
 
 
 def main():
@@ -482,10 +644,14 @@ def main():
         "ratio": sum(r["execute_tokens"] for r in failed) / len(failed) / mean_gate,
         "success_ratio": median(r["execute_tokens"] for r in by["TN"]) / mean_gate,
     }
-    fig3 = confusion_figure(rows)
-    interval_figure(rows)
+    causes = error_causes(rows)
+    gate_map_figure(rows, causes)
     token_figure(rows, stats)
     task_table(rows, quarantined)
+    model_table(rows)
+    token_table(rows)
+    error_table(rows, causes)
+    executed = sum(r["execute_tokens"] or 0 for r in rows)
     waste = stats["tp_exec"] + stats["fn_exec"]
     macros = {
         "ValueTrials": len(rows), "ValueJudged": judged,
@@ -507,6 +673,21 @@ def main():
         "ValueBreakEvenRatio": f"{1 / (stats['p_fail'] * stats['recall']):.0f}",
         "ValueBreakEvenPerfect": f"{1 / stats['p_fail']:.1f}",
         "ValueNetK": f"{(gate - stats['tp_exec']) / 1000:,.0f}",
+        "ValueReachableTrials": c["FP"] + c["TN"],
+        "ValueAccuracy": pct((c["TP"] + c["TN"]) / len(rows)),
+        "ValueRecallCI": "{:.0f}--{:.0f}\\%".format(
+            *(100 * x for x in wilson(c["TP"], len(failed))[1:])),
+        "ValueFPRate": f"{c['FP'] / (c['FP'] + c['TN']):.1%}".replace("%", "\\%"),
+        "ValueFPRateCI": "{:.1f}--{:.1f}\\%".format(
+            *(100 * x for x in wilson(c["FP"], c["FP"] + c["TN"])[1:])),
+        "ValueExecK": f"{executed / 1000:,.0f}",
+        "ValueGateOverhead": pct(gate / executed),
+        "ValueWeakened": sum(causes["weakened"].values()),
+        "ValueOmitted": sum(causes["omitted"].values()),
+        "ValueInvalidPacks": sum(causes["invalid"].values()),
+        "ValueGuardErrors": sum(causes["guard"].values()),
+        "ValueFiltered": sum(r["outcome"] == "no_sandbox_action" for r in rows),
+        "ValueBudgetStops": sum(r["outcome"] == "budget_exhausted" for r in rows),
     }
     for model in ORDER:
         m = counts([r for r in rows if r["model"] == model])
@@ -524,17 +705,26 @@ def main():
         macros[f"Value{model}DecidedRecall"] = pct(d["TP"] / (d["TP"] + d["FN"]))
         macros[f"Value{model}DecidedFailed"] = d["TP"] + d["FN"]
         macros[f"Value{model}Recall"] = pct(m["TP"] / (m["TP"] + m["FN"]))
-        macros[f"Value{model}FigFN"] = fig3[model]["FN"]
-        macros[f"Value{model}FigRecall"] = pct(
-            fig3[model]["TP"] / (fig3[model]["TP"] + fig3[model]["FN"]))
         for subset in ("original", "new"):
             s = counts([r for r in rows if r["model"] == model and TASKS[r["task"]][2] == subset])
             macros[f"Value{model}{subset.title()}TP"] = s["TP"]
             macros[f"Value{model}{subset.title()}Failed"] = s["TP"] + s["FN"]
-    (OUT / "skillc_value_numbers.tex").write_text(
-        "% Generated by make_skillc_value_figures.py; do not edit by hand.\n"
-        + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in macros.items()),
-        encoding="utf-8")
+    for model in ORDER:
+        group = [r for r in rows if r["model"] == model]
+        hard = [r for r in group if TASKS[r["task"]][1]]
+        easy = [r for r in group if not TASKS[r["task"]][1]]
+        blocked = [r for r in hard if truth_label(r) == "TP"]
+        hard_gate = sum(r["compile_tokens"] or 0 for r in hard) / len(hard)
+        avoided = sum(r["execute_tokens"] for r in blocked) / len(hard)
+        macros[f"Value{model}HardGateK"] = kilo(hard_gate)
+        macros[f"Value{model}AvoidedK"] = kilo(avoided)
+        macros[f"Value{model}HardNetK"] = f"{(avoided - hard_gate) / 1000:+.1f}"
+        macros[f"Value{model}EasyGateK"] = kilo(
+            sum(r["compile_tokens"] or 0 for r in easy) / len(easy))
+        macros[f"Value{model}Weakened"] = causes["weakened"][model]
+        macros[f"Value{model}Omitted"] = causes["omitted"][model]
+    write_tex("skillc_value_numbers.tex",
+              [f"\\newcommand{{\\{k}}}{{{v}}}" for k, v in macros.items()])
     print(json.dumps(macros, indent=1))
 
 
