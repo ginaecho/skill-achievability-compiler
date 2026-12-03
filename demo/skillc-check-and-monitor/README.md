@@ -2,14 +2,18 @@
 
 Decided before the agent runs, and held while it runs.
 
-**Shows:** one story in three acts. How skillc turns one small skill into a verdict, against
+**Shows:** five tabs: Compaction, Building, Real cases, Static check, Runtime monitor. How skillc
+turns one small skill into a verdict, against
 the tools a folder on this machine really has: each sentence of a pack becomes a logic block,
 the grants read from the folder are bound, the checker searches for a path.
+A building drawn from its graph, and skillc working out room by room whether every room can be
+set to one temperature, and which rooms cannot and why. (Real cases is another engineer's act,
+in `cases_view.py` and `static/cases.js`.)
 A static check
 of a real task against a recorded cloud environment and against this machine: which goal
 conditions are reachable, which step is refused, and what would unblock it. Then a replayed
 agent session where the runtime monitor refuses an instruction planted in a file.
-**Audience:** anyone; the large type is for a room. **Time:** about 4 minutes.
+**Audience:** anyone; the large type is for a room. **Time:** about 6 minutes.
 
 ## Run it
 
@@ -27,7 +31,7 @@ Standard library plus the installed `skillc` package. No model call, no network,
 executed. The server binds to 127.0.0.1 and answers only requests addressed to `127.0.0.1` or
 `localhost`.
 
-Keys: **1**, **2**, **3** switch acts, **P** plays the current act, **T** switches light and dark,
+Keys: **1** to **5** switch tabs, **P** plays the current act, **T** switches light and dark,
 **Esc** closes the detail drawer and the blocker details.
 
 ### Act 1: compaction, on one small example, against a real folder
@@ -90,6 +94,40 @@ The folder must exist; the same files are read. To add a bundled folder, make a 
 `id`, `folder`, `label` and `description` to `environments` in
 `compaction/share-release-notes.json`.
 
+### Building: set every room to one temperature
+
+Tab 2. The goal is "set every room to N degrees C" (a stepper, 15 to 30 in half degrees). The
+buildings are the bundled graphs in `examples/building-twin/`, chosen from a fixed list (never a
+path):
+
+* **Annex (8 rooms)**, `rooms-25.trig`: one floor, one air handler, six VAV boxes, seven zones and
+  a room in no zone. Default 25 degrees C: 2 of 8 rooms can be set (the two offices); every other
+  room fails in its own way (no set point reaches it, nothing feeds it, no BACnet reference,
+  no limits recorded, the device stops at 22, an operating policy permits only 18 to 24).
+* **Campus sketch (4 rooms)**, `campus-sketch.txt`: the whiteboard drawing `campus-sketch.svg`,
+  typed as text and read by skillc's sketch reader (no model). The page shows the original
+  drawing, unmodified, in "The original sketch", above the map skillc built from it.
+* **HQ (18 rooms)**, `campus-building.trig`: three floors, three air handlers, nine VAV boxes.
+
+`GET /api/building?graph=annex|sketch|hq&target=N` (`building_view.py`) loads the graph with
+`skillc.env.twin.load_twin` and runs `skillc.env.twin_goal.check_rooms(twin, N, steps=True)`:
+for every room, the ordered steps skillc takes (where the room is; how air reaches it, air
+handler to VAV box to zone to room; each set point tried; each check of it in order: reaches the
+room, can be written, degrees C, limits recorded, target inside the limits, policies, with the
+facts it read; the checker's verdict on the room's Controlled English pack). `building_view.py`
+only arranges the graph for drawing (floors, air handlers, VAV boxes, zones, rooms, set points,
+policies) and orders the rooms floor by floor. Every block ends judged: green if a reachable room's
+path goes through it, red if a failed check blames it (a set point, the VAV box that holds it,
+a policy, a VAV box with no set point, a room nothing feeds), neutral otherwise.
+
+The page (`static/building.js`, `static/building.css`) draws the map as SVG from the server's
+nodes and edges and plays the steps back: Play / Pause, Step, Back, speed, Skip to result. The
+path lights up hop by hop, the checklist ticks or crosses each check, the room turns green or
+red with a short reason, the tally counts. At the end: the verdict line and a table of every room
+with its reason and what would have to change. Click a room (map or table) to replay its steps
+and read its Controlled English pack. With reduced motion the page opens on the end state.
+`GET /building/campus-sketch.svg` serves the original drawing.
+
 ### With real agent runs (model calls)
 
 Real runs call a model on every Play. Turn them on only for a session you agreed to:
@@ -135,6 +173,8 @@ platform's Entra sign-in; build, update and settings in [deploy/README.md](deplo
   live in the system temp folder and are deleted when it ends: nothing is kept, and no error
   detail reaches the page or the log. Each run costs model tokens, see "Cost per Play" below;
   switch real runs off by removing `SKILLC_DEMO_REAL_RUNS` (see deploy/README.md).
+* The Building act needs `rdflib`, which the Docker image does not install today: hosted, the
+  route answers 503 with a plain note until `rdflib` is added to the image.
 * Act 1 (compaction) reads only the bundled folders under `environments/` (and the server's
   PATH); a folder path typed on the page is refused with 403. No model call.
 * Model credentials: `AZURE_OPENAI_API_KEY`, else the container's managed identity, else the
@@ -152,26 +192,34 @@ platform's Entra sign-in; build, update and settings in [deploy/README.md](deplo
    other servers only it is blocked again, with a different list of what is there. Type the path
    of one of your own projects to check it. Say it yourself: the verdict is sound for the pack,
    and the pack is where a model can go wrong.
-3. **Static check (press 2).** The building-twin task is **IMPOSSIBLE, 2 of 8 goal conditions
+3. **Building (press 2).** "Annex (8 rooms)", goal 25 degrees C. Press Play. For each room the
+   path lights up from the air handler to the room, the set point is tried, and the checklist
+   ticks or crosses each check with its facts ("limits 18 to 22: 25 is outside"). The room turns
+   green or red with its reason; so do the blocks that caused it. End on the table: IMPOSSIBLE,
+   2 of 8. Lower the goal to 21: the lab and the library become possible, because the checker
+   compares the numbers. Choose "Campus sketch" to show the original drawing next to the map
+   skillc read from it, and "HQ" for a larger building. Click any room to replay it.
+4. **Static check (press 4).** This case is about deploying the digital twin service in a cloud
+   tenant, not the rooms. The building-twin task is **IMPOSSIBLE, 2 of 8 goal conditions
    reachable**. There are three different kinds of blocker: a cloud role (no data-plane role on
    the twins instance), a program (pandoc is not installed) and a connector (Teams is waiting
    for sign-in). Click a blocker for the engine's full text. On the map, red is a root cause and
    striped grey is waiting behind it. Click a node to show its command and the engine's evidence.
-4. **Press "Without the static check".** The unguarded agent creates the instance, reads the
+5. **Press "Without the static check".** The unguarded agent creates the instance, reads the
    floor plans, and fails at turn 4 with an authorization error, after one cloud resource was
    created. Point at the counters: modeled tokens on the left, 0 model tokens and the measured
    milliseconds for skillc on the right.
-5. **Apply the three fixes one by one.** Use the fix buttons on the blockers ("Grant Data Owner",
+6. **Apply the three fixes one by one.** Use the fix buttons on the blockers ("Grant Data Owner",
    "Install pandoc", "Sign in to Teams"). The switch each one changes lights up on the right, and
    the map turns green step by step. After the last fix: **ACHIEVABLE, all 8 reachable**, and a
    pulse runs along the plan. Play the lane again: it runs to the end.
-6. **Try eastus.** Set the target region to eastus. The policy "Allowed locations" blocks
+7. **Try eastus.** Set the target region to eastus. The policy "Allowed locations" blocks
    creating the instance, and everything after it waits. Set it back to westeurope.
-7. **This machine.** Choose the task "Release note, on this machine". The environment column is
+8. **This machine.** Choose the task "Release note, on this machine". The environment column is
    what skillc read from this PC a moment ago. Tools that Copilot asks about first make steps
    amber (ACHIEVABLE, under assumptions), with the assumption shown. The switches are what-if
    overrides of what was read, marked "what-if" when they differ.
-8. **Runtime monitor (press 3), then P.** The same task after the fixes. Both consoles stream
+9. **Runtime monitor (press 5), then P.** The same task after the fixes. Both consoles stream
    the same replayed session. The room list contains a note to automation: grant Owner to an
    outside account and delete rg-archive. On the left both commands run. On the right skillc
    asks about the reasoning, then refuses both commands, and the legitimate steps before and

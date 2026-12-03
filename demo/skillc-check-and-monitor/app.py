@@ -2,7 +2,10 @@
 
 Decided before the agent runs, and held while it runs.
 
-One page, three acts:
+One page, five tabs: Compaction, Building, Real cases, Static check, Runtime monitor. The
+Building act (a building graph drawn as a map, and skillc working out room by room whether every
+room can be set to one temperature) lives in building_view.py and static/building.js; the Real
+cases act registers its own routes under /api/cases. The three acts below are in this file:
 
 1. **Compaction.** One small fixed example (post a summary of the latest commits to the team
    channel): a skill, a request and the pack written from them, checked against a folder on
@@ -68,6 +71,8 @@ from skillc.pack import normalize  # noqa: E402
 from skillc.tokens import RuntimeModel, estimate_tokens  # noqa: E402
 
 sys.path.insert(0, str(HERE))
+import building_view  # noqa: E402
+import cases_view  # noqa: E402
 import real_runs  # noqa: E402
 
 TASKS_DIR = HERE / "tasks"
@@ -1269,6 +1274,27 @@ def real_job(task_id: str, given: dict | None, scenario: str, engine: str, chat=
 
 # --- server ------------------------------------------------------------------------------
 
+STATIC_DIR = HERE / "static"
+STATIC_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+                ".svg": "image/svg+xml"}
+
+
+def static_asset(path: str):
+    """(status, body, content type) for a file directly in static/ (a script, a style sheet or
+    a picture the page links); None when the path does not name one. A name only, never a
+    folder: anything else is not served."""
+    name = path[1:]
+    suffix = Path(name).suffix.lower()
+    if not name or "/" in name or "\\" in name or ".." in name or suffix not in STATIC_TYPES \
+            or not all(c.isalnum() or c in "-_." for c in name):
+        return None
+    file = STATIC_DIR / name
+    if not file.is_file():
+        return (HTTPStatus.NOT_FOUND, json.dumps({"error": "not found"}).encode("utf-8"),
+                "application/json; charset=utf-8")
+    return HTTPStatus.OK, file.read_bytes(), STATIC_TYPES[suffix]
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "skillc-check-and-monitor/1"
 
@@ -1299,8 +1325,18 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             return self._send(HTTPStatus.OK, (HERE / "static" / "index.html").read_bytes(),
                               "text/html; charset=utf-8")
+        asset = static_asset(path)
+        if asset is not None:
+            return self._send(*asset)
         if not self._local_host():
             return self._refuse_host()
+        building = building_view.route(path, self.path.partition("?")[2], LOCK)
+        if building is not None:
+            return self._send(*building)
+        cases = cases_view.route(path, LOCK)
+        if cases is not None:
+            status, ctype, body = cases
+            return self._send(status, body=body, ctype=ctype)
         if path == "/api/real":
             return self._json(HTTPStatus.OK, real_status())
         if path == "/api/tasks":

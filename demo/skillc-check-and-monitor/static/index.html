@@ -616,10 +616,22 @@ footer .keys { color: var(--faint); }
   .cards5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .brand span { display: none; }
 }
+@media (max-width: 1450px) {
+  .stepper button { padding: 0.5rem 0.8rem; gap: 0.45rem; }
+}
+@media (max-width: 900px) {
+  .stepper { max-width: 100%; overflow-x: auto; }
+  .stepper button { padding: 0.45rem 0.6rem; font-size: 0.9rem; white-space: nowrap; }
+  .stepper button .n { width: 1.45rem; height: 1.45rem; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 </style>
+<link rel="stylesheet" href="building.css">
+<link rel="stylesheet" href="cases.css">
+<script src="building.js" defer></script>
+<script src="cases.js" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -657,10 +669,12 @@ footer .keys { color: var(--faint); }
       <span>Decided before the agent runs, and held while it runs.</span>
     </div>
   </div>
-  <nav class="stepper" aria-label="Acts" title="Keys: 1, 2, 3 switch acts; P plays; T changes the theme; Esc closes">
-    <button data-act="1"><span class="n">1</span>Compaction</button>
-    <button data-act="2"><span class="n">2</span>Static check</button>
-    <button data-act="3"><span class="n">3</span>Runtime monitor</button>
+  <nav class="stepper" aria-label="Acts" title="Keys: 1 to 5 switch tabs; P plays; T changes the theme; Esc closes">
+    <button data-act="1" data-section="act1"><span class="n">1</span>Compaction</button>
+    <button data-act="2" data-section="act-building"><span class="n">2</span>Building</button>
+    <button data-act="3" data-section="act-cases"><span class="n">3</span>Real cases</button>
+    <button data-act="4" data-section="act2"><span class="n">4</span>Static check</button>
+    <button data-act="5" data-section="act3"><span class="n">5</span>Runtime monitor</button>
   </nav>
   <div class="tools">
     <button class="iconbtn" id="theme" title="Light or dark theme (T)" aria-label="Toggle theme"><svg width="20" height="20"><use href="#g-sun"/></svg></button>
@@ -728,9 +742,18 @@ footer .keys { color: var(--faint); }
     </div>
   </section>
 
-  <!-- ================= ACT 2 ================= -->
-  <section class="act" id="act2" aria-label="Act 2: static check">
-    <div class="act-head"><h1>Static check</h1><p>Before the agent runs: what this environment lets it reach, and what would unblock the rest.</p></div>
+  <!-- ================= BUILDING (static/building.js, building.css) ================= -->
+  <section class="act" id="act-building" aria-label="Building: set every room to one temperature">
+    <div class="act-head"><h1>Building</h1><p>Can every room be set to one temperature? skillc reads the building's graph and works it out, room by room.</p></div>
+    <div id="building-root"><p class="faint">Loading the building...</p></div>
+  </section>
+
+  <!-- ================= REAL CASES (static/cases.js, cases.css; another engineer's) ================= -->
+  <section class="act" id="act-cases" aria-label="Real cases"><div id="cases-root"></div></section>
+
+  <!-- ================= STATIC CHECK ================= -->
+  <section class="act" id="act2" aria-label="Static check: deploying a digital twin service in a cloud tenant">
+    <div class="act-head"><h1>Static check: deploying a digital twin service</h1><p>Before the agent runs: can it deploy an Azure Digital Twins service in a (made-up) cloud tenant? What the environment lets it reach, and what would unblock the rest. This case is about the cloud service, not the rooms of a building.</p></div>
     <div class="task-bar">
       <div class="seg" id="task-seg" role="group" aria-label="Task"></div>
       <button class="btn ghost small" id="reread" hidden><svg width="16" height="16"><use href="#g-refresh"/></svg>Read this machine again</button>
@@ -811,7 +834,7 @@ footer .keys { color: var(--faint); }
   </section>
 
   <!-- ================= ACT 3 ================= -->
-  <section class="act" id="act3" aria-label="Act 3: runtime monitor">
+  <section class="act" id="act3" aria-label="Runtime monitor">
     <div class="act-head"><h1>Runtime monitor</h1><p>While the agent runs, skillc checks every reasoning step and tool call before it runs.</p></div>
     <div class="a3-head">
       <div class="check-note" id="a3-pre"></div>
@@ -851,7 +874,7 @@ footer .keys { color: var(--faint); }
     Replayed: the agent sessions.
     <span id="foot-calls">No model is called. Nothing is executed.</span>
     <span id="foot-hosted" hidden>This is the hosted demo: real agent runs and the "this machine" task need the demo on your own computer.</span>
-    <span class="keys">Keys: 1 2 3, P, T, Esc.</span></p>
+    <span class="keys">Keys: 1 to 5 switch tabs, P plays, T theme, Esc closes.</span></p>
 </footer>
 
 <script>
@@ -888,12 +911,20 @@ function toggleTheme() {
 try { const t = localStorage.getItem("cm-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) { /* ignore */ }
 
 /* ---------------- acts ---------------- */
+/* Tabs: 1 Compaction (act1), 2 Building (act-building), 3 Real cases (act-cases),
+   4 Static check (act2), 5 Runtime monitor (act3). S.act holds the section id. */
+const TABS = {1: "act1", 2: "act-building", 3: "act-cases", 4: "act2", 5: "act3"};
 function setAct(n) {
-  S.act = n;
-  $$(".act").forEach(a => a.classList.toggle("on", a.id === "act" + n));
-  $$(".stepper button").forEach(b => b.setAttribute("aria-current", +b.dataset.act === n ? "step" : "false"));
+  const id = TABS[n] || "act1";
+  S.act = id;
+  $$(".act").forEach(a => a.classList.toggle("on", a.id === id));
+  $$(".stepper button").forEach(b => b.setAttribute("aria-current", b.dataset.section === id ? "step" : "false"));
   closeDrawer();
-  if (n === 3 && !S.monitor) loadMonitor();
+  if (id === "act3" && !S.monitor) loadMonitor();
+  try {
+    if (id === "act-building" && window.SkillcBuilding) window.SkillcBuilding.show();
+    if (id === "act-cases" && window.SkillcCases) window.SkillcCases.show();
+  } catch (e) { console.error(e); }
   window.scrollTo({top: 0, behavior: REDUCED ? "auto" : "smooth"});
 }
 const CHIP = {ACHIEVABLE: "ok", IMPOSSIBLE: "bad", ACHIEVABLE_UNDER_ASSUMPTIONS: "warn", HELD: "ok", CHECK: "bad"};
@@ -2010,10 +2041,20 @@ document.addEventListener("keydown", ev => {
   const tag = (ev.target.tagName || "").toLowerCase();
   if (tag === "input" || tag === "textarea" || tag === "select") return;
   if (ev.key === "Escape") { closePop(); return closeDrawer(); }
-  if (ev.key === "1" || ev.key === "2" || ev.key === "3") return setAct(+ev.key);
+  if (/^[1-5]$/.test(ev.key)) return setAct(+ev.key);
   if (ev.key === "t" || ev.key === "T") return toggleTheme();
-  if (ev.key === "p" || ev.key === "P") { if (S.act === 1) playFlow(); else if (S.act === 2) playLane(); else if (S.act === 3) playMonitor(); }
+  if (ev.key === "p" || ev.key === "P") {
+    if (S.act === "act1") playFlow();
+    else if (S.act === "act-building" && window.SkillcBuilding) window.SkillcBuilding.togglePlay();
+    else if (S.act === "act2") playLane();
+    else if (S.act === "act3") playMonitor();
+  }
 });
+
+/* Shared with the acts in their own files (building.js, cases.js). The theme tokens are the
+   CSS variables at the top of this page. */
+window.SkillcDemo = {api, esc, $, $$, NS, REDUCED, sleep, fmt, toggleTheme,
+  isDark: () => (document.documentElement.dataset.theme || (systemDark() ? "dark" : "light")) === "dark"};
 
 (async function init() {
   try {
