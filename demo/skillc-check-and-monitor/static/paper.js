@@ -31,6 +31,7 @@
   /* ---------------- shared pieces ---------------- */
   const icon = (id, size) => `<svg width="${size}" height="${size}" aria-hidden="true"><use href="#${id}"/></svg>`;
   function origin(o) {
+    return "";   /* origin labels are not shown on this page; the data still carries them */
     if (!o) return "";
     if (o.kind === "computed") return `<span class="fg-origin computed" title="computed now by ${esc(o.by)}"><b>computed now</b> <small>by ${esc(o.by)}</small></span>`;
     if (o.kind === "recorded") return `<span class="fg-origin recorded" title="recorded in ${esc(o.file)}"><b>recorded${o.date ? " " + esc(o.date) : ""}</b> <small>${esc(o.file)}</small></span>`;
@@ -564,8 +565,10 @@
         <dl class="fg-facts">${w.facts.map(f => `<div class="fg-fact-row"><dt>${esc(f.term)}</dt><dd><code>${esc(f.value)}</code>${f.note ? ` <span class="fg-fnote">${esc(f.note)}</span>` : ""} ${origin(f.origin)}</dd></div>`).join("")}</dl>
         <p class="fg-org">${origin(w.origin)}</p>
       </div>
-      <div class="fg-why-code">
-        <div class="fg-src-head"><h3>/inputs/providers.py, ${esc(inp.line_count)} lines</h3>
+    </div>`;
+    const pyEl = logicRoot.querySelector("#fg-pyfile");
+    if (pyEl) pyEl.innerHTML = `<div class="fg-why-code fg-py-own">
+        <div class="fg-src-head"><h3>/inputs/providers.py, all ${esc(inp.line_count)} lines</h3>
           <div class="seg small" role="group" aria-label="Lines of the input file shown">
             <button type="button" data-inv="whole" aria-pressed="true">Whole file</button>
             <button type="button" data-inv="short" aria-pressed="false">Lines ${esc(inp.short[0])} to ${esc(inp.short[1])}</button></div></div>
@@ -573,8 +576,7 @@
         <div class="fg-code fg-incode fg-py" id="fg-in-box" role="region" tabindex="0"></div>
         <p class="fg-codekey"><span class="fg-k-del">− line ${esc(inp.line)}, as it is</span> <span class="fg-k-ins">+ what the request wants it to become</span></p>
         <p class="fg-org">${origin(inp.origin)}</p>
-      </div>
-    </div>`;
+      </div>`;
     renderInput();
   }
 
@@ -597,6 +599,7 @@
       </div>
       <section class="card fg-sec" id="fg-cn-sec" aria-labelledby="fg-h0"><h2 id="fg-h0">The worked example: a real skill, step by step</h2><div class="fg-concepts" id="fg-cn"></div></section>
       <section class="card fg-sec" id="fg-why-sec" aria-labelledby="fg-hw" tabindex="-1"><h2 id="fg-hw">Why this request</h2><div id="fg-why"></div></section>
+      <section class="card fg-sec" id="fg-py-sec" aria-labelledby="fg-hpy" tabindex="-1"><h2 id="fg-hpy">The Python file the request asks to fix, complete</h2><div id="fg-pyfile"></div></section>
       <section class="card fg-sec" id="fg-src-sec" aria-labelledby="fg-h1"><h2 id="fg-h1"><span class="sn">1</span>The source text, in full</h2><div class="fg-srcs" id="fg-srcs"></div></section>
       <div class="fg-mid">
         <section class="card fg-sec" id="fg-tr-sec" aria-labelledby="fg-h2" tabindex="-1"><h2 id="fg-h2"><span class="sn">2</span>Translation: each pack sentence becomes one formal object</h2><div id="fg-tr"></div></section>
@@ -791,14 +794,12 @@
     if (!el) return;
     if (L.pack === "compare") { el.innerHTML = compareHTML(); return; }
     const p = P();
-    el.innerHTML = `<div class="fg-tr-head"><p class="fg-pack-title"><b>${esc(p.label)}</b> ${esc(p.title)} ${origin(p.origin)}</p>
-      <p class="fg-mapnote">${esc(S.data.mapping_note)} ${origin({kind: "demo", note: "the mapping from text to pack sentence"})}</p>
-      <div class="wkey fg-key"><span class="fg-w k-tool">tool</span> <span class="fg-w k-grant">needs</span> → grant fact <span class="fg-w k-req">requires</span> → guard fact <span class="fg-w k-add">adds</span> → add-list <span class="fg-bot">⊥</span> grant missing <span class="fg-amber">amber</span> weakens the goal</div></div>
+    el.innerHTML = `<div class="fg-tr-head"><p class="fg-pack-title"><b>${esc(p.label)}</b> ${esc(p.title)} ${origin(p.origin)}</p></div>
       <div class="fg-table" role="list">
         <div class="fg-row fg-thead" aria-hidden="true"><div class="fg-c">Pack sentence</div><div class="fg-c">Formal object</div><div class="fg-c">Used by rule</div></div>
         ${p.sentences.map((s, i) => rowHTML(s, i, p, true)).join("")}
       </div>
-      <p class="fg-foot">Tool and fact names are shortened in the formal column; hover a name for the full one. The formal objects are ${origin(p.sentences[0].formal_origin)}</p>`;
+`;
   }
   function compareHTML() {
     const [a, b] = S.data.packs;
@@ -938,7 +939,7 @@
     const items = searchItems(p);
     el.innerHTML = `<div class="fg-state" id="fg-state"></div>
       <ol class="fg-steps">${items.map((it, j) => `<li class="fg-step ${it.cls}" data-sj="${j}"><div class="fg-step-h"><b>${it.head}</b><span class="fg-step-r">${it.rules}</span></div>${it.body}</li>`).join("")}</ol>
-      <p class="fg-foot">${origin(p.search.origin)}</p>`;
+`;
   }
   function renderState(shown) {
     const el = logicRoot.querySelector("#fg-state");
