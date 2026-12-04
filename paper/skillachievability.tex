@@ -2219,6 +2219,94 @@ interleaving rules and \textsc{G-Goal-F} are needed only to compare a protocol
 with a running session, where roles that do not depend on each other can act
 in any order.
 
+\paragraph{The label $\Lambda$.}
+$\Lambda$ is the name of \emph{one step}. It has one of two forms. The form
+$\mathsf p\,\ell\,\mathsf q$ is a message step: \emph{$\mathsf p$ sends the
+label $\ell$ to $\mathsf q$}. The form $a@\mathsf p$ is a tool step:
+\emph{$\mathsf p$ uses the tool $a$}. The roles that take part in the step are
+written $\prt\Lambda$: $\{\mathsf p,\mathsf q\}$ for a message and
+$\{\mathsf p\}$ for a tool use.
+
+\paragraph{Head rules and interleaving rules.}
+A protocol is written as one sequence, so its text always puts one construct
+first. We call this first construct the \emph{head}. The difference between
+the two groups of rules is which step they take.
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item A \emph{head} rule (\textsc{G-Comm-E}, \textsc{G-Act-E}) takes the head
+itself. The head disappears, and the protocol continues with what was written
+after it.
+\item An \emph{interleaving} rule (\textsc{G-Comm-I}, \textsc{G-Act-I}) takes
+a step that is written \emph{after} the head, and leaves the head where it
+is. This is what \emph{a step that comes later in the protocol} means: later
+in the text, but done first in the run.
+\end{itemize}
+The interleaving rules exist because the text fixes one order, while agents
+that do not depend on each other act in any order. An interleaving rule is
+allowed only when the roles of the later step are different from the roles of
+the head. One role always does its own steps in the written order.
+
+\paragraph{Example for \textsc{G-Act-E} and \textsc{G-Act-I}.}
+Take a protocol with two roles, a $\mathsf{booker}$ and an $\mathsf{auditor}$:
+\[
+G=\mathsf{search}@\mathsf{booker}.\ \ \mathsf{log}@\mathsf{auditor}.\ \ \End
+\]
+The head is $\mathsf{search}@\mathsf{booker}$. The text says that the booker
+searches first and the auditor writes a log entry second. The two agents do
+not wait for each other, so in a real run either can act first.
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item \textsc{G-Act-E} takes the head: the booker searches. The step is
+$\Lambda=\mathsf{search}@\mathsf{booker}$, and the protocol becomes
+$\mathsf{log}@\mathsf{auditor}.\ \End$.
+\item \textsc{G-Act-I} takes the later step first: the auditor logs. The step
+is $\Lambda=\mathsf{log}@\mathsf{auditor}$, and the protocol becomes
+$\mathsf{search}@\mathsf{booker}.\ \End$. The head
+$\mathsf{search}@\mathsf{booker}$ is still there; only the log step is gone.
+The rule is allowed because the role of $\Lambda$ is the auditor and the role
+of the head is the booker:
+$\prt\Lambda\cap\{\mathsf{booker}\}=\{\mathsf{auditor}\}\cap\{\mathsf{booker}\}=\emptyset$.
+\end{itemize}
+If the protocol were
+$\mathsf{search}@\mathsf{booker}.\ \mathsf{book}@\mathsf{booker}.\ \End$,
+\textsc{G-Act-I} would not apply: both steps belong to the booker, so the
+booker must search before it books.
+
+\paragraph{Example for \textsc{G-Comm-E} and \textsc{G-Comm-I}.}
+Now the head is a message with a choice, and the auditor logs in both
+branches:
+\[
+G=\mathsf{planner}{\to}\mathsf{booker}:
+\left\{\begin{array}{@{}l@{\ \ }l@{}}
+\mathsf{go}.   & \mathsf{log}@\mathsf{auditor}.\ \ \mathsf{book}@\mathsf{booker}.\ \ \End\\[2pt]
+\mathsf{stop}. & \mathsf{log}@\mathsf{auditor}.\ \ \End
+\end{array}\right\}
+\]
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item \textsc{G-Comm-E} takes the head: the planner sends $\mathsf{go}$. The
+step is $\Lambda=\mathsf{planner}\,\mathsf{go}\,\mathsf{booker}$, and the
+protocol becomes the chosen branch,
+$\mathsf{log}@\mathsf{auditor}.\ \mathsf{book}@\mathsf{booker}.\ \End$. The
+other branch is dropped.
+\item \textsc{G-Comm-I} takes the later step first: the auditor logs before
+the planner has sent anything. The step is
+$\Lambda=\mathsf{log}@\mathsf{auditor}$. The message stays as the head, and
+the log step is removed from \emph{every} branch:
+\[
+\mathsf{planner}{\to}\mathsf{booker}:
+\left\{\begin{array}{@{}l@{\ \ }l@{}}
+\mathsf{go}.   & \mathsf{book}@\mathsf{booker}.\ \ \End\\[2pt]
+\mathsf{stop}. & \End
+\end{array}\right\}
+\]
+\end{itemize}
+\textsc{G-Comm-I} has two conditions, and the example shows why. First, the
+auditor is not the planner and not the booker, so the auditor takes no part in
+the head. Second, \emph{every} branch must offer the same step $\Lambda$. The
+auditor does not see the message from the planner to the booker, so it does
+not know which branch is chosen. It can act early only if it does the same
+thing in all branches. If the $\mathsf{stop}$ branch had no log step, the
+auditor could not log before the choice, and \textsc{G-Comm-I} would not
+apply.
+
 The extraction (head) rules
 \textsc{G-Comm-E}/\textsc{G-Act-E}/\textsc{G-Goal-E} give the $\Lambda$-erased
 reduction $(G,W)\reach(G',W')$ that the achievability judgment below uses; the
