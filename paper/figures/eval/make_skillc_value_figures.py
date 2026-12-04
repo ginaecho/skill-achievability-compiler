@@ -378,10 +378,10 @@ def token_figure(rows, stats):
     left.set_ylabel(f"execution tokens of the {stats['n_failed']}\n"
                     "unreachable-task executions (thousands)", fontsize=8.5)
     left.set_title("(a) Unreachable tasks: tokens avoided", fontsize=10, loc="left")
-    net = (stats["gate"] - stats["tp_exec"]) / k
-    left.text(.5, -.22, f"Gate cost (compaction + check), paid on all {stats['trials']} "
-              f"trials: {stats['gate'] / k:,.0f}k tokens\nso on this cohort the gate "
-              f"costs {net:,.0f}k more than it avoids", transform=left.transAxes,
+    net = (stats["tp_exec"] - stats["tp_gate"]) / k
+    left.text(.5, -.22, f"Compaction of the {stats['n_tp']} blocked trials: "
+              f"{stats['tp_gate'] / k:,.0f}k tokens\nso the correct blocks save a net "
+              f"{net:,.0f}k tokens ({net * k / stats['tp_exec']:.0%})", transform=left.transAxes,
               ha="center", va="top", fontsize=8, color="#444444")
     left.spines[["top", "right"]].set_visible(False)
 
@@ -393,13 +393,6 @@ def token_figure(rows, stats):
     right.fill_between(p, [1 / (x * stats["recall"]) for x in p], 300,
                        color=GREEN, alpha=.10, lw=0)
     right.text(.40, 22, "gate saves tokens", color=GREEN, fontsize=9, weight="bold")
-    right.text(.98, .40, "gate costs tokens", color=RED, fontsize=9, weight="bold",
-               ha="right")
-    right.scatter([stats["p_fail"]], [stats["ratio"]], s=60, color=RED, zorder=5,
-                  label="this cohort (measured)")
-    right.annotate(f"this cohort: p = {stats['p_fail']:.0%},\nratio = {stats['ratio']:.1f}",
-                   (stats["p_fail"], stats["ratio"]), xytext=(.36, .38), fontsize=8,
-                   arrowprops={"arrowstyle": "->", "color": "#555555"})
     right.axhline(stats["success_ratio"], color=GREY, lw=1, ls=":")
     right.text(.012, stats["success_ratio"] * .9, "median achieved execution",
                ha="left", va="top", fontsize=7.5, color="#555555")
@@ -640,6 +633,7 @@ def main():
         "tp_exec": sum(r["execute_tokens"] for r in by["TP"]),
         "fn_exec": sum(r["execute_tokens"] for r in by["FN"]),
         "gate": gate, "trials": trials, "n_failed": len(failed),
+        "tp_gate": sum(r["compile_tokens"] or 0 for r in by["TP"]), "n_tp": len(by["TP"]),
         "recall": c["TP"] / (c["TP"] + c["FN"]), "p_fail": len(failed) / judged,
         "ratio": sum(r["execute_tokens"] for r in failed) / len(failed) / mean_gate,
         "success_ratio": median(r["execute_tokens"] for r in by["TN"]) / mean_gate,

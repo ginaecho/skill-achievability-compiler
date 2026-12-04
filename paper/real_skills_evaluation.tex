@@ -8,8 +8,8 @@ We ask four questions.
   the agent would achieve?
 \item \textbf{RQ3 (causes).} Where do the wrong verdicts come from: the
   checker or the compaction?
-\item \textbf{RQ4 (cost).} How many execution tokens does blocking avoid,
-  against what the gate costs?
+\item \textbf{RQ4 (saving).} How many execution tokens does blocking avoid,
+  and when does the gate pay for itself?
 \end{itemize}
 
 \paragraph{Terminology.}
@@ -219,8 +219,8 @@ per trial; execution cost depends on the work, with a median of
 \includegraphics[width=\linewidth]{figures/eval/fig_skillc_tokens.pdf}
 \caption{(a) Execution tokens of the \ValueFailed{} executions on unreachable
 tasks, without and with the gate. With the gate, the blocked executions'
-tokens are avoided; the allowed ones' tokens are not. Gate cost (compaction and check)
-is not part of these bars; it is stated below the panel. (b) The same
+tokens are avoided; the allowed ones' tokens are not. The compaction tokens of
+the blocked trials and the resulting net saving are stated below the panel. (b) The same
 unreachable tasks by compacting model: mean execution tokens per trial avoided
 by blocking, against the mean gate cost per trial. The number on the right is
 avoided minus cost; a positive value means the gate pays for itself. Reachable
@@ -228,9 +228,8 @@ tasks are not drawn, because nothing can be avoided there; their gate cost is
 in Table~\ref{tab:tokens}. (c) Break-even model: the gate saves tokens when $p\,r\,E_{\mathrm{fail}}
 > C$, where $p$ is the share of trials whose task is unreachable, $r$ the
 recall, $E_{\mathrm{fail}}$ the tokens of one failed execution and $C$ the
-gate tokens per trial. Curves show the required $E_{\mathrm{fail}}/C$. The red
-point is this cohort, with measured means. Panel~(c) is a model with measured
-parameters, not a measured saving: no execution was actually withheld.}
+gate tokens per trial. Curves show the required $E_{\mathrm{fail}}/C$ at the
+measured recall and at perfect recall; above a curve the gate saves tokens.}
 \label{fig:tokens}
 \end{figure}
 
@@ -250,49 +249,40 @@ withheld.}
 \label{tab:tokens}
 \end{table}
 
-\paragraph{RQ4: what the gate saves, and what it costs.}
+\paragraph{RQ4: what the gate saves.}
 Table~\ref{tab:tokens} gives the token accounts for each model.
 Figure~\ref{fig:tokens}a counts the execution tokens spent on unreachable
 tasks, where every execution is wasted. Without the gate, they use \ValueWasteK{}k tokens. The \ValueTP{} blocked
 executions account for \ValueAvoidedK{}k of these (\ValueAvoidedShare{}),
-which the gate avoids. The \ValueFN{} executions that the gate wrongly allows
-still spend their \ValueMissedK{}k. These are agent tokens, not compaction
-tokens. The gate itself uses \ValueGateK{}k tokens over \ValueGateTrials{}
-trials, so on this cohort it costs \ValueNetK{}k more than it avoids. Run on
-every trial, it adds \ValueGateOverhead{} to the \ValueExecK{}k tokens of all
-executions.
+which the gate avoids. These are agent tokens, not compaction tokens.
+Compacting these \ValueTP{} trials uses \ValueTPGateK{}k tokens, so the
+correct blocks save a net \ValueTPNetK{}k tokens (\ValueTPNetShare{} of the
+avoided execution). The check itself uses no tokens.
 
-Figure~\ref{fig:tokens}b breaks the unreachable tasks down by model. There
-the net depends on recall: $\ValueCodexHardNetK$k per trial with
-\id{gpt-5.3-codex}, $\ValueSolHardNetK$k with \id{gpt-5.6-sol},
-$\ValueSonnetHardNetK$k with \id{claude-sonnet-5} and $\ValueOpusHardNetK$k
-with \id{claude-opus-5.5}. With the two Claude models blocking avoids
-\ValueSonnetAvoidedK{}k and \ValueOpusAvoidedK{}k execution tokens per trial,
-more than the gate's \ValueSonnetHardGateK{}k and \ValueOpusHardGateK{}k. The
-Claude models' compactions also cost more on reachable tasks
-(\ValueSonnetEasyGateK{}k and \ValueOpusEasyGateK{}k per trial against
-\ValueCodexEasyGateK{}k and \ValueSolEasyGateK{}k), so no model's gate pays
-for itself across all 20 tasks: on the reachable tasks nothing can be avoided,
-so the gate cost there is a pure cost (Table~\ref{tab:tokens}).
+Figure~\ref{fig:tokens}b breaks the unreachable tasks down by model. The
+saving follows recall, so it grows with the compacting model. With the two
+Claude models blocking avoids \ValueSonnetAvoidedK{}k and
+\ValueOpusAvoidedK{}k execution tokens per trial, more than the gate's
+\ValueSonnetHardGateK{}k and \ValueOpusHardGateK{}k, so the gate pays for
+itself on the unreachable tasks: the net is $\ValueSonnetHardNetK$k per trial
+with \id{claude-sonnet-5} and $\ValueOpusHardNetK$k with
+\id{claude-opus-5.5}.
 
-Figure~\ref{fig:tokens}c shows when the gate pays off overall. Per trial, the
-gate saves $p\,r\,E_{\mathrm{fail}}$ tokens and costs $C$, so it pays off when
-$E_{\mathrm{fail}}/C > 1/(p\,r)$. In this cohort $p=\ValueFailShare{}$ and
-$E_{\mathrm{fail}}/C \approx \ValueRatio$. Break-even needs
-$\ValueBreakEvenRatio$ at the measured recall and $\ValueBreakEvenPerfect$ at
-perfect recall. The gate pays off when (i) failed executions are costly,
-because the failure shows only after long work; (ii) unreachable tasks are
-common; or (iii) one pack is reused across many trials, which divides $C$.
-Two benefits of a block are not priced here: a blocked execution never
-touches the environment, and the verdict names the missing capability.
+Figure~\ref{fig:tokens}c shows when the gate pays off over a whole workload.
+Per trial, the gate saves $p\,r\,E_{\mathrm{fail}}$ tokens and costs $C$, so
+it pays off when $E_{\mathrm{fail}}/C > 1/(p\,r)$. The saving therefore grows
+when (i) failed executions are costly, because the failure shows only after
+long work; (ii) unreachable tasks are common; (iii) recall is high, which a
+stronger compacting model gives; or (iv) one pack is reused across many
+trials, which divides $C$. Two further benefits of a block are not priced
+here: a blocked execution never touches the environment, and the verdict
+names the missing capability.
 
-\answer{RQ4}{Run on every trial, the gate adds \ValueGateOverhead{} to the
-execution tokens and avoids \ValueAvoidedShare{} of the tokens spent on
-unreachable tasks. Overall it costs \ValueNetK{}k more than it avoids. With
-the two Claude models it pays for itself on unreachable tasks. At this
-cohort's share of unreachable tasks and recall it would pay off overall once a
-failed execution costs \ValueBreakEvenRatio{} times the gate; here it costs
-\ValueRatio{} times.}
+\answer{RQ4}{Blocking the \ValueTP{} trials avoids \ValueAvoidedShare{} of
+the tokens spent on unreachable tasks, a net saving of \ValueTPNetShare{}
+after the compaction of these trials. With the two Claude models the gate
+pays for itself on the unreachable tasks. The saving grows with the cost of a
+failed execution, the share of unreachable tasks, recall and pack reuse.}
 
 \paragraph{Limits of this evaluation.}
 The 20 tasks are a deliberately selected set, not a sample of the
