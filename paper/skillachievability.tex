@@ -546,22 +546,56 @@ booleans, and quantifier-free linear integer arithmetic. The formal syntax and
 semantics are given in Appendices~\ref{app:syntax}--\ref{app:semantics}.
 
 \paragraph{Verification signals.}
-The checker uses three static signals:
+A \emph{signal} is one kind of evidence that the checker reads from the pack
+and the environment. The checker uses three signals. Each signal answers one
+question, and each has a failing result and a passing result.
+
+\begin{description}\setlength{\itemsep}{2pt}
+\item[Signal 1: tools.] \emph{Does the agent have every tool that the goal
+needs, and can those tools produce the facts of the goal?}\\
+The checker reads the tools that the environment provides and the effects
+that $\Gamma$ declares for them. It computes which facts the available tools
+can ever make true (\emph{capability reachability}).\\
+Fails with: the \emph{missing capability}, for example \emph{no tool can send
+the confirmation}.\\
+Passes with: a \emph{witness action} for each fact of the goal, that is, a
+tool that makes the fact true.
+
+\item[Signal 2: coordination.] \emph{Do the roles agree on who sends what to
+whom, and in which order?}\\
+The checker reads the global protocol $G$ and the behaviour of each role. It
+checks that each role does what the protocol says (\emph{global protocol
+conformance}).\\
+Fails with: the \emph{protocol mismatch}, for example \emph{the planner waits
+for a message that the worker never sends}.\\
+Passes with: a \emph{conformant protocol}.
+
+\item[Signal 3: goal and numeric constraints.] \emph{Is there a sequence of
+steps that satisfies every guard on the way and ends in a state where the goal
+formula holds?}\\
+The checker reads the goal $\gphi$, the guards of the tools, and the numeric
+constraints on costs and other values. It searches the steps from $W_0$ and
+uses a solver for the formulas (\emph{logical reachability}).\\
+Fails with: the \emph{blocked guard}, for example \emph{the booking tool needs
+a fare under 500, and no available fare is under 500}.\\
+Passes with: a \emph{model}, that is, values for the facts and numbers that
+satisfy the goal.
+\end{description}
+
 \begin{center}\small
-\begin{tabular}{@{}p{.25\linewidth}p{.31\linewidth}p{.36\linewidth}@{}}
+\begin{tabular}{@{}p{.24\linewidth}p{.20\linewidth}p{.24\linewidth}p{.22\linewidth}@{}}
 \toprule
-\textbf{Signal} & \textbf{Role} & \textbf{Output}\\
+\textbf{Signal} & \textbf{Read from} & \textbf{Fails with} & \textbf{Passes with}\\
 \midrule
-tool availability and effects & capability reachability & missing capability
-or witness action\\
-coordination structure & global protocol conformance & protocol mismatch or
-conformant protocol\\
-goal and cost refinements & logical reachability & blocked guard or model\\
+1.\ Tools & environment, $\Gamma$ & missing capability & witness action\\
+2.\ Coordination & $G$, role behaviours & protocol mismatch & conformant protocol\\
+3.\ Goal and numeric constraints & $\gphi$, guards, $W_0$ & blocked guard & model\\
 \bottomrule
 \end{tabular}
 \end{center}
-These signals are checked before execution. Runtime payload checks remain
-separate obligations and are not assumed by the static checker.
+The three signals are checked before execution; the decision procedure below
+says how the checker combines them. Runtime payload checks
+remain separate obligations and are not assumed by the static checker.
 
 \paragraph{Decision procedure.}
 After the schema check, the checker (i) rejects undeclared capabilities and goal
