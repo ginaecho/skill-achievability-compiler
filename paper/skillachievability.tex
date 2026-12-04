@@ -203,18 +203,21 @@ We evaluate the compiler as a \emph{gate} before execution on 20 public
 skills with frozen tasks, real public inputs and independent verifiers, using
 four hosted models and five repeats each (\ValueTrials{} trials). Every
 execution runs whatever the verdict, so each verdict is compared with the
-verified outcome. Over all \ValueTrials{} trials, the gate blocks \ValueTP{}
-of the \ValueFailed{} trials on unreachable tasks and \ValueFP{} of the
-\ValueReachableTrials{} on reachable ones; all wrong blocks come from faulty
-packs of one model, none from the checker. Recall depends on the compacting
-model: \ValueCodexRecall{}, \ValueSolRecall{}, \ValueSonnetRecall{} and
-\ValueOpusRecall{} for the four models. Misses come
-from compaction, which mostly weakens the goal so that reporting the failure
-counts as success. Run on every trial, the gate adds \ValueGateOverhead{} to
-the execution tokens and overall costs more than it avoids; with the two
-strongest compacting models it pays for itself on the unreachable tasks. A
-break-even model with the measured parameters shows when early blocking pays
-off: when failures are expensive or common, or when packs are reused.
+verified outcome. The gate judges \ValueJudgedImpossible{} trials impossible,
+and \ValueTP{} of them are on tasks that are really unreachable. Blocking
+these \ValueTP{} trials avoids \ValueAvoidedK{} thousand execution tokens,
+which is \ValueAvoidedShare{} of all tokens spent on the \ValueFailed{}
+unreachable trials. Their compaction costs \ValueTPGateK{} thousand tokens, so
+the correct blocks save a net \ValueTPNetK{} thousand tokens
+(\ValueTPNetShare{} of the avoided execution). The saving grows with the
+compacting model, which finds \ValueCodexRecall{}, \ValueSolRecall{},
+\ValueSonnetRecall{} and \ValueOpusRecall{} of the unreachable trials; the
+misses come from compaction, which mostly weakens the goal, and the one wrong
+\emph{impossible} verdict comes from a faulty pack, not from the checker. The
+gate also runs on the trials that it allows, where it avoids nothing: over all
+\ValueTrials{} trials it adds \ValueGateOverhead{} to the execution tokens. A
+break-even model with the measured parameters shows when the gate saves tokens
+overall: when failures are expensive or common, or when packs are reused.
 
 \end{abstract}
 
@@ -251,7 +254,7 @@ goal is impossible, that verdict is correct relative to its formal pack.
 
 The architecture, shown in Figure~\ref{fig:trust}, has two parts separated by a trust boundary. First, an LLM performs \emph{compaction}: it reads the natural-language skill and turns it into a formal \emph{pack} containing capabilities with preconditions and effects, a goal-marked global protocol, and an initial state. This step is \emph{untrusted}: the LLM may misunderstand the skill or omit relevant details.
 
-A deterministic \emph{checker} then decides achievability using only the resulting pack. A mechanized abstraction theorem establishes refutation soundness under its simulation hypotheses; the Python implementation and its SMT solver are not mechanically verified (Section~\ref{sec:limitations}). If the LLM omits a constraint or capability from the original skill, the checker cannot recover information that is not present in the pack; it will instead reason about the incomplete pack. Conversely, if the LLM introduces a constraint that was not in the original skill, the checker may report the resulting goal as impossible. Thus, our guarantee is about the formal pack under the stated abstraction assumptions, not about whether the pack perfectly represents the original natural-language skill.
+A deterministic \emph{checker} then decides achievability using only the resulting pack. A mechanized abstraction theorem guarantees that an \emph{impossible} verdict is correct for that pack (Theorem~\ref{thm:ref}).
 
 \begin{figure}[t]
 \centering
@@ -259,39 +262,39 @@ A deterministic \emph{checker} then decides achievability using only the resulti
 \begin{tikzpicture}[x=1mm, y=1mm, font=\sffamily\scriptsize,
   >={Stealth[length=2.2mm]},
   stage/.style={draw=#1, fill=#1!7, rounded corners=3pt, line width=0.9pt,
-    align=center, inner sep=3pt, minimum height=13mm, text width=23mm},
+    align=center, inner sep=3pt, minimum height=13mm, text width=27mm},
   verdict/.style={draw=#1, fill=#1!8, rounded corners=6pt, line width=0.9pt,
-    align=left, inner xsep=5pt, inner ysep=3pt, text width=47mm},
+    align=left, inner xsep=4pt, inner ysep=3pt, text width=41mm},
   tag/.style={fill=#1, text=white, font=\sffamily\bfseries\tiny,
     rounded corners=3pt, inner xsep=4pt, inner ysep=1.5pt},
   flow/.style={->, line width=1.1pt, draw=steel!85},
   note/.style={font=\sffamily\tiny, text=black!60, align=center}]
 
-% untrusted zone
+% Row 1: the pipeline.  Untrusted zone.
 \node[stage=gray] (skill) at (0,0)
   {\textbf{skill + request}\\[1pt]{\tiny natural language}};
-\node[stage=amber] (llm) at (31,0)
+\node[stage=amber] (llm) at (37,0)
   {\textbf{LLM compaction}\\[1pt]{\tiny prose $\longmapsto$ pack}};
 \node[tag=amber!85!black] at (llm.north) {UNTRUSTED};
-\node[stage=navy] (pack) at (62,0)
+\node[stage=navy] (pack) at (74,0)
   {\textbf{formal pack}\\[1pt]$\langle\Gamma,\,G,\,\gphi,\,W_0\rangle$\\
    {\tiny inspectable}};
 
-% trusted zone
-\node[stage=okgreen] (chk) at (97,0)
+% Row 1: trusted zone.  The environment grants enter the checker from above.
+\node[stage=okgreen] (chk) at (111,0)
   {\textbf{checker}\\[1pt]{\tiny deterministic, no LLM}\\{\tiny milliseconds}};
-\node[tag=okgreen!75!black] at (chk.north) {SOUND FOR THE PACK};
-\node[stage=steel, minimum height=10mm] (env) at (97,-22)
+\node[stage=steel, minimum height=10mm] (env) at (111,19)
   {\textbf{environment grants}\\[1pt]{\tiny tools and permissions}};
 
-\node[verdict=badred] (bad) at (146,15)
+% Row 2: the three verdicts.
+\node[verdict=badred] (bad) at (8,-31)
   {\textcolor{badred}{\ding{55}}~\textbf{impossible} + blocking frontier\\
    {\tiny\color{black!65}\textbf{block execution}: no agent tokens,
    no side effects}};
-\node[verdict=steel] (unk) at (146,0)
+\node[verdict=steel] (unk) at (55,-31)
   {\textcolor{steel}{?}~\textbf{unknown} + reason\\
    {\tiny\color{black!65}abstain and defer to a human}};
-\node[verdict=okgreen] (ok) at (146,-15)
+\node[verdict=okgreen] (ok) at (102,-31)
   {\textcolor{okgreen!70!black}{\ding{51}}~\textbf{achievable} + witness path\\
    {\tiny\color{black!65}allow execution; only as good as the pack}};
 
@@ -299,24 +302,27 @@ A deterministic \emph{checker} then decides achievability using only the resulti
   \node[fill=amber!9, rounded corners=6pt, inner sep=4pt,
         fit=(skill)(llm)(pack)] {};
   \node[fill=okgreen!7, rounded corners=6pt, inner sep=4pt,
-        fit=(chk)(env)(bad)(ok)] {};
+        fit=(chk)(env)] {};
+  \node[fill=okgreen!7, rounded corners=6pt, inner sep=4pt,
+        fit=(bad)(unk)(ok)] {};
 \end{scope}
 
 \draw[flow] (skill) -- (llm);
 \draw[flow] (llm) -- (pack);
 \draw[flow] (pack) -- (chk);
 \draw[flow] (env) -- (chk);
-\draw[flow, draw=badred!85] (chk.east) -- ++(5,0) |- (bad.west);
-\draw[flow, draw=steel!85]  (chk.east) -- (unk.west);
-\draw[flow, draw=okgreen!75!black] (chk.east) -- ++(5,0) |- (ok.west);
+\draw[flow, draw=badred!85] (chk.south) -- (111,-18) -| (bad.north);
+\draw[flow, draw=steel!85]  (chk.south) -- (111,-18) -| (unk.north);
+\draw[flow, draw=okgreen!75!black] (chk.south) -- (111,-18) -| (ok.north);
+\node[tag=okgreen!75!black] at (chk.south) {SOUND FOR THE PACK};
 
 \draw[line width=1pt, dash pattern=on 3pt off 2.5pt, black!50]
-  (79.5,-30) -- (79.5,22);
-\node[note, anchor=south, fill=white, inner sep=1pt] at (79.5,22)
+  (92.5,-11) -- (92.5,26);
+\node[note, anchor=south, fill=white, inner sep=1pt] at (92.5,26)
   {\textbf{trust boundary}};
-\node[note, anchor=north] at (31,-14)
+\node[note, anchor=north] at (37,-9.5)
   {semantic step: may weaken the goal or drop a constraint};
-\node[note, anchor=north] at (146,-23)
+\node[note, anchor=north] at (55,-39)
   {Theorem~\ref{thm:ref}: \emph{impossible} is sound for the pack};
 \end{tikzpicture}
 }
@@ -331,7 +337,7 @@ directions.}
 \label{fig:trust}
 \end{figure}
 
-This does not make the compaction step a weakness that we simply ignore. The formal pack provides a structured target for the LLM to extract. Rather than asking the LLM to freely invent a formal model, we give it a predefined logical structure: capabilities have preconditions and effects, goals are explicit, and the protocol follows a fixed syntax. This makes compaction a constrained translation task and gives us a concrete artifact that can be inspected before execution.
+The formal pack provides a structured target for the LLM to extract. Rather than asking the LLM to freely invent a formal model, we give it a predefined logical structure: capabilities have preconditions and effects, goals are explicit, and the protocol follows a fixed syntax. This makes compaction a constrained translation task and gives us a concrete artifact that can be inspected before execution.
 
 Crucially, the gap between \emph{what the user meant} and \emph{what was formalized} cannot be eliminated. We instead make this gap explicit at the compaction step, where the resulting pack can be inspected and checked before execution. When the compaction is accurate, the checker can identify goals that are impossible before the agent spends time and tokens executing the skill. When the compaction is inaccurate, the checker still provides a sound verdict for the formal pack it received. The key design idea is therefore to move achievability checking from runtime execution to an explicit, inspectable checkpoint before execution.
 
@@ -592,13 +598,27 @@ following symbolic flight scenario illustrates the formal
 discipline; it is not an additional empirical use case.
 
 
-Consider a one-agent skill whose goal is \emph{a flight is booked and a confirmation is sent}. The LLM compacts the skill into a formal pack. If no email tool is available, there is no action that can establish $\mathsf{confirmation\_sent}$.
+Consider a one-agent skill whose goal is \emph{a flight is booked and a confirmation is sent}. The LLM compacts the skill into a formal pack. We explain each part of the pack in turn.
+
+\paragraph{The goal.} The goal $\gphi$ is a formula over facts about the world. Here it requires two facts to hold at the same time: the flight is booked, and the confirmation is sent.
 \[
 \gphi \;=\; \mathsf{booked} \,\wedge\, \mathsf{confirmation\_sent}
 \]
+
+\paragraph{A capability.} The capability context $\Gamma$ gives, for each tool $a$ that the agent has, a guard and an effect:
 \[
 \Gamma(a) \;=\; \langle\, \pre_a,\ \langle\, \Add_a,\ \Del_a,\ \Asg_a,\ \Nd_a \,\rangle\,\rangle
 \]
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item $\pre_a$ is the \emph{guard}: the condition that must hold before the tool can run.
+\item $\Add_a$ is the set of facts that become true when the tool runs.
+\item $\Del_a$ is the set of facts that become false when the tool runs.
+\item $\Asg_a$ gives numeric updates with a known result, such as $x := x + 1$.
+\item $\Nd_a$ gives numeric updates with a result that is not known in advance, only constrained, such as \emph{the fare is under 500}.
+\end{itemize}
+A fact that is in neither $\Add_a$ nor $\Del_a$ keeps its value. A tool that is not in $\dom(\Gamma)$ is a tool that the agent does not have.
+
+\paragraph{The four tools.} Each line below reads \emph{tool $\mapsto$ $\langle$guard, $\langle$facts added, facts deleted, known updates, unknown updates$\rangle\rangle$}.
 \[
 \begin{array}{@{}l@{\;\mapsto\;}l@{\;}l@{\;}l@{}}
 \mathsf{search} & \langle\,\top,           & \langle\,\{\mathsf{searched}\},          & \emptyset,\,\emptyset,\,\emptyset\,\rangle\,\rangle\\
@@ -607,11 +627,21 @@ Consider a one-agent skill whose goal is \emph{a flight is booked and a confirma
 \mathsf{email}  & \langle\,\mathsf{booked},   & \langle\,\{\mathsf{confirmation\_sent}\}, & \emptyset,\,\emptyset,\,\emptyset\,\rangle\,\rangle
 \end{array}
 \]
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item $\mathsf{search}$ has the guard $\top$ (always true), so it can run at any time. It makes $\mathsf{searched}$ true.
+\item $\mathsf{filter}$ can run only after a search. It makes $\mathsf{filtered}$ true.
+\item $\mathsf{book}$ can run only after filtering. It makes $\mathsf{booked}$ true.
+\item $\mathsf{email}$ can run only after booking. It makes $\mathsf{confirmation\_sent}$ true. It is the only tool that does so.
+\end{itemize}
+The three $\emptyset$ in each line say that the tool deletes no fact and updates no number. The guards therefore fix one order: search, filter, book, email.
+
+\paragraph{Two environments.} We check the same goal against two sets of tools. Environment $A$ has no email tool; environment $B$ has all four tools.
 \[
 \dom(\Gamma_A) = \{\mathsf{search},\mathsf{filter},\mathsf{book}\}
 \qquad
 \dom(\Gamma_B) = \dom(\Gamma_A) \cup \{\mathsf{email}\}
 \]
+In environment $A$, no available tool adds $\mathsf{confirmation\_sent}$, so the goal can never hold.
 
 Under STRIPS~\cite{strips} frame semantics, the checker therefore returns \emph{impossible} and identifies the missing capability. If the email tool is available, the goal is reachable through the sequence $\mathsf{search}\cdot\mathsf{filter}\cdot\mathsf{book}\cdot\mathsf{email}$, which the checker returns as a witness. The same example is mechanized in Appendix~\ref{app:metatheory} (the instance \id{FlightInstance}). Importantly, the booking itself remains reachable in the first case; the refutation concerns only the missing capability needed to complete the goal.
 
@@ -1156,9 +1186,12 @@ As a gate before execution on 20 public skills and four compacting models,
 it blocks \ValueTP{} of \ValueFailed{} trials on unreachable tasks and
 \ValueFP{} of \ValueReachableTrials{} on reachable ones. Its misses come from compaction, not from the
 checker, and they fall from \ValueCodexFN{} to \ValueOpusFN{} as the
-compacting model gets stronger. The check itself uses no model tokens, but
-compaction does: overall the gate costs more tokens than it avoids, and with
-the two strongest models it saves tokens on unreachable tasks. Completing the broader
+compacting model gets stronger. Of the \ValueJudgedImpossible{} trials that it
+judges impossible, \ValueTP{} are really unreachable; blocking them avoids
+\ValueAvoidedK{} thousand execution tokens for \ValueTPGateK{} thousand
+compaction tokens, a net saving of \ValueTPNetShare{}. The check itself uses no
+model tokens, but compaction also runs on the trials that the gate allows, so
+over all trials the gate costs more tokens than it avoids. Completing the broader
 public-skill study requires further reviewed tasks and independent runtime
 verification.
 

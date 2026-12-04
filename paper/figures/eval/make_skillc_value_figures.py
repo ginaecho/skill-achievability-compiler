@@ -653,6 +653,7 @@ def main():
     error_table(rows, causes)
     executed = sum(r["execute_tokens"] or 0 for r in rows)
     waste = stats["tp_exec"] + stats["fn_exec"]
+    tp_gate = sum(r["compile_tokens"] or 0 for r in by["TP"])
     macros = {
         "ValueTrials": len(rows), "ValueJudged": judged,
         "ValueDecided": sum(label(r) in ("TP", "FP", "FN", "TN") for r in rows), "ValueTP": c["TP"],
@@ -688,6 +689,12 @@ def main():
         "ValueGuardErrors": sum(causes["guard"].values()),
         "ValueFiltered": sum(r["outcome"] == "no_sandbox_action" for r in rows),
         "ValueBudgetStops": sum(r["outcome"] == "budget_exhausted" for r in rows),
+        # The trials that the gate judges impossible, and the tokens on the ones
+        # that are really unreachable: gate cost against avoided execution.
+        "ValueJudgedImpossible": sum(r["verdict"] == "IMPOSSIBLE" for r in rows),
+        "ValueTPGateK": kilo(tp_gate),
+        "ValueTPNetK": kilo(stats["tp_exec"] - tp_gate),
+        "ValueTPNetShare": pct((stats["tp_exec"] - tp_gate) / stats["tp_exec"]),
     }
     for model in ORDER:
         m = counts([r for r in rows if r["model"] == model])
