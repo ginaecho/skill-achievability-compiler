@@ -186,6 +186,16 @@
       <div class="card fg-bar">
         <button class="btn small" type="button" data-goto="act-logic">See how the text becomes logic →</button>
       </div>
+      <div class="card fg-os" aria-label="A skill drives the model as an app drives an operating system">
+        <div class="fg-os-in"><span class="fg-os-tag">request</span><b>“Install the review command”</b><span class="fg-os-arrow" aria-hidden="true">→</span></div>
+        <div class="fg-os-stack">
+          <div class="fg-os-l app"><b>Skill</b><span>the app: which tools, which steps, which outcome</span></div>
+          <div class="fg-os-l os"><b>LLM agent</b><span>the operating system: it runs whatever the skill says</span></div>
+          <div class="fg-os-l hw"><b>Environment</b><span>the machine: the tools and permissions that really exist</span></div>
+        </div>
+        <div class="fg-os-out"><span class="fg-os-arrow" aria-hidden="true">→</span><b>task done?</b><span class="fg-os-tag">only if the app can run on this machine</span></div>
+        <p class="fg-os-cap">The model is the operating system; the skill is the app that gets the work done. An app written for tools the machine does not have cannot finish, however good the operating system is. skillc checks this before the app is started.</p>
+      </div>
       <div class="fg-idea-main">
         <div class="card fg-diagram-card">
           <div class="fg-diagram" id="fg-diagram"></div>
