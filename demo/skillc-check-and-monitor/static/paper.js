@@ -515,6 +515,7 @@
     const card = logicRoot.querySelector("#fg-skill-full"), box = logicRoot.querySelector("#fg-skill-box");
     const els = nums.map(n => box && box.querySelector(`#fg-src-${CSS.escape(lines[n - 1].id)}`)).filter(Boolean);
     if (!card || !box || !els.length) return;
+    const dsk = logicRoot.querySelector("#fg-d-skill"); if (dsk) dsk.open = true;
     card.scrollIntoView({block: "start", behavior: REDUCED ? "auto" : "smooth"});
     box.scrollTop = Math.max(0, els[0].getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight / 3);
     box.querySelectorAll(".flash").forEach(e => e.classList.remove("flash"));
@@ -599,8 +600,7 @@
       </div>
       <section class="card fg-sec" id="fg-cn-sec" aria-labelledby="fg-h0"><h2 id="fg-h0">The worked example: a real skill, step by step</h2><div class="fg-concepts" id="fg-cn"></div></section>
       <section class="card fg-sec" id="fg-why-sec" aria-labelledby="fg-hw" tabindex="-1"><h2 id="fg-hw">Why this request</h2><div id="fg-why"></div></section>
-      <section class="card fg-sec" id="fg-py-sec" aria-labelledby="fg-hpy" tabindex="-1"><h2 id="fg-hpy">The Python file the request asks to fix, complete</h2><div id="fg-pyfile"></div></section>
-      <section class="card fg-sec" id="fg-src-sec" aria-labelledby="fg-h1"><h2 id="fg-h1"><span class="sn">1</span>The source text, in full</h2><div class="fg-srcs" id="fg-srcs"></div></section>
+      <section class="card fg-sec" id="fg-src-sec" aria-labelledby="fg-h1"><h2 id="fg-h1"><span class="sn">1</span>The case</h2><div class="fg-srcs fg-open3" id="fg-srcs"><details class="fg-open" id="fg-d-skill"><summary><span class="fg-open-n">1</span>The skill, in full</summary><div id="fg-srcs-skill"></div></details><details class="fg-open" id="fg-d-task"><summary><span class="fg-open-n">2</span>The task, and the Python file in full</summary><div id="fg-srcs-req"></div><div id="fg-py-sec" tabindex="-1"><div id="fg-pyfile"></div></div></details><details class="fg-open" id="fg-d-env"><summary><span class="fg-open-n">3</span>The environment</summary><div id="fg-srcs-env"></div></details></div></section>
       <div class="fg-mid">
         <section class="card fg-sec" id="fg-tr-sec" aria-labelledby="fg-h2" tabindex="-1"><h2 id="fg-h2"><span class="sn">2</span>Translation: each pack sentence becomes one formal object</h2><div id="fg-tr"></div></section>
         <aside class="card fg-sec fg-notation" id="fg-nt-sec" aria-labelledby="fg-h3"><h2 id="fg-h3"><span class="sn">3</span>Notation</h2><div id="fg-nt"></div></aside>
@@ -760,10 +760,13 @@
         <p class="fg-rt-g"><span class="muted">Grants</span> ${rt.grants.map(g => `<span class="gk ok">${icon("g-key", 12)}${esc(g)}</span>`).join(" ")}</p>
         <p class="fg-rt-g"><span class="muted">Not granted</span> ${rt.lacks.map(g => `<span class="gk no">${icon("g-lock", 12)}${esc(g)}</span>`).join(" ")}</p>
         <p>${origin(rt.origin)}</p></div>`;
-    el.innerHTML =
-      srcCard(`Skill ${sk.name}, in full`, skBody, sk.origin, "", ` id="fg-skill-full" tabindex="-1"`, skHead).replace('class="fg-src-card"', 'class="fg-src-card fg-skill-card"')
-      + srcCard("Request", rqBody, rq.origin, "", ` id="fg-req-full" tabindex="-1"`)
-      + srcCard("Environment", envBody, d.environment.origin, "", ` id="fg-env-full" tabindex="-1"`);
+    const put = (id, html) => { const c = el.querySelector(id); if (c) c.innerHTML = html; };
+    put("#fg-srcs-skill", srcCard(`Skill ${sk.name}, in full`, skBody, sk.origin, "", ` id="fg-skill-full" tabindex="-1"`, skHead).replace('class="fg-src-card"', 'class="fg-src-card fg-skill-card"'));
+    put("#fg-srcs-req", srcCard("Request", rqBody, rq.origin, "", ` id="fg-req-full" tabindex="-1"`));
+    put("#fg-srcs-env", srcCard("Environment", envBody, d.environment.origin, "", ` id="fg-env-full" tabindex="-1"`));
+    /* a card opens by itself when a step or a click marks something inside it */
+    el.querySelectorAll("details.fg-open").forEach(dt => { if (!dt.open && dt.querySelector("mark, .fg-line.on, .on[data-src]")) dt.open = true; });
+    if (!el.dataset.tg) { el.dataset.tg = "1"; el.addEventListener("toggle", ev => { if (!ev.target.open) return; if (ev.target.id === "fg-d-task") renderInput(); try { revealMarks(); drawLinks(); } catch (e) {} }, true); }
     el.querySelectorAll(".fg-scroll[id]").forEach(b => { if (L.scroll[b.id] != null) b.scrollTop = L.scroll[b.id]; });
   }
   // bring the marked phrase (or the lit line) into view inside the skill block, without
