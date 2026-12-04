@@ -240,6 +240,12 @@ def skill_bytes(case: dict) -> tuple[bytes, dict]:
                   "frozen one.")
 
 
+def task_text(skill: str, request: str) -> str:
+    """The text both lanes give the model (the harness's `nl`, as run_trials builds it): the
+    skill text, then the request."""
+    return "Original public skill text:\n" + skill + "\n\nConcrete task request:\n" + request
+
+
 def load_case(key: str = DEFAULT_CASE) -> dict:
     """The frozen case as run_trials prepares it: the manifest's entry, the skill and every
     input file (hash-checked, then the harness's reference check), the exact text both lanes get,
@@ -276,8 +282,7 @@ def load_case(key: str = DEFAULT_CASE) -> dict:
         raise Missing(f"The frozen case does not pass the harness's checks: {e}") from e
     if manifest.get("runtime", pilot.RUNTIME) != runtime:
         raise Missing("The frozen runtime differs from the harness's runtime for this case.")
-    nl = ("Original public skill text:\n" + skill.decode() +
-          "\n\nConcrete task request:\n" + case["task_request"])
+    nl = task_text(skill.decode(), case["task_request"])
     return {"spec": spec, "case": case, "skill": skill, "skill_origin": skill_origin,
             "original": original, "nl": nl, "runtime": runtime, "exec_options": options,
             "account": manifest.get("subscription_account", ACCOUNT_DEFAULT),
@@ -1370,16 +1375,19 @@ class _Tail(threading.Thread):
 
 
 def live_run(run: Run, emit_all, *, lanes: tuple = ("skillc", "alone"),
-             receipt: Path | None = None, on_receipt=None) -> dict | None:
+             receipt: Path | None = None, on_receipt=None,
+             case: dict | None = None) -> dict | None:
     """Both lanes, at the same time (or one: `lanes`, for the command line); every event goes
     to `emit_all`. The run's folder is in the system temp folder, outside the repository, and
     is removed at the end with every container the run started (also on Ctrl+C).
     `receipt`: a text receipt the caller already holds, which the harness's own check
     (verify_copilot_text_receipt) must accept; then the agent lane does not wait for the
     compaction's first call. `on_receipt(path)`: called with the compaction's first completed
-    receipt. Returns the summary when both lanes ran, else None."""
+    receipt. `case`: the loaded case to use (live_cli passes the case with the skill and request
+    text read from the files given on its command line). Returns the summary when both lanes
+    ran, else None."""
     pilot, bcr = harness()
-    c = load_case(run.case)
+    c = case if case is not None else load_case(run.case)
     base = Path(tempfile.mkdtemp(prefix=run.mark + "-")).resolve()
     if base.is_relative_to(ROOT.resolve()):
         raise RuntimeError("the run folder must be outside the repository")
@@ -1804,6 +1812,15 @@ def as_sent(system: str, user: str) -> tuple[str, str, int]:
     return sent["system"], sent["user"], len(table)
 
 
+def sent_holds(system: str, user: str, piece: str) -> bool:
+    """Whether the whole of `piece` is in the user text as sent. Both are compared after the
+    URL guard, `piece` with the request's own placeholder table, so the same link gets the
+    same placeholder."""
+    from skillc.frontend.urlguard import guarded_body, scrub
+    body, table = guarded_body({"system": system, "user": user})
+    return scrub(piece, dict(table))[0] in json.loads(body)["user"]
+
+
 # --- terminal windows: the hub of shows, the per-lane stream, the window opener ---------------
 
 LANES = ("skillc", "alone")
@@ -1956,14 +1973,17 @@ def cli_commands(key: str = DEFAULT_CASE) -> dict:
     key = spec_of(key).key
     pack = Path(tempfile.gettempdir()).resolve() / "skillc-live-session" / f"{key}.pack.txt"
     setup = ['$env:SKILLC_ALLOW_MODEL_CALLS = "1"', f'cd "{HERE}"']
-    agent = f".\\run-agent.cmd --model {MODEL} --case {key}"
+    files = (f"--skill cases\\{key}\\SKILL.md --request cases\\{key}\\request.txt "
+             f"--env cases\\{key}\\environment.json")
+    with_ = f".\\with-skillc.cmd {files}"
+    agent = f".\\run-agent.cmd --model {MODEL} {files}"
     return {"folder": str(HERE), "case": key, "setup": setup,
-            "with": f".\\with-skillc.cmd --case {key}",
-            "agent": agent,
+            "files": {"skill": f"cases\\{key}\\SKILL.md", "request": f"cases\\{key}\\request.txt",
+                      "env": f"cases\\{key}\\environment.json"},
+            "with": with_, "agent": agent,
             "steps": [f".\\with-skillc.cmd compact --case {key}",
                       f'.\\with-skillc.cmd check "{pack}" --case {key}'],
-            "rehearse": [f'cd "{HERE}"', f".\\with-skillc.cmd --case {key} --recorded",
-                         f"{agent} --recorded"]}
+            "rehearse": [f'cd "{HERE}"', f"{with_} --recorded", f"{agent} --recorded"]}
 
 
 def windows_status(hosted: bool) -> dict:

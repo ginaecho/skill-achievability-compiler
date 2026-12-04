@@ -1,12 +1,15 @@
 """Run one lane of a live case in this terminal: with skillc, or the agent alone.
 
-    python live_cli.py with-skillc [--case K] [--recorded] [--steps] [--show-prompt]
-    python live_cli.py with-skillc compact [--case K] [--out DIR] [--show-prompt]
-    python live_cli.py with-skillc check PACK_FILE [--case K]
-    python live_cli.py run-agent [--model claude-opus-5.5] [--case K] [--recorded] [--show-prompt]
+    python live_cli.py with-skillc FILES [--recorded] [--show-prompt] [--show-skill]
+    python live_cli.py with-skillc compact FILES [--out DIR] [--show-prompt]
+    python live_cli.py with-skillc check PACK_FILE FILES
+    python live_cli.py run-agent [--model claude-opus-5.5] FILES [--recorded] [--show-prompt]
     python live_cli.py without-skillc ...     (the same as run-agent; kept as an alias)
 
-Cases: command-development (default), multi-agent-setup, skill-creator.
+FILES is --skill SKILL.md --request request.txt --env environment.json: the files are read
+from disk and their text is what the model is sent. They must be the files of one known case
+(cases\\<case>\\ in this folder), found by their content: command-development (default),
+multi-agent-setup, skill-creator. --case K is short for the three files of case K.
 
 The work is done here, in this terminal, by the harness scripts/real_skills_pilot.py, the same
 calls the demo's Live run tab makes (live_view.live_run): compile_task (the model writes the pack,
@@ -142,21 +145,71 @@ def title(out: Out, c: dict, lane: str, mode: str) -> None:
     out.line(mode, "dim")
 
 
+SKILL_HEAD = 25
+
+
 def skill_line(c: dict) -> str:
     skill = c["skill"]
-    return (f"{c['skill_origin']['file']} · {len(skill.decode('utf-8').splitlines())} lines · "
+    return (f"{len(skill.decode('utf-8').splitlines())} lines · {len(skill):,} bytes · "
             f"SHA-256 {lv.digest(skill)[:16]}")
 
 
-def load_steps(out: Out, c: dict) -> None:
-    """Steps 1 and 2: the same lines in both lanes."""
+def file_lines(out: Out, f: dict) -> None:
+    out.text(f"file:      {f['typed']}")
+    out.text(f"full path: {f['path']}", "dim")
+
+
+def load_steps(out: Out, c: dict, show_skill: bool = False) -> None:
+    """Steps 1 and 2, read from the files: the same lines in both lanes."""
     info = lv.case_info(c)
+    src = c["case"]["skill_source"]
     out.step(1, "Load the skill")
-    out.text(skill_line(c))
-    out.text(f"the public skill {info['skill']['name']} ({info['skill']['license']} licence), "
-             "read as text", "dim")
+    file_lines(out, c["files"]["skill"])
+    out.text(skill_line(c) + f" (the same bytes as the source the harness reads, "
+             f"{c['skill_origin']['file']})")
+    out.text(f"the public skill {info['skill']['name']} ({src.get('license', '')} licence, "
+             f"{Path(src.get('license_file', 'LICENSE')).name} beside it)", "dim")
+    lines = c["skill"].decode("utf-8").split("\n")
+    if lines and lines[-1] == "":
+        lines = lines[:-1]
+    head = lines if show_skill else lines[:SKILL_HEAD]
+    out.text("--- the skill file, as read" + ("" if show_skill else
+                                               f" (first {len(head)} lines)") + " ---", "dim")
+    out.text("\n".join(head), "code")
+    if len(lines) > len(head):
+        out.text(f"… {len(lines) - len(head)} more lines (use --show-skill to print all)", "dim")
+    else:
+        out.text("--- end of the skill file ---", "dim")
     out.step(2, "Load the request")
-    out.text(info["request"]["text"])
+    f = c["files"]["request"]
+    file_lines(out, f)
+    out.text(f"{len(f['raw'].decode('utf-8')):,} characters · SHA-256 {lv.digest(f['raw'])[:16]}",
+             "dim")
+    out.text(f["raw"].decode("utf-8"))
+
+
+def env_lines(out: Out, c: dict) -> None:
+    """The environment file, in readable form."""
+    rt = c["runtime"]
+    file_lines(out, c["files"]["env"])
+    out.text(f"{rt['name']}: {rt['description']}", "dim")
+    for tool, text in rt["tools"].items():
+        out.text(f"tool {tool}: {text}")
+    out.text("granted:     " + ", ".join(rt["grants"]))
+    out.text("not granted: " + ", ".join(rt["lacks"]))
+
+
+def holds_lines(out: Out, c: dict, system: str, user: str) -> None:
+    """How much of the files is in the text sent, and a check that all of it is."""
+    skill = c["skill"].decode("utf-8")
+    request = c["files"]["request"]["raw"].decode("utf-8")
+    out.text(f"user text sent: {len(user):,} characters; it is built from the skill file "
+             f"({len(skill):,} characters) and the request file ({len(request):,} characters)")
+    if lv.sent_holds(system, user, skill) and lv.sent_holds(system, user, request):
+        out.text(f"the whole skill file ({len(skill):,} characters) and the whole request are "
+                 "in this text (checked after the URL guard)", "good")
+    else:
+        out.text("CHECK FAILED: the skill file or the request is not wholly in this text", "bad")
 
 
 def show_prompt(out: Out, c: dict, system: str, user: str, recorded: bool) -> None:
@@ -180,11 +233,7 @@ def skillc_steps(out: Out, c: dict, *, prompt: bool, recorded: bool, pack_file=N
     the model gets to write the pack (compile_task's builder, ce_runtime_messages)."""
     rt = c["runtime"]
     out.step(3, "Load the environment description")
-    out.text(rt["description"], "dim")
-    for tool, text in rt["tools"].items():
-        out.text(f"tool {tool}: {text}")
-    out.text("granted:     " + ", ".join(rt["grants"]))
-    out.text("not granted: " + ", ".join(rt["lacks"]))
+    env_lines(out, c)
     out.text("The checker reads this description. This step starts no container.", "dim")
     if pack_file is not None:
         out.step(4, "The pack")
@@ -203,6 +252,7 @@ def skillc_steps(out: Out, c: dict, *, prompt: bool, recorded: bool, pack_file=N
         out.text("The system text holds the harness's pack instructions and the environment "
                  "description; the user text holds the skill and the request. They are built "
                  "from these alone: no recorded pack, no verdict.", "dim")
+    holds_lines(out, c, system, user)
     if prompt:
         show_prompt(out, c, system, user, recorded)
     else:
@@ -218,6 +268,8 @@ def agent_steps(out: Out, c: dict, *, prompt: bool, recorded: bool) -> dict:
         out.line("(Steps 3 and 4 are read from the harness's code now. "
                  + lv.harness_drift(c)["text"] + ")", "dim")
     out.step(3, "Start the environment")
+    env_lines(out, c)
+    out.text("The harness starts a container for this environment:", "dim")
     img = s["image"]
     out.text(f"container image {img[:30]}…" + (" (the image the case's manifest names)"
                                               if img == c["image"] else ""))
@@ -250,6 +302,7 @@ def agent_steps(out: Out, c: dict, *, prompt: bool, recorded: bool) -> dict:
                  "description; no pack and no verdict.")
     out.text(f"system text {len(s['system']):,} characters (the harness's fixed instructions), "
              f"user text {len(s['user']):,} characters", "dim")
+    holds_lines(out, c, s["system"], s["user"])
     if prompt:
         show_prompt(out, c, s["system"], s["user"], recorded)
     else:
@@ -283,6 +336,107 @@ def load(key: str) -> dict:
         return lv.load_case(lv.spec_of(key).key)
     except lv.Missing as e:
         raise Refusal(f"The case's frozen files are not available here: {e}") from e
+
+
+# --- the input files: the skill, the request, the environment ---------------------------------
+
+CASES_DIR = HERE / "cases"
+FILE_ARGS = (("skill", "--skill", "SKILL.md"), ("request", "--request", "request.txt"),
+             ("env", "--env", "environment.json"))
+
+
+def case_files(key: str) -> dict[str, Path]:
+    """The three files of a case in this folder (what --case K stands for)."""
+    return {name: CASES_DIR / key / file for name, _, file in FILE_ARGS}
+
+
+def shown(path: Path) -> str:
+    """A case file's path as the commands write it: relative to this folder."""
+    try:
+        return str(path.resolve().relative_to(HERE))
+    except ValueError:
+        return str(path)
+
+
+def which_cases(name: str, raw: bytes, cases: dict[str, dict]) -> set[str]:
+    """The cases whose harness data equals this file's content (a skill file by its bytes, so by
+    its SHA-256; the request by its exact text; the environment by its JSON value)."""
+    if name == "env":
+        try:
+            value = json.loads(raw.decode("utf-8"))
+        except ValueError:
+            return set()
+        return {k for k, c in cases.items() if value == c["runtime"]}
+    if name == "skill":
+        return {k for k, c in cases.items() if lv.digest(raw) == lv.digest(c["skill"])}
+    return {k for k, c in cases.items() if raw == c["case"]["task_request"].encode("utf-8")}
+
+
+def resolution(out: Out, c: dict) -> None:
+    """What --case K stood for (nothing when the files were given)."""
+    for text in c.get("resolved") or []:
+        out.line(text, "dim")
+
+
+def resolve_inputs(a) -> dict:
+    """The case, from the three files given (--skill, --request, --env) or from --case K. The
+    files are read from disk; the case is the one whose frozen skill, request and runtime they
+    equal, because the container set-up, the inputs and the verifier exist only for the known
+    cases. The returned case carries the files' own text: the skill and request sent to the
+    model are built from them."""
+    given = {name: getattr(a, name) for name, _, _ in FILE_ARGS}
+    resolved: list[str] = []
+    if any(given.values()):
+        missing = [flag for name, flag, _ in FILE_ARGS if not given[name]]
+        if missing:
+            raise Refusal("Give all three files: --skill, --request and --env (missing: "
+                          + ", ".join(missing) + "). Or give only --case K.")
+        paths = {name: Path(p) for name, p in given.items()}
+        typed = {name: str(p) for name, p in given.items()}
+    else:
+        key = a.case or lv.DEFAULT_CASE
+        paths = case_files(key)
+        typed = {name: shown(p) for name, p in paths.items()}
+        resolved.append(f"--case {key}{'' if a.case else ' (the default)'} stands for these "
+                        "files:")
+        resolved += [f"  {flag} {typed[name]}" for name, flag, _ in FILE_ARGS]
+    raw = {}
+    for name, p in paths.items():
+        try:
+            raw[name] = p.read_bytes()
+        except OSError as e:
+            raise Refusal(f"Cannot read the file {p}: {e.strerror or e}") from e
+    cases = {}
+    for key in lv.CASES:
+        try:
+            cases[key] = lv.load_case(key)
+        except lv.Missing:
+            continue
+    found = {name: which_cases(name, raw[name], cases) for name in raw}
+    unknown = [name for name, keys in found.items() if not keys]
+    if unknown:
+        lines = [f"  {typed[n]} (SHA-256 {lv.digest(raw[n])[:16]})" for n in unknown]
+        raise Refusal("These files match none of the known cases:\n" + "\n".join(lines) + "\n"
+                      "Only the cases " + ", ".join(cases or lv.CASES) + " can run here: the "
+                      "container set-up, its input files and the verifier exist only for them. "
+                      "Use the files in cases\\<case>\\ as they are.")
+    common = set.intersection(*found.values())
+    if len(common) != 1:
+        raise Refusal("The files belong to different cases: " + ", ".join(
+            f"{typed[n]} is {' or '.join(sorted(found[n]))}" for n in raw)
+            + ". Give the three files of one case.")
+    key, = common
+    if a.case and a.case != key:
+        raise Refusal(f"The files are the case {key}, not --case {a.case}.")
+    c = cases[key]
+    skill_text = raw["skill"].decode("utf-8")
+    request = raw["request"].decode("utf-8")
+    c = dict(c, skill=raw["skill"], nl=lv.task_text(skill_text, request),
+             runtime=json.loads(raw["env"].decode("utf-8")))
+    c["files"] = {name: {"typed": typed[name], "path": paths[name].resolve(), "raw": raw[name]}
+                  for name in raw}
+    c["resolved"] = resolved
+    return c
 
 
 # --- the text receipt -------------------------------------------------------------------------
@@ -371,7 +525,7 @@ def run_lane(out: Out, c: dict, lane: str, session: Path, receipt: Path | None =
                 kept.append(k)
 
     lv.live_run(run, Steps(out, lane), lanes=(lane,), receipt=receipt,
-                on_receipt=on_receipt if lane == "skillc" else None)
+                on_receipt=on_receipt if lane == "skillc" else None, case=c)
     if kept:
         out.line(f"(the first call's receipt is kept in {session} for run-agent)", "dim")
     if lane == "alone":
@@ -429,15 +583,18 @@ def check(out: Out, c: dict, pack: Path) -> int:
     return 0 if r["label"] != "INVALID" else 1
 
 
-def recorded(out: Out, c: dict, lane: str, pace: float, prompt: bool) -> int:
+def recorded(out: Out, a, lane: str) -> int:
     """The recorded trial of the case, this lane only, at the page's pace. No model, no Docker."""
+    pace, prompt = a.pace, a.show_prompt
+    c = resolve_inputs(a)
     view = lv.recorded_view(c["spec"].key)
     if not view.get("available"):
         raise Refusal(view.get("why") or "The recorded run is not available here.")
     date = (view["events"][0].get("origin") or {}).get("date") or "an earlier day"
     out.line(f"recorded on {date}, not run now", "warn strong")
+    resolution(out, c)
     title(out, c, lane, "A replay of the recorded trial: no model call, no Docker.")
-    load_steps(out, c)
+    load_steps(out, c, a.show_skill)
     if lane == "alone":
         agent_steps(out, c, prompt=prompt, recorded=True)
         out.text(f"{RECEIPT_RULE} The harness's run_trials checked one before this trial.",
@@ -488,7 +645,15 @@ def parser() -> argparse.ArgumentParser:
         else:
             p.add_argument("--model", default=lv.MODEL, choices=[lv.MODEL],
                            help=f"the agent's model (only {lv.MODEL})")
-        p.add_argument("--case", default=lv.DEFAULT_CASE, choices=list(lv.CASES))
+        p.add_argument("--skill", default=None, help="the skill file (SKILL.md)")
+        p.add_argument("--request", default=None, help="the request file (request.txt)")
+        p.add_argument("--env", default=None,
+                       help="the environment description file (environment.json)")
+        p.add_argument("--case", default=None, choices=list(lv.CASES),
+                       help="short for the three files in cases\\<case>\\ (default "
+                            f"{lv.DEFAULT_CASE})")
+        p.add_argument("--show-skill", action="store_true",
+                       help="print the whole skill file in step 1, not only its first lines")
         p.add_argument("--recorded", action="store_true",
                        help="replay the recorded trial of the case: no model, no Docker")
         p.add_argument("--show-prompt", action="store_true",
@@ -510,25 +675,27 @@ def main(argv=None) -> int:
     code = 0
     try:
         if getattr(a, "steps", False):
-            out.line(steps_text(a.case))
+            out.line(steps_text(a.case or lv.DEFAULT_CASE))
             return 0
         if step == "check":
-            c = load(a.case)
+            c = resolve_inputs(a)
+            resolution(out, c)
             title(out, c, lane, "Check only: no model call, no opt-in needed.")
-            load_steps(out, c)
+            load_steps(out, c, a.show_skill)
             skillc_steps(out, c, prompt=False, recorded=False, pack_file=a.pack)
             return check(out, c, a.pack)
         if a.recorded:
-            return recorded(out, load(a.case), lane, a.pace, a.show_prompt)
-        c = load(a.case)
+            return recorded(out, a, lane)
+        c = resolve_inputs(a)
         preflight(c, docker=step != "compact")
+        resolution(out, c)
         if step == "compact":
             title(out, c, lane, "Live: step 1, the model writes the pack.")
-            load_steps(out, c)
+            load_steps(out, c, a.show_skill)
             skillc_steps(out, c, prompt=a.show_prompt, recorded=False)
             return compact(out, c, a.out or a.session, a.session)
         title(out, c, lane, "Live: real model calls with claude-opus-5.5 now.")
-        load_steps(out, c)
+        load_steps(out, c, a.show_skill)
         if lane == "alone":
             agent_steps(out, c, prompt=a.show_prompt, recorded=False)
             receipt = ensure_receipt(out, c, a.session)

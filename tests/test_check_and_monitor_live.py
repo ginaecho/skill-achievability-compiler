@@ -1219,8 +1219,15 @@ def in_order(out: str, lines) -> None:
     at = -1
     for line in lines:
         assert line in out, line
-        assert out.index(line) > at, line
-        at = out.index(line)
+        assert out.find(line, at + 1) > at, line
+        at = out.find(line, at + 1)
+
+
+def files_args(key: str, folder: Path | None = None) -> list[str]:
+    """--skill/--request/--env of a case: relative to the demo folder, or in `folder`."""
+    base = folder if folder is not None else Path("cases") / key
+    return ["--skill", str(base / "SKILL.md"), "--request", str(base / "request.txt"),
+            "--env", str(base / "environment.json")]
 
 
 @pytest.mark.parametrize("cmd", ["run-agent", "without-skillc"])
@@ -1233,7 +1240,12 @@ def test_run_agent_reuses_the_receipt_of_with_skillc(cli_run, monkeypatch, capsy
         argv += ["--model", "claude-opus-5.5"]
     code, out = run_cli(capsys, *argv)
     assert code == 0 and h.receipt_calls == [] and len(h.agent_calls) == 1
-    assert out.splitlines()[0].strip() == "Agent run · claude-opus-5.5 · case command-development"
+    assert [x.strip() for x in out.splitlines()[:5]] == [
+        "--case command-development (the default) stands for these files:",
+        r"--skill cases\command-development\SKILL.md",
+        r"--request cases\command-development\request.txt",
+        r"--env cases\command-development\environment.json",
+        "Agent run · claude-opus-5.5 · case command-development"]
     in_order(out, AGENT_STEPS)
     c = lv.load_case(lv.DEFAULT_CASE)
     assert cli.skill_line(c) in out and c["case"]["task_request"] in out
@@ -1386,15 +1398,30 @@ def test_compact_writes_the_pack_and_check_decides_it(cli_run, monkeypatch, caps
 @pytest.mark.parametrize("key", KEYS)
 @pytest.mark.parametrize("lane_cmd", ["with-skillc", "run-agent", "without-skillc"])
 def test_the_recorded_replay_on_the_command_line(monkeypatch, capsys, key, lane_cmd):
+    """The new form: the three files of the case, by relative path from the demo folder."""
     recorded_or_skip(key)
     monkeypatch.setattr(cli.lt, "console_setup", lambda title, place: False)
     monkeypatch.delenv("SKILLC_ALLOW_MODEL_CALLS", raising=False)
-    code, out = run_cli(capsys, lane_cmd, "--recorded", "--case", key, "--pace", "0")
+    monkeypatch.chdir(DEMO)
+    code, out = run_cli(capsys, lane_cmd, "--recorded", *files_args(key), "--pace", "0")
     assert code == 0
     lines = [x.strip() for x in out.splitlines()]
     assert lines[0] == "recorded on 2026-11-25, not run now"
     c = lv.load_case(key)
     assert cli.skill_line(c) in out and c["case"]["task_request"] in out
+    skill_lines = c["skill"].decode().split("\n")[:-1]
+    in_order(out, ("1. Load the skill", f"file:      cases\\{key}\\SKILL.md",
+                   f"full path: {DEMO / 'cases' / key / 'SKILL.md'}",
+                   cli.skill_line(c), "--- the skill file, as read (first 25 lines) ---",
+                   printed("\n".join(skill_lines[:25])),
+                   f"… {len(skill_lines) - 25} more lines (use --show-skill to print all)",
+                   "2. Load the request", f"file:      cases\\{key}\\request.txt",
+                   printed(c["case"]["task_request"]),
+                   "3. ", f"file:      cases\\{key}\\environment.json",
+                   c["runtime"]["description"]))
+    assert printed("\n".join(skill_lines[:26])) not in out          # only the first 25 lines
+    assert f"the whole skill file ({len(c['skill'].decode()):,} characters) and the whole " \
+           "request are in this text (checked after the URL guard)" in out
     if lane_cmd == "with-skillc":
         assert lines[1] == f"With skillc · case {key} · model claude-opus-5.5"
         in_order(out, ("1. Load the skill", "2. Load the request",
@@ -1408,7 +1435,8 @@ def test_the_recorded_replay_on_the_command_line(monkeypatch, capsys, key, lane_
         assert ">>> python" not in out
     else:
         assert lines[1] == f"Agent run · claude-opus-5.5 · case {key}"
-        in_order(out, (*AGENT_STEPS[:4], "Receipt: ", "5. The agent works",
+        in_order(out, (*AGENT_STEPS[:3], "The harness starts a container for this environment:",
+                       AGENT_STEPS[3], "Receipt: ", "5. The agent works",
                        ">>> python (in the container), call 1", "agent's final message:",
                        "6. Check the result", "VERIFIER: ", "tokens: "))
         assert lines[-1] == cli.NOT_USED
@@ -1424,8 +1452,8 @@ def test_steps_1_and_2_are_the_same_lines_in_both_lanes(monkeypatch, capsys, key
 
     def steps_1_2(cmd):
         out = run_cli(capsys, cmd, "--recorded", "--case", key, "--pace", "0")[1]
-        start = re.search(r"^ *1\. Load the skill$", out, re.M).start()
-        end = re.search(r"^ *(\(Step|3\. )", out, re.M).start()
+        start = re.search(r"^ {9}1\. Load the skill$", out, re.M).start()
+        end = re.search(r"^ {9}(\(Step|3\. )", out, re.M).start()
         return out[start:end]
     skillc, agent = steps_1_2("with-skillc"), steps_1_2("run-agent")
     assert skillc == agent and lv.load_case(key)["case"]["task_request"] in agent
@@ -1486,16 +1514,29 @@ def test_the_page_lists_the_two_terminal_commands_of_the_case(local, fresh, key)
     cli_ = st["cli"]
     assert status == 200 and cli_["case"] == key
     assert cli_["setup"] == ['$env:SKILLC_ALLOW_MODEL_CALLS = "1"', f'cd "{DEMO}"']
-    assert cli_["with"] == f".\with-skillc.cmd --case {key}"
-    assert cli_["agent"] == f".\\run-agent.cmd --model claude-opus-5.5 --case {key}"
-    assert cli_["steps"][0] == f".\with-skillc.cmd compact --case {key}"
-    assert cli_["steps"][1].endswith(f'skillc-live-session\{key}.pack.txt" --case {key}')
-    assert cli_["rehearse"][2] == cli_["agent"] + " --recorded"
-    # the commands parse as the command line expects
-    for line in (cli_["with"], cli_["agent"], cli_["steps"][0], cli_["rehearse"][2]):
+    files = (f"--skill cases\\{key}\\SKILL.md --request cases\\{key}\\request.txt "
+             f"--env cases\\{key}\\environment.json")
+    assert cli_["with"] == f".\\with-skillc.cmd {files}"
+    assert cli_["agent"] == f".\\run-agent.cmd --model claude-opus-5.5 {files}"
+    assert cli_["steps"][0] == f".\\with-skillc.cmd compact --case {key}"
+    assert cli_["steps"][1].endswith(f'skillc-live-session\\{key}.pack.txt" --case {key}')
+    assert cli_["rehearse"][1:] == [cli_["with"] + " --recorded", cli_["agent"] + " --recorded"]
+    # the commands parse as the command line expects, and their files are the case's
+    for line in (cli_["with"], cli_["agent"], cli_["steps"][0], *cli_["rehearse"][1:]):
         argv = line.split()[1:]
-        lane_cmd = "with-skillc" if "\with-" in line else "run-agent"
-        assert cli.parser().parse_args([lane_cmd, *argv]).case == key
+        lane_cmd = "with-skillc" if "\\with-" in line else "run-agent"
+        a = cli.parser().parse_args([lane_cmd, *argv])
+        if a.case is None:
+            assert (a.skill, a.request, a.env) == tuple(cli_["files"].values())
+            os_cwd = Path.cwd()
+            try:
+                import os
+                os.chdir(DEMO)
+                assert cli.resolve_inputs(a)["spec"].key == key
+            finally:
+                os.chdir(os_cwd)
+        else:
+            assert a.case == key
     for name in ("run-agent.cmd", "without-skillc.cmd", "with-skillc.cmd"):
         assert (DEMO / name).is_file()
     assert 'live_cli.py" run-agent %*' in (DEMO / "run-agent.cmd").read_text()
@@ -1507,3 +1548,105 @@ def test_the_page_lists_the_two_terminal_commands_of_the_case(local, fresh, key)
 def test_the_hosted_page_lists_no_terminal_commands(hosted, fresh):
     status, st = call(hosted, "GET", "/api/live/status", host=HOSTED_NAME)
     assert status == 200 and st["cli"] is None
+
+
+# --- the case files in cases\<case>\ ----------------------------------------------------------
+
+@pytest.mark.parametrize("key", KEYS)
+def test_the_case_files_are_the_harness_data(key):
+    """SKILL.md is byte-identical to the source the harness reads and has the manifest's hash;
+    request.txt is the manifest's request; environment.json is the runtime the harness uses;
+    the licence file has the manifest's licence hash."""
+    try:
+        c = lv.load_case(key)
+    except lv.Missing:
+        pytest.skip(f"the frozen files of {key} are not on this machine")
+    folder = DEMO / "cases" / key
+    case = c["case"]
+    skill = (folder / "SKILL.md").read_bytes()
+    assert skill == lv.skill_bytes(case)[0] == c["skill"]
+    assert lv.digest(skill) == case["skill_source"]["sha256"]
+    copy = ROOT / "benchmark" / "real2" / "sources" / case["id"] / "SKILL.md"
+    if copy.is_file():
+        assert lv.digest(copy.read_bytes()) == lv.digest(skill)
+    assert (folder / "request.txt").read_bytes() == case["task_request"].encode("utf-8")
+    env = json.loads((folder / "environment.json").read_text(encoding="utf-8"))
+    pilot, _ = lv.harness()
+    assert env == c["runtime"] == pilot.task_runtime(case) == c["manifest"]["runtime"]
+    licence = folder / PurePosixPath(case["skill_source"]["license_file"]).name
+    assert lv.digest(licence.read_bytes()) == case["skill_license_sha256"]
+    assert sorted(p.name for p in folder.iterdir()) == sorted(
+        ["SKILL.md", "request.txt", "environment.json", licence.name])
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_the_whole_skill_and_request_are_in_the_text_sent(key):
+    try:
+        c = lv.load_case(key)
+    except lv.Missing:
+        pytest.skip(f"the frozen files of {key} are not on this machine")
+    skill = (DEMO / "cases" / key / "SKILL.md").read_text(encoding="utf-8")
+    request = (DEMO / "cases" / key / "request.txt").read_text(encoding="utf-8")
+    s = lv.agent_setup(c)
+    for system, user in (lv.compaction_prompt(c), (s["system"], s["user"])):
+        assert skill in user and request in user
+        assert lv.sent_holds(system, user, skill) and lv.sent_holds(system, user, request)
+        assert not lv.sent_holds(system, user, skill + "\nan extra line")
+
+
+def test_files_of_no_case_or_of_two_cases_are_refused(monkeypatch, capsys, tmp_path):
+    recorded_or_skip()
+    monkeypatch.setattr(cli.lt, "console_setup", lambda title, place: False)
+    monkeypatch.chdir(DEMO)
+    other = "skill-creator"
+    mixed = files_args("command-development")
+    mixed[1] = str(Path("cases") / other / "SKILL.md")
+    code, out = run_cli(capsys, "run-agent", "--recorded", *mixed)
+    assert code == 2 and "The files belong to different cases" in out
+    changed = tmp_path / "SKILL.md"
+    changed.write_bytes((DEMO / "cases" / "command-development" / "SKILL.md").read_bytes()
+                        + b"\none more line\n")
+    bad = files_args("command-development")
+    bad[1] = str(changed)
+    for cmd in ("with-skillc", "run-agent"):
+        code, out = run_cli(capsys, cmd, "--recorded", *bad)
+        assert code == 2 and "These files match none of the known cases" in out
+        assert str(changed) in out and "1. Load the skill" not in out
+    code, out = run_cli(capsys, "with-skillc", "--recorded", "--skill",
+                        r"cases\command-development\SKILL.md")
+    assert code == 2 and "Give all three files" in out and "--request, --env" in out
+    code, out = run_cli(capsys, "with-skillc", "--recorded", "--case", other,
+                        *files_args("command-development"))
+    assert code == 2 and f"not --case {other}" in out
+    code, out = run_cli(capsys, "with-skillc", "--recorded", *files_args("command-development",
+                                                                          tmp_path / "none"))
+    assert code == 2 and "Cannot read the file" in out
+
+
+def test_show_skill_prints_the_whole_file(monkeypatch, capsys):
+    recorded_or_skip()
+    monkeypatch.setattr(cli.lt, "console_setup", lambda title, place: False)
+    code, out = run_cli(capsys, "with-skillc", "--recorded", "--show-skill", "--pace", "0")
+    skill = (DEMO / "cases" / lv.DEFAULT_CASE / "SKILL.md").read_text(encoding="utf-8")
+    assert code == 0 and printed(skill.rstrip("\n")) in out
+    assert "more lines (use --show-skill" not in out and "--- end of the skill file ---" in out
+
+
+def test_a_live_run_sends_the_text_of_the_files_given(cli_run, monkeypatch, capsys, tmp_path):
+    """Copies of the case files elsewhere: the run names them, and the stub provider receives
+    their text in both lanes."""
+    h = cli_run()
+    monkeypatch.setenv("SKILLC_ALLOW_MODEL_CALLS", "1")
+    for f in ("SKILL.md", "request.txt", "environment.json"):
+        (tmp_path / f).write_bytes((DEMO / "cases" / lv.DEFAULT_CASE / f).read_bytes())
+    skill = (tmp_path / "SKILL.md").read_text(encoding="utf-8")
+    request = (tmp_path / "request.txt").read_text(encoding="utf-8")
+    for cmd in ("with-skillc", "run-agent"):
+        code, out = run_cli(capsys, cmd, *files_args(lv.DEFAULT_CASE, tmp_path), "--session",
+                            str(cli_run.session))
+        assert code == 0 and f"full path: {tmp_path / 'SKILL.md'}" in out
+        assert "stands for these files" not in out
+    (_, user), = h.text_prompts[:1]
+    system_a, user_a, _ = h.agent_prompts[0]
+    for text in (user, user_a):
+        assert skill in text and request in text

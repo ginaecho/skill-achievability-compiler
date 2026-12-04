@@ -303,14 +303,30 @@ launchers `with-skillc.cmd` and `run-agent.cmd` call it with the repository's `.
 calls by themselves: you set the variable, visibly, in each terminal. The page shows these
 commands for the chosen case in the box **Run it yourself in two terminals**.
 
-Both terminals print a numbered procedure, with facts read from the case's files and the harness:
+**The inputs are files.** Each case has a folder `cases\<case>\` with plain files you can open
+and show: `SKILL.md` (a byte-identical copy of the public skill the harness uses), its licence
+file (`LICENSE` or `LICENSE.txt`), `request.txt` (the exact task request) and `environment.json`
+(the runtime: description, tools, grants, lacks, as the harness has it). Both commands take the
+three files: `--skill`, `--request`, `--env`. The script reads them from disk, and the skill and
+request text the model is sent is built from them. The container set-up, its input files and the
+verifier exist only for the three cases, so the script finds the case by the files' content
+(the skill by its SHA-256, the request by its text, the environment by its JSON value). It
+refuses, in plain words, files that match no case or files of two different cases. `--case K` is
+short for the three files of case K; it prints the files it stands for. The tests check that the
+files equal the harness's data (and the skill and licence hashes of the manifest).
+
+Both terminals print a numbered procedure, with facts read from the files and the harness:
 
 | Step | Terminal 1, with skillc | Terminal 2, the agent alone |
 |---|---|---|
-| 1. Load the skill | the SKILL.md path, its line count and SHA-256 prefix (the same line in both) | the same |
-| 2. Load the request | the request text in full (the same in both) | the same |
-| 3. | Load the environment description: its tools, granted and not granted (no container) | Start the environment: image digest, user id, read-only root, no network, the input files in `/inputs` (and writable copies in `/work`), the one tool `execute_python` |
+| 1. Load the skill | the file as typed, its full path, line count, size and SHA-256 prefix, then its first 25 lines as read (`--show-skill`: all of it) | the same lines |
+| 2. Load the request | the file as typed, its full path, and its full text | the same lines |
+| 3. | Load the environment description: the file, then its description, tools, granted and not granted (no container) | Start the environment: the file and its content, then the container the harness starts: image digest, user id, read-only root, no network, the input files in `/inputs` (and writable copies in `/work`), the one tool `execute_python` |
 | 4. | The model writes the pack: sizes of the texts, then the call and the pack | Start the agent: the model, and that it gets exactly the skill and the request (no pack, no verdict); the receipt line |
+
+In step 4, both lanes also say how many characters of the skill file and of the request file the
+text sent holds, and check in code, after the URL guard, that the whole skill file and the whole
+request are in it ("the whole skill file (N characters) and the whole request are in this text").
 | 5. | The checker decides (no model), then the repair round | The agent works: each tool call, its real output, the final message |
 | 6. | The gate: blocks or allows, tokens and time | Check the result: the verifier with hashes, tokens and time; "skillc was not used in this run." |
 
@@ -330,13 +346,24 @@ $env:SKILLC_ALLOW_MODEL_CALLS = "1"
 cd <repository>\demo\skillc-check-and-monitor
 ```
 
-| Case | Terminal 1, with skillc | Terminal 2, the agent alone (claude-opus-5.5) |
-|---|---|---|
-| command-development | `.\with-skillc.cmd --case command-development` | `.\run-agent.cmd --model claude-opus-5.5 --case command-development` |
-| multi-agent-setup | `.\with-skillc.cmd --case multi-agent-setup` | `.\run-agent.cmd --model claude-opus-5.5 --case multi-agent-setup` |
-| skill-creator | `.\with-skillc.cmd --case skill-creator` | `.\run-agent.cmd --model claude-opus-5.5 --case skill-creator` |
+Terminal 1, with skillc:
 
-(In cmd: `set SKILLC_ALLOW_MODEL_CALLS=1`, then the same commands without `.\`.)
+```powershell
+.\with-skillc.cmd --skill cases\command-development\SKILL.md --request cases\command-development\request.txt --env cases\command-development\environment.json
+.\with-skillc.cmd --skill cases\multi-agent-setup\SKILL.md --request cases\multi-agent-setup\request.txt --env cases\multi-agent-setup\environment.json
+.\with-skillc.cmd --skill cases\skill-creator\SKILL.md --request cases\skill-creator\request.txt --env cases\skill-creator\environment.json
+```
+
+Terminal 2, the agent alone (claude-opus-5.5):
+
+```powershell
+.\run-agent.cmd --model claude-opus-5.5 --skill cases\command-development\SKILL.md --request cases\command-development\request.txt --env cases\command-development\environment.json
+.\run-agent.cmd --model claude-opus-5.5 --skill cases\multi-agent-setup\SKILL.md --request cases\multi-agent-setup\request.txt --env cases\multi-agent-setup\environment.json
+.\run-agent.cmd --model claude-opus-5.5 --skill cases\skill-creator\SKILL.md --request cases\skill-creator\request.txt --env cases\skill-creator\environment.json
+```
+
+(Short form: `--case <case>` in place of the three files. In cmd: `set SKILLC_ALLOW_MODEL_CALLS=1`,
+then the same commands without `.\`.)
 
 * **With skillc in two typed steps.** First `.\with-skillc.cmd compact --case <case>`: the model
   writes the pack (the first call of `compile_task`, with the same prompts), and the pack is saved
@@ -629,6 +656,8 @@ the blocker shows the fix the task file declares and marks it "(task)".
 * `live_view.py`, `static/live.js`, `static/live.css`: the Live run tab (the recorded trial
   replayed; live runs through the harness `scripts/real_skills_pilot.py`). Tests:
   `tests/test_check_and_monitor_live.py` (stubs only: no model, no container, no window).
+* `cases\<case>\`: the input files of the three live cases (`SKILL.md`, its licence,
+  `request.txt`, `environment.json`), equal to the harness's data (tested).
 * `live_cli.py`, `with-skillc.cmd`, `run-agent.cmd` (alias `without-skillc.cmd`): one lane of a live case run in this
   terminal, from the command line (or replayed with `--recorded`; `check` needs no model).
 * `live_terminal.py`, `run-live-terminals.cmd`: one lane of the Live run tab in a terminal window,
