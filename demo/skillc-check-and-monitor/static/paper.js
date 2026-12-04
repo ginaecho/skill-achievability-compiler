@@ -663,7 +663,7 @@
         <p>Tool ${Object.entries(rt.tools).map(([k, v]) => `<code>${esc(k)}</code>: ${esc(v)}`).join(" ")}</p>
         <p class="fg-rt-g"><span class="muted">Granted</span> ${rt.grants.map(g => `<span class="gk ok">${icon("g-key", 12)}${esc(g)}</span>`).join(" ")}</p>
         <p class="fg-rt-g"><span class="muted">Not granted</span> ${rt.lacks.map(g => `<span class="gk no">${icon("g-lock", 12)}${esc(g)}</span>`).join(" ")}</p></div>
-      <p class="fg-unreach"><b>Why the task cannot be done here.</b> ${esc(d.environment.unreachable)}</p>`;
+`;
     const put = (id, html) => { const c = el.querySelector(id); if (c) c.innerHTML = html; };
     put("#fg-srcs-skill", srcCard(`Skill ${sk.name}, in full`, skBody, "", ` id="fg-skill-full" tabindex="-1"`, skHead).replace('class="fg-src-card"', 'class="fg-src-card fg-skill-card"'));
     put("#fg-srcs-req", srcCard("Request", rqBody, "", ` id="fg-req-full" tabindex="-1"`));
