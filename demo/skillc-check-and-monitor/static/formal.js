@@ -166,6 +166,7 @@
     if (n.stretchy === false || (n.t === "mo" && FENCES.has(n.text))) e.setAttribute("stretchy", "false");
     if (n.t === "mo" && TIGHT.has(n.text)) { e.setAttribute("lspace", "0"); e.setAttribute("rspace", "0"); }
     if (n.mv && meaning(n.mv)) e.setAttribute("data-mv", n.mv);
+    if (n.cls === "fm-sf" && n.text && Object.prototype.hasOwnProperty.call(TOOL_FULL, n.text)) e.setAttribute("title", "Tool " + TOOL_FULL[n.text] + " in the pack");
     for (const k of n.kids || []) e.appendChild(buildM(k));
     return e;
   }
@@ -307,13 +308,29 @@
   }
   const fig2Btn = () => linkBtn("See it used in the worked example →", "act-logic", null, "fm-fig2");
 
-  /* ============================================================= the Figure 2 example */
-  const FIG2 = R`G = \c{read}@\c{agent}.\ \c{replace}@\c{agent}.\ \c{verify}@\c{agent}.\ \k{End}`;
-  const G1 = R`\c{replace}@\c{agent}.\ \c{verify}@\c{agent}.\ \k{End}`;
-  const G2 = R`\c{verify}@\c{agent}.\ \k{End}`;
-  const GOALF = R`\c{error_text_replaced} ∧ \c{edit_verified}`;
+  /* ============================================================= the worked example
+     Case command-development: install Example 1 of an input Markdown file as a personal slash
+     command in the account's home directory. Recorded pack: claude-opus-5.5, repeat r1, final
+     reply (compaction/reply-2.txt). Every value below was computed by parsing that pack with
+     skillc.frontend.ce.parse_ce_detailed, binding it with skillc.frontend.runtime.bind_runtime to
+     the frozen runtime python-readonly-home-container (tool execute_python; grants python,
+     file_read, work_write), and running skillc.checker.check:
+       verdict IMPOSSIBLE, reason MISSING_CAPABILITY,
+       detail "protocol invokes undeclared capabilities: ['write_personal_command']";
+       withdrawn: write_personal_command (via writable_home_directory, not a runtime tool);
+       W0 = {needs:file_read}; read_example and resolve_home_directory have guard needs:file_read.
+     What-if runs of the same pack (same functions, runtime changed by hand, not recorded):
+       + tool writable_home_directory          -> IMPOSSIBLE, BLOCKED_GUARD (grant missing)
+       + that tool and grant writable_home_directory -> ACHIEVABLE, witness read, resolve, write. */
+  const TOOL_FULL = {read: "read_example", resolve: "resolve_home_directory", write: "write_personal_command"};
+  const FIG2 = R`G = \c{read}@\c{agent}.\ \c{resolve}@\c{agent}.\ \c{write}@\c{agent}.\ \k{End}`;
+  const G1 = R`\c{resolve}@\c{agent}.\ \c{write}@\c{agent}.\ \k{End}`;
+  const G2 = R`\c{write}@\c{agent}.\ \k{End}`;
+  const GOALF = R`\c{review_command_installed}`;
   const W0SET = R`\{\c{needs:file_read}\}`;
-  const W1SET = R`W_0 ∪ \{\c{target_read}\}`;
+  const W1SET = R`W_0 ∪ \{\c{example_read}\}`;
+  const W2SET = R`\{\c{needs:file_read},\c{example_read},\c{home_resolved}\}`;
+  const CHECKER_DETAIL = "protocol invokes undeclared capabilities: ['write_personal_command']";
 
   /* ================================================================ the rules, as data
      prem: [{f: formula, say: what it demands}], concl: formula, plain: plain reading.
@@ -340,15 +357,16 @@
       inst: [
         {label: "read in W₀: the tool runs", ok: true,
           prem: [
-            {f: R`W_0 ⊨ \c{needs:file_read}`, ok: true, why: R`The guard of read is $\c{needs:file_read}$, and $W_0 = ${W0SET}$ because the environment grants file_read.`},
-            {f: R`W_1 = ${W1SET} ∈ \rm{apply}(\it{eff}_{\c{read}},W_0)`, ok: true, why: R`The add-list of read is $\{\c{target_read}\}$; the delete-list and the numeric updates are empty.`},
+            {f: R`W_0 ⊨ \c{needs:file_read}`, ok: true, why: R`The pack binds read (full name read_example) via execute_python, which the environment has, and says it *needs file_read*. The guard is $\c{needs:file_read}$, and $W_0 = ${W0SET}$ because the environment grants file_read.`},
+            {f: R`W_1 = ${W1SET} ∈ \rm{apply}(\it{eff}_{\c{read}},W_0)`, ok: true, why: R`The add-list of read is $\{\c{example_read}\}$; the delete-list and the numeric updates are empty.`},
           ],
-          concl: R`⟨W_0⟩\;\c{read}\;⟨W_1⟩`},
-        {label: "replace in W₁: blocked", ok: false,
+          concl: R`⟨W_0⟩\;\c{read}\;⟨W_1⟩`,
+          note: R`resolve (resolve_home_directory) runs the same way in $W_1$: same guard, add-list $\{\c{home_resolved}\}$, so $W_2 = ${W2SET}$.`},
+        {label: "write in W₂: no instance, the tool is not in Γ", ok: false,
           prem: [
-            {f: R`W_1 ⊨ ⊥ ∧ \c{target_read}`, ok: false, why: R`The pack says replace *needs protected_input_write*. The environment does not grant it, so the checker writes $⊥$ in its place. A guard with the conjunct $⊥$ is false in every world state.`},
+            {f: R`W_2 ⊨ \it{pre}_{\c{write}}`, ok: false, why: R`There is nothing to evaluate: the rule looks the guard up in $Γ$, and $\c{write} ∉ \rm{dom}(Γ)$. The pack binds write (write_personal_command) *via writable_home_directory*, but the only tool of this environment is execute_python, so the checker removes write from $Γ$. Its guard in the pack, $\c{example_read} ∧ \c{home_resolved}$, would hold in $W_2$: the guard is not what fails, and no $⊥$ is written.`},
           ],
-          concl: R`⟨W_1⟩\;\c{replace}\;⟨W'⟩`, note: R`No $W'$ exists: the tool can never run.`},
+          concl: R`⟨W_2⟩\;\c{write}\;⟨W'⟩`, note: R`No $W'$ exists: in this environment the tool does not exist, so World-Act has no instance for it (rule T-Miss: missing capability).`},
       ],
       thms: ["lem-3", "thm-3"],
     },
@@ -383,11 +401,11 @@
         {label: "read: the protocol moves on", ok: true,
           prem: [{f: R`⟨W_0⟩\,\c{read}\,⟨W_1⟩`, ok: true, why: R`By World-Act, as in its first instance.`}],
           concl: R`(\c{read}@\c{agent}.\,G_1,\,W_0)\ ↝_{\c{read}@\c{agent}}\ (G_1,\,W_1)`,
-          note: R`Here $G_1 = ${G1}$, the rest of the protocol.`},
-        {label: "replace: the protocol cannot move", ok: false,
-          prem: [{f: R`⟨W_1⟩\,\c{replace}\,⟨W'⟩`, ok: false, why: R`No such $W'$: the guard $⊥ ∧ \c{target_read}$ never holds.`}],
-          concl: R`(\c{replace}@\c{agent}.\,G_2,\,W_1)\ ↝_{\c{replace}@\c{agent}}\ (G_2,\,W')`,
-          note: R`Here $G_2 = ${G2}$. The search stops before verify.`},
+          note: R`Here $G_1 = ${G1}$, the rest of the protocol. The same rule on resolve takes $(G_1,W_1)$ to $(G_2,W_2)$.`},
+        {label: "write: the protocol cannot move", ok: false,
+          prem: [{f: R`⟨W_2⟩\,\c{write}\,⟨W'⟩`, ok: false, why: R`No such $W'$: write has no entry in $Γ$ for this environment, so World-Act has no instance.`}],
+          concl: R`(\c{write}@\c{agent}.\,\k{End},\,W_2)\ ↝_{\c{write}@\c{agent}}\ (\k{End},\,W')`,
+          note: R`Here $G_2 = ${G2}$. The protocol's last step cannot be taken, so the protocol never reaches $\k{End}$.`},
       ],
       thms: ["thm-4", "thm-6"],
     },
@@ -467,15 +485,15 @@
         {label: "read in W₀", ok: false,
           prem: [
             {f: R`∃W'.\ ⟨W_0⟩\,\c{read}\,⟨W'⟩`, ok: true, why: R`Yes: $W' = W_1$.`},
-            {f: R`∀W'.\ ⟨W_0⟩\,\c{read}\,⟨W'⟩ ⟹ G_1 ⊢ (\c{agent}[P_1];W')`, ok: false, why: R`The only $W'$ is $W_1$, so the rest must type at $W_1$. It does not: the next instance fails there.`},
-            {f: R`\k{prt}(G_1) ∪ \{\c{agent}\} = \{\c{agent}\} = \k{prt}(𝕄) ∪ \{\c{agent}\}`, ok: true, why: R`The participants premise: $\k{prt}(G) = \{\c{agent}\}$ is the one role of the example, and there are no other roles ($𝕄$ is empty).`},
+            {f: R`∀W'.\ ⟨W_0⟩\,\c{read}\,⟨W'⟩ ⟹ G_1 ⊢ (\c{agent}[P_1];W')`, ok: false, why: R`The only $W'$ is $W_1$, so the rest must type at $W_1$. It does not: resolve types at $W_1$ only if write types at $W_2$, and the next instance fails there.`},
+            {f: R`\k{prt}(G_1) ∪ \{\c{agent}\} = \{\c{agent}\} = \k{prt}(𝕄) ∪ \{\c{agent}\}`, ok: true, why: R`The participants premise: $\k{prt}(G) = \{\c{agent}\}$. The pack also declares the role user, but no step of the protocol uses it, so it is not a participant; there are no other running roles ($𝕄$ is empty).`},
           ],
           concl: R`\c{read}@\c{agent}.\,G_1 ⊢ (\c{agent}[\c{read}.\,P_1];W_0)`,
           note: R`$P_1$ stands for the rest of the agent's process. The example does not show the process; any process that starts with read gives the same result.`},
-        {label: "replace in W₁: the first premise fails", ok: false,
-          prem: [{f: R`∃W'.\ ⟨W_1⟩\,\c{replace}\,⟨W'⟩`, ok: false, why: R`No: the guard of replace contains $⊥$.`}],
-          concl: R`\c{replace}@\c{agent}.\,G_2 ⊢ (\c{agent}[\c{replace}.\,P_2];W_1)`,
-          note: R`So conformance fails too, in the same place as the search.`},
+        {label: "write in W₂: the first premise fails", ok: false,
+          prem: [{f: R`∃W'.\ ⟨W_2⟩\,\c{write}\,⟨W'⟩`, ok: false, why: R`No: write has no entry in $Γ$ for this environment (it is bound via writable_home_directory, which is not one of its tools), so there is no World-Act instance for it at all.`}],
+          concl: R`\c{write}@\c{agent}.\,\k{End} ⊢ (\c{agent}[\c{write}.\,P_3];W_2)`,
+          note: R`So conformance fails too, in the same place as the search. This first premise is what stops a tool that can never run from passing.`},
       ],
       thms: ["lem-5", "thm-4", "thm-5"],
     },
@@ -510,13 +528,13 @@
       concl: R`Γ ⊢ \{S_{\r{p}}\}_{\r{p}}\ :\ G\ ▷\ ◇\gphi`,
       plain: R`The top rule that combines these checks. Here $\{\r{p}_1,…,\r{p}_n\} = \k{prt}(G)$: one declared skill per role. The reachability half is decided on $Γ$ and $G$ alone, before any skill is known, so the checker can run on the pack the moment it exists; conformance is checked separately once the skills are declared.`,
       inst: [
-        {label: "the whole pack of the worked example (a)", ok: false,
+        {label: "the whole pack of the worked example", ok: false,
           prem: [
-            {f: R`\k{caps}(G) = \{\c{read},\c{replace},\c{verify}\} ⊆ \rm{dom}(Γ)`, ok: true, why: R`All three tools are declared in the pack.`},
-            {f: R`∃W_0 ⊨ \it{init}.\ \ …\ ∧\ Γ;(G,W_0) \ach \gphi`, ok: false, why: R`With $W_0 = ${W0SET}$ the search stops at replace, so $Γ;(G,W_0) \ach \gphi$ fails (see Reach-Step). Conformance fails there too (see T-Act).`},
+            {f: R`\k{caps}(G) = \{\c{read},\c{resolve},\c{write}\} ⊆ \rm{dom}(Γ) = \{\c{read},\c{resolve}\}`, ok: false, why: R`The pack declares all three tools, but $Γ$ is the capability context of *this environment*: write is bound via writable_home_directory, which is not a tool here (the only one is execute_python), so it is not in $\rm{dom}(Γ)$. This premise already fails.`},
+            {f: R`∃W_0 ⊨ \it{init}.\ \ …\ ∧\ Γ;(G,W_0) \ach \gphi`, ok: false, why: R`With $W_0 = ${W0SET}$ the search reaches $W_2$ after read and resolve and stops at write, so $Γ;(G,W_0) \ach \gphi$ fails (see Reach-Step). Conformance fails there too (see T-Act).`},
           ],
           concl: R`Γ ⊢ \{S_{\r{p}}\}_{\r{p}}\ :\ G\ ▷\ ◇\gphi`,
-          note: R`The checker returns **Impossible**, reason {{BLOCKED_GUARD}}: tool str_replace_in_place is blocked because the runtime does not grant protected_input_write.`},
+          note: R`The checker returns **Impossible**, reason {{MISSING_CAPABILITY}}, detail {{${CHECKER_DETAIL}}}. It is not a blocked guard: no $⊥$ is involved. The recorded environment also does not grant writable_home_directory, so even a tool of that name would leave the guard blocked.`},
       ],
       thms: ["thm-3", "prop-1"],
     },
@@ -529,12 +547,12 @@
       concl: R`Γ;(G,W) \ach \gphi`,
       plain: R`Ends the search with success when the goal holds, at the end of the protocol or at a goal marker.`,
       inst: [
-        {label: "at (G₁, W₁)", ok: false,
+        {label: "at (G₂, W₂)", ok: false,
           prem: [
-            {f: R`W_1 ⊨ ${GOALF}`, ok: false, why: R`Neither fact is in $W_1 = \{\c{needs:file_read},\c{target_read}\}$.`},
-            {f: R`G_1 = \k{End}\ ∨\ ∃G'.\,G_1 = ✓\gphi.G'`, ok: false, why: R`$G_1$ still starts with replace.`},
+            {f: R`W_2 ⊨ ${GOALF}`, ok: false, why: R`The goal fact is not in $W_2 = ${W2SET}$. Only write adds it.`},
+            {f: R`G_2 = \k{End}\ ∨\ ∃G'.\,G_2 = ✓\gphi.G'`, ok: false, why: R`$G_2$ still starts with write.`},
           ],
-          concl: R`Γ;(G_1,W_1) \ach \gphi`},
+          concl: R`Γ;(G_2,W_2) \ach \gphi`},
       ],
       thms: ["thm-1", "thm-6", "prop-1"],
     },
@@ -550,12 +568,13 @@
         {label: "at (G, W₀)", ok: false,
           prem: [
             {f: R`(G,W_0) ↝ (G_1,W_1)`, ok: true, why: R`By G-Act-E on read.`},
-            {f: R`Γ;(G_1,W_1) \ach \gphi`, ok: false, why: R`At $(G_1,W_1)$ no rule applies: Reach-Goal fails, and Reach-Step has no step (next instance).`},
+            {f: R`Γ;(G_1,W_1) \ach \gphi`, ok: false, why: R`From $(G_1,W_1)$ resolve takes one more step to $(G_2,W_2)$, and there no rule applies (next instance).`},
           ],
-          concl: R`Γ;(G,W_0) \ach \gphi`},
-        {label: "at (G₁, W₁)", ok: false,
-          prem: [{f: R`(G_1,W_1) ↝ (G_2,W')`, ok: false, why: R`replace cannot run: its guard has $⊥$.`}],
-          concl: R`Γ;(G_1,W_1) \ach \gphi`,
+          concl: R`Γ;(G,W_0) \ach \gphi`,
+          note: R`The step $(G_1,W_1) ↝ (G_2,W_2)$ by resolve is taken the same way; it does not help, because the search is stuck one step later.`},
+        {label: "at (G₂, W₂)", ok: false,
+          prem: [{f: R`(G_2,W_2) ↝ (\k{End},W')`, ok: false, why: R`write cannot run: it has no entry in $Γ$ for this environment, so G-Act-E has no instance.`}],
+          concl: R`Γ;(G_2,W_2) \ach \gphi`,
           note: R`No rule applies, so $Γ;(G,W_0) \not\ach \gphi$: the goal is not achievable.`},
       ],
       thms: ["thm-1", "thm-6", "prop-1"],
@@ -644,7 +663,7 @@
       ],
       notes: [
         R`$I$ is finite and non-empty, the labels $ℓ_i$ are pairwise distinct, and a protocol has finitely many distinct parts. The dot reads *and then*.`,
-        R`The worked example: $${FIG2}$, the agent reads, then replaces, then verifies, then stops.`,
+        R`The worked example: $${FIG2}$, the agent reads the example, then resolves the home directory, then writes the command file, then stops.`,
       ],
       fig: true,
     },
@@ -1204,56 +1223,69 @@
       el("div", {class: "fm-layout"}, el("div", {class: "fm-main"}, syn, sem, typ, exp), legend));
   }
 
-  /* ---------------------------------------------------------------- the rule explorer */
+  /* ---------------------------------------------------------------- the rule explorer
+     The bound pack of the worked example, as the checker computed it (see the note above FIG2).
+     mode "recorded": the frozen runtime; write is withdrawn (not in Γ), MISSING_CAPABILITY.
+     mode "tool": what-if, the runtime also has a tool writable_home_directory; write is in Γ with
+       the checker's guard ⊥ ∧ needs:writable_home_directory ∧ example_read ∧ home_resolved,
+       BLOCKED_GUARD.
+     mode "both": what-if, that tool and the grant writable_home_directory; ACHIEVABLE. */
   const TOOLS = {
-    read: {guard: [{fact: "needs:file_read"}], add: ["target_read"], pack: "read_target_file"},
-    replace: {guard: [{grant: "protected_input_write"}, {fact: "target_read"}], add: ["error_text_replaced"], pack: "str_replace_in_place"},
-    verify: {guard: [{fact: "needs:file_read"}, {fact: "error_text_replaced"}], add: ["edit_verified"], pack: "verify_edit"},
+    read: {guard: [{fact: "needs:file_read"}], add: ["example_read"], pack: "read_example", via: "execute_python"},
+    resolve: {guard: [{fact: "needs:file_read"}], add: ["home_resolved"], pack: "resolve_home_directory", via: "execute_python"},
+    write: {guard: [{grant: "writable_home_directory"}, {fact: "example_read"}, {fact: "home_resolved"}], add: ["review_command_installed"], pack: "write_personal_command", via: "writable_home_directory"},
   };
-  const ORDER = ["read", "replace", "verify"];
-  const GOAL_FACTS = ["error_text_replaced", "edit_verified"];
+  const ORDER = ["read", "resolve", "write"];
+  const GOAL_FACTS = ["review_command_installed"];
   const RESIDUAL = [FIG2.replace(/^G = /, ""), G1, G2, R`\k{End}`];
+  const MODES = [
+    ["recorded", "Recorded environment"],
+    ["tool", "What if it had a tool writable_home_directory"],
+    ["both", "… and also granted writable_home_directory"],
+  ];
 
   function explorer() {
-    const st = {w: 0, tool: "read", whatIf: false};
-    const guardParts = (tool, wi) => TOOLS[tool].guard.map(g => g.grant ? (wi ? {fact: "needs:" + g.grant} : {bot: true, grant: g.grant}) : {fact: g.fact});
-    const holds = (tool, W, wi) => guardParts(tool, wi).every(p => !p.bot && W.has(p.fact));
-    function worlds(wi) {
-      const ws = [new Set(wi ? ["needs:file_read", "needs:protected_input_write"] : ["needs:file_read"])];
+    const st = {w: 0, tool: "read", mode: "recorded"};
+    const inGamma = (tool, mode) => !(tool === "write" && mode === "recorded");
+    const guardParts = (tool, mode) => !inGamma(tool, mode) ? null
+      : TOOLS[tool].guard.map(g => g.grant ? (mode === "both" ? {fact: "needs:" + g.grant} : {bot: true, grant: g.grant}) : {fact: g.fact});
+    const holds = (tool, W, mode) => { const ps = guardParts(tool, mode); return !!ps && ps.every(p => !p.bot && W.has(p.fact)); };
+    function worlds(mode) {
+      const ws = [new Set(mode === "both" ? ["needs:file_read", "needs:writable_home_directory"] : ["needs:file_read"])];
       for (const t of ORDER) {
         const W = ws[ws.length - 1];
-        if (!holds(t, W, wi)) break;
+        if (!holds(t, W, mode)) break;
         ws.push(new Set([...W, ...TOOLS[t].add]));
       }
       return ws;
     }
     const setSrc = W => R`\{` + [...W].map(f => R`\c{${f}}`).join(",\\ ") + R`\}`;
-    const guardSrc = (tool, wi) => guardParts(tool, wi).map(p => p.bot ? "⊥" : R`\c{${p.fact}}`).join(" ∧ ");
+    const guardSrc = (tool, mode) => (guardParts(tool, mode) || []).map(p => p.bot ? "⊥" : R`\c{${p.fact}}`).join(" ∧ ");
 
     const box = el("section", {class: "fm-sec fm-explorer", id: "rule-explorer", "aria-labelledby": "rule-explorer-h"});
     const wSeg = el("div", {class: "fm-seg", role: "group", "aria-label": "World state"});
     const tSeg = el("div", {class: "fm-seg", role: "group", "aria-label": "Tool"});
-    const wiBox = el("input", {type: "checkbox", id: nextId("whatif")});
-    const wiLabel = el("label", {class: "fm-whatif", for: wiBox.id}, wiBox, " What if the environment also granted protected_input_write? ",
-      el("span", {class: "fm-faint", text: "(not the recorded environment)"}));
+    const mSeg = el("div", {class: "fm-seg fm-xmode", role: "group", "aria-label": "Environment"});
+    const mNote = el("p", {class: "fm-faint fm-small"});
     const wView = el("div", {class: "fm-xw"});
     const actPanel = el("div", {class: "fm-xpanel"});
     const reachPanel = el("div", {class: "fm-xpanel"});
     const verdict = el("p", {class: "fm-verdict", "aria-live": "polite"});
     box.append(
       el("h2", {id: "rule-explorer-h", text: "Rule explorer: the search of the worked example"}),
-      P(R`Pick a world state and a tool, and watch each premise of World-Act turn true or false; below, Reach-Goal and Reach-Step are tried at the matching point of the protocol $${FIG2}$. Grants: python, file_read, work_write.`, "fm-secblurb"),
+      P(R`Pick a world state and a tool, and watch each premise of World-Act turn true or false; below, Reach-Goal and Reach-Step are tried at the matching point of the protocol $${FIG2}$. The environment: one tool, execute_python; grants python, file_read, work_write. The account's home directory is recorded as a path that does not exist on a read-only system.`, "fm-secblurb"),
       el("div", {class: "fm-xctl"},
+        el("div", null, el("span", {class: "fm-xlab", text: "Environment"}), mSeg),
         el("div", null, el("span", {class: "fm-xlab", text: "World state"}), wSeg),
-        el("div", null, el("span", {class: "fm-xlab", text: "Tool"}), tSeg),
-        wiLabel),
+        el("div", null, el("span", {class: "fm-xlab", text: "Tool"}), tSeg)),
+      mNote,
       wView,
       el("div", {class: "fm-xgrid"}, actPanel, reachPanel),
       verdict);
 
     function segButtons(seg, items, cur, pick) {
-      seg.replaceChildren(...items.map(([v, label, aria]) => {
-        const b = el("button", {type: "button", "aria-pressed": String(v === cur), "aria-label": aria || null, onclick: () => pick(v)});
+      seg.replaceChildren(...items.map(([v, label, aria, title]) => {
+        const b = el("button", {type: "button", "aria-pressed": String(v === cur), "aria-label": aria || null, title: title || null, "data-v": String(v), onclick: () => pick(v)});
         b.appendChild(typeof label === "string" ? doc.createTextNode(label) : label);
         return b;
       }));
@@ -1271,47 +1303,63 @@
           el("p", {class: "fm-xc-say"}, on ? "The conclusion holds." : offText)));
     }
     function render() {
-      const ws = worlds(st.whatIf);
+      const mode = st.mode, ws = worlds(mode);
       if (st.w >= ws.length) st.w = ws.length - 1;
       const k = st.w, W = ws[k];
+      segButtons(mSeg, MODES.map(([v, label]) => [v, label]), mode, v => { st.mode = v; render(); });
       segButtons(wSeg, ws.map((_, i) => [i, math(R`W_${i}`), "W" + i]), k, v => { st.w = v; render(); });
-      segButtons(tSeg, ORDER.map(t => [t, t]), st.tool, v => { st.tool = v; render(); });
+      segButtons(tSeg, ORDER.map(t => [t, t, t + " (" + TOOLS[t].pack + ")", "Tool " + TOOLS[t].pack + " in the pack, via " + TOOLS[t].via]), st.tool, v => { st.tool = v; render(); });
+      mNote.textContent = mode === "recorded"
+        ? "As recorded. write is bound via writable_home_directory, which is not a tool of this environment, so the checker removes write from Γ."
+        : mode === "tool" ? "Not the recorded environment: a tool writable_home_directory is added by hand. write is now in Γ, but its need writable_home_directory is not granted, so the checker writes ⊥ in its guard."
+          : "Not the recorded environment: the tool is added and writable_home_directory is granted, so needs:writable_home_directory is true from the start.";
       wView.replaceChildren(el("div", {class: "fm-xwl"}, math(R`W_${k} = ${setSrc(W)}`)),
-        k === 0 ? P(R`At the start the only true fact is that reading files is granted${st.whatIf ? " (and, in this what-if, writing the protected input)" : ""}.`, "fm-faint") :
+        k === 0 ? P(R`At the start the only true fact is that reading files is granted${mode === "both" ? " (and, in this what-if, writing in the home directory)" : ""}.`, "fm-faint") :
           P(R`$W_${k} = W_${k - 1} ∪ \{\c{${TOOLS[ORDER[k - 1]].add[0]}}\}$: the world state after ${ORDER[k - 1]}.`, "fm-faint"));
 
       /* World-Act for the chosen tool at W_k */
-      const t = st.tool, parts = guardParts(t, st.whatIf), ok1 = holds(t, W, st.whatIf);
-      const missing = parts.filter(p => !p.bot && !W.has(p.fact)).map(p => p.fact);
-      const why1 = parts.some(p => p.bot) ? R`$⊥$ stands for *needs protected_input_write*, which the environment does not grant. A guard with $⊥$ as a conjunct is false in every world state.`
-        : missing.length ? R`$W_${k}$ does not contain $\c{${missing[0]}}$.` : R`Every conjunct of the guard is in $W_${k}$.`;
+      const t = st.tool, parts = guardParts(t, mode), ok1 = holds(t, W, mode);
       const W2 = new Set([...W, ...TOOLS[t].add]);
       const idxNext = ws.findIndex(x => x.size === W2.size && [...W2].every(f => x.has(f)));
       const wName = idxNext >= 0 && idxNext !== k ? R`W_${idxNext}` : "W'";
-      actPanel.replaceChildren(
-        el("h3", null, "World-Act ", el("span", {class: "fm-faint", text: "for " + t + " in "}), math(R`W_${k}`)),
-        premRow(R`W_${k} ⊨ ${guardSrc(t, st.whatIf)}`, ok1, why1),
-        premRow(R`${wName === "W'" ? "W'" : wName} = W_${k} ∪ \{\c{${TOOLS[t].add[0]}}\} ∈ \rm{apply}(\it{eff}_{\c{${t}}},W_${k})`, true,
-          R`$\rm{apply}$ is always defined; this premise alone does not let the tool run.`),
-        conclRow(R`⟨W_${k}⟩\;\c{${t}}\;⟨${wName}⟩`, ok1, "No conclusion: the first premise fails, so the tool cannot run in this world state."),
-        P("World-Act does not look at the protocol. The protocol decides which tool comes next (rule G-Act-E): here " + (k < 3 ? ORDER[k] : "none, the protocol has ended") + ".", "fm-faint fm-small"));
+      const head = el("h3", null, "World-Act ", el("span", {class: "fm-faint", text: "for " + t + " in "}), math(R`W_${k}`));
+      const tail = P("World-Act does not look at the protocol. The protocol decides which tool comes next (rule G-Act-E): here " + (k < 3 ? ORDER[k] : "none, the protocol has ended") + ".", "fm-faint fm-small");
+      if (!parts) {
+        actPanel.replaceChildren(head,
+          premRow(R`\c{${t}} ∈ \rm{dom}(Γ)`, false, R`The rule presupposes it: the guard is looked up in $Γ$. write is bound *via writable_home_directory*, and this environment's only tool is execute_python, so write has no entry in $Γ$.`),
+          premRow(R`W_${k} ⊨ \it{pre}_{\c{${t}}}`, false, R`Undefined: there is no guard to look up. The pack's own guard, $\c{example_read} ∧ \c{home_resolved}$, is not what fails.`, true),
+          conclRow(R`⟨W_${k}⟩\;\c{${t}}\;⟨W'⟩`, false, "No instance: the tool does not exist in this environment (missing capability), in every world state."),
+          tail);
+      } else {
+        const missing = parts.filter(p => !p.bot && !W.has(p.fact)).map(p => p.fact);
+        const why1 = parts.some(p => p.bot) ? R`$⊥$ stands for *needs writable_home_directory*, which this environment does not grant. A guard with $⊥$ as a conjunct is false in every world state.`
+          : missing.length ? R`$W_${k}$ does not contain $\c{${missing[0]}}$.` : R`Every conjunct of the guard is in $W_${k}$.`;
+        actPanel.replaceChildren(head,
+          premRow(R`W_${k} ⊨ ${guardSrc(t, mode)}`, ok1, why1),
+          premRow(R`${wName} = W_${k} ∪ \{\c{${TOOLS[t].add[0]}}\} ∈ \rm{apply}(\it{eff}_{\c{${t}}},W_${k})`, true,
+            R`$\rm{apply}$ is always defined; this premise alone does not let the tool run.`),
+          conclRow(R`⟨W_${k}⟩\;\c{${t}}\;⟨${wName}⟩`, ok1, "No conclusion: the first premise fails, so the tool cannot run in this world state."),
+          tail);
+      }
 
       /* Reach-Goal and Reach-Step at (G_k, W_k) */
       const goalAt = j => j < ws.length && GOAL_FACTS.every(f => ws[j].has(f));
-      const stepAt = j => j < 3 && j < ws.length && holds(ORDER[j], ws[j], st.whatIf);
+      const stepAt = j => j < 3 && j < ws.length && holds(ORDER[j], ws[j], mode);
       const achAt = j => (j === 3 && goalAt(3)) || (stepAt(j) && achAt(j + 1));
       const g1 = goalAt(k), g2 = k === 3;
       const s1 = stepAt(k), s2 = s1 && achAt(k + 1);
+      const whyNoStep = j => !inGamma(ORDER[j], mode) ? `${ORDER[j]} has no entry in Γ here, so G-Act-E has no instance and the protocol cannot move.`
+        : `${ORDER[j]} cannot run here (its guard fails), so the protocol cannot move.`;
       reachPanel.replaceChildren(
         el("h3", null, "Reach-Goal and Reach-Step ", el("span", {class: "fm-faint", text: "at "}), math(R`(G_${k},W_${k})`)),
         el("div", {class: "fm-xw fm-small"}, math(R`G_${k} = ${RESIDUAL[k]}`)),
         el("h4", {text: "Reach-Goal"}),
-        premRow(R`W_${k} ⊨ ${GOALF}`, g1, g1 ? "Both goal facts are in the world state." : "Not every goal fact is in the world state."),
+        premRow(R`W_${k} ⊨ ${GOALF}`, g1, g1 ? "The goal fact is in the world state." : "The goal fact is not in the world state."),
         premRow(R`G_${k} = \k{End}\ ∨\ ∃G'.\,G_${k} = ✓\gphi.G'`, g2, g2 ? "The protocol has ended." : "The protocol has not ended, and it has no goal marker."),
         conclRow(R`Γ;(G_${k},W_${k}) \ach \gphi`, g1 && g2, "Reach-Goal does not apply here."),
         el("h4", {text: "Reach-Step"}),
         k < 3
-          ? premRow(R`(G_${k},W_${k}) ↝ (G_${k + 1},${s1 ? "W_" + (k + 1) : "W'"})`, s1, s1 ? `By G-Act-E: ${ORDER[k]} can run in this world state.` : `${ORDER[k]} cannot run here (its guard fails), so the protocol cannot move.`)
+          ? premRow(R`(G_${k},W_${k}) ↝ (G_${k + 1},${s1 ? "W_" + (k + 1) : "W'"})`, s1, s1 ? `By G-Act-E: ${ORDER[k]} can run in this world state.` : whyNoStep(k))
           : premRow(R`(\k{End},W_${k}) ↝ (G',W')`, false, "The finished protocol makes no step."),
         premRow(s1 ? R`Γ;(G_${k + 1},W_${k + 1}) \ach \gphi` : R`Γ;(G',W') \ach \gphi`, s2,
           s1 ? (s2 ? "The goal is achievable from the next state." : "From the next state no rule leads to the goal.") : "Nothing to check: there is no next state.", !s1),
@@ -1320,11 +1368,13 @@
       const ach0 = achAt(0);
       verdict.className = "fm-verdict " + (ach0 ? "ok" : "bad");
       verdict.replaceChildren(...(ach0
-        ? [el("strong", {text: "Achievable"}), " for this what-if pack: witness read · replace · verify, and Reach-Goal applies at ", math(R`(\k{End},W_3)`), "."]
-        : [el("strong", {text: "Impossible"}), ", reason ", el("code", {text: "BLOCKED_GUARD"}), ": no rule applies at ", math(R`(G_1,W_1)`),
-          ", so ", math(R`Γ;(G_0,W_0) ⊭◇ \gphi`), ". Tool str_replace_in_place is blocked: the runtime does not grant protected_input_write."]));
+        ? [el("strong", {text: "Achievable"}), " in this what-if environment: witness read · resolve · write, and Reach-Goal applies at ", math(R`(\k{End},W_3)`), "."]
+        : mode === "recorded"
+          ? [el("strong", {text: "Impossible"}), ", reason ", el("code", {text: "MISSING_CAPABILITY"}), ", detail ", el("code", {text: CHECKER_DETAIL}),
+            ". No rule applies at ", math(R`(G_2,W_2)`), ", so ", math(R`Γ;(G_0,W_0) ⊭◇ \gphi`), ". The tool write_personal_command cannot run here: writable_home_directory."]
+          : [el("strong", {text: "Impossible"}), ", reason ", el("code", {text: "BLOCKED_GUARD"}), ": no rule applies at ", math(R`(G_2,W_2)`),
+            ", so ", math(R`Γ;(G_0,W_0) ⊭◇ \gphi`), ". Tool write_personal_command is blocked: the runtime does not grant writable_home_directory."]));
     }
-    wiBox.addEventListener("change", () => { st.whatIf = wiBox.checked; render(); });
     render();
     return box;
   }

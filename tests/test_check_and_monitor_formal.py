@@ -1,6 +1,8 @@
 """demo/skillc-check-and-monitor: the Rules and Theorems acts (static/formal.js, static/formal.css).
 
-Static checks on the two files, read as text. Nothing is run, fetched or rendered.
+Static checks on the two files, read as text. Nothing is fetched or rendered. One test parses the
+recorded pack of the worked example with skillc and runs the checker locally (no model, no network)
+to compare its output with the static data written into formal.js.
 """
 import re
 from pathlib import Path
@@ -107,6 +109,79 @@ def test_every_result_has_its_own_visual(js, rid):
 def test_the_visuals_are_distinct(js):
     keys = re.findall(r'id: "(?:thm|lem|prop|cor)-\d", short:[^\n]*\n(?:(?!      formal: \[).*\n)*?      visual: "(\w+)"', js)
     assert len(keys) == 14 and len(set(keys)) == 14
+
+
+CASE_DIR = (ROOT / "runs" / "20261106_real_skills" / "reviewed-personal-command")
+PACK_R1 = (CASE_DIR / "collected" / "public-personal-command-trials-v1" / "claude-opus-5.5"
+           / "davila7__claude-code-templates__command-development" / "r1" / "compaction" / "reply-2.txt")
+OLD_EXAMPLE = ["protected_input_write", "target_read", "edit_verified", "error_text_replaced",
+               "str_replace_in_place", "read_target_file", "verify_edit", r"\c{replace}", r"\c{verify}"]
+
+
+@pytest.mark.parametrize("word", OLD_EXAMPLE)
+def test_the_old_worked_example_is_gone(js, word):
+    assert word not in js
+
+
+def test_the_worked_example_is_command_development(js):
+    assert 'const TOOL_FULL = {read: "read_example", resolve: "resolve_home_directory", write: "write_personal_command"};' in js
+    assert r"G = \c{read}@\c{agent}.\ \c{resolve}@\c{agent}.\ \c{write}@\c{agent}.\ \k{End}" in js
+    assert 'const ORDER = ["read", "resolve", "write"];' in js
+    assert 'const GOAL_FACTS = ["review_command_installed"];' in js
+    # the reason is a missing capability, not a guard with ⊥
+    ach = js[js.index('id: "rule-ach"'):js.index("reachGoal: {")]
+    assert "MISSING_CAPABILITY" in ach and "BLOCKED_GUARD" not in ach
+    wa = js[js.index('id: "rule-world-act"'):js.index("sComm: {")]
+    assert "⊥ ∧" not in wa and r"\c{write} ∉ \rm{dom}(Γ)" in wa
+    for mode in ('"recorded"', '"tool"', '"both"'):
+        assert f"[{mode}, " in js
+
+
+def _ce(text: str) -> str:
+    return text.split("```ce", 1)[1].rsplit("```", 1)[0].strip() if "```ce" in text else text
+
+
+@pytest.mark.skipif(not PACK_R1.is_file(), reason="the recorded pack is not in this checkout")
+def test_the_static_data_matches_the_checker(js):
+    import json
+    import sys
+    sys.path.insert(0, str(ROOT / "src"))
+    from skillc.checker import check
+    from skillc.frontend.ce import parse_ce_detailed
+    from skillc.frontend.runtime import Runtime, bind_runtime
+
+    rt = json.loads((CASE_DIR / "frozen.json").read_text(encoding="utf-8"))["runtime"]
+    ce = _ce(PACK_R1.read_text(encoding="utf-8"))
+
+    def run(runtime: dict):
+        parsed = parse_ce_detailed(ce)
+        bound = bind_runtime(parsed.pack, parsed.bindings, Runtime.from_dict(runtime))
+        return parsed, bound, check(bound.pack)
+
+    parsed, bound, v = run(rt)
+    assert (v.label, v.reason) == ("IMPOSSIBLE", "MISSING_CAPABILITY")
+    assert f'const CHECKER_DETAIL = "{v.detail}";' in js
+    assert bound.withdrawn == {"write_personal_command": "writable_home_directory"}
+    assert bound.pack["init_true"] == ["needs:file_read"]
+    assert bound.pack["goal"] == "review_command_installed"
+    full = {"read": "read_example", "resolve": "resolve_home_directory", "write": "write_personal_command"}
+    assert [a["act"]["cap"] for a in bound.pack["protocol"]] == [full[t] for t in ("read", "resolve", "write")]
+    for short, name in full.items():
+        cap = parsed.pack["capabilities"][name]
+        add = cap["add"][0]
+        assert re.search(r'%s: \{guard: [^\n]*add: \["%s"\], pack: "%s", via: "%s"' % (
+            short, add, name, parsed.bindings[name]["via"]), js), short
+    for name in ("read_example", "resolve_home_directory"):
+        assert bound.pack["capabilities"][name]["pre"] == {"and": ["needs:file_read"]}
+    # the what-if environments of the explorer
+    tools = {**rt["tools"], "writable_home_directory": "what-if"}
+    _, b2, v2 = run({**rt, "tools": tools})
+    assert v2.reason == "BLOCKED_GUARD" and b2.blocked == {"write_personal_command": ["writable_home_directory"]}
+    assert b2.pack["capabilities"]["write_personal_command"]["pre"] == {
+        "and": [False, "needs:writable_home_directory", {"and": ["example_read", "home_resolved"]}]}
+    _, _, v3 = run({**rt, "tools": tools, "grants": rt["grants"] + ["writable_home_directory"]})
+    assert v3.label == "ACHIEVABLE"
+    assert [w[1] for w in v3.witness if w[0] == "act"] == list(full.values())
 
 
 def test_the_six_figure_2_rules_have_instances(js):
