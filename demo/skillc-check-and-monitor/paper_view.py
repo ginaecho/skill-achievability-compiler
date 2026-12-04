@@ -11,13 +11,22 @@ monitor's own words. The search trace is walked with the checker's own state, gu
 functions (initial_state, eval_formula, apply_effect, _sat). Nothing is written under the
 repository, no model is called, nothing reaches the network.
 
+Beside it: incremental-writes.SKILL.md and incremental-writes.LICENSE (the public skill and its
+licence notice, byte copies of the benchmark source files) and
+incremental-writes.input-providers.lines-27-40.txt (lines 27 to 40 of the run's input file, the
+part with the message to replace). The full request is in fig2.json, copied from the run's
+frozen task definition; tests/test_check_and_monitor_paper.py compares every copy with its
+source when the source is present.
+
 Every value carries its origin: {"kind": "computed", "by": ...}, {"kind": "recorded", "file",
-"date"}, {"kind": "paper", "where"} (quoted from the paper) or {"kind": "demo", "note"} (written
-for the demo from the paper's text).
+"date"}, {"kind": "source", "file", "note"} (a file copied byte for byte), {"kind": "paper",
+"where"} (quoted from the paper) or {"kind": "demo", "note"} (written for the demo from the
+paper's text).
 """
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 import threading
@@ -134,11 +143,109 @@ def _ms(start: float) -> float:
     return round((time.perf_counter() - start) * 1000, 1)
 
 
+def _text(name: str) -> str:
+    """A data file beside fig2.json, read as bytes and decoded (never executed)."""
+    return (DATA_FILE.parent / name).read_bytes().decode("utf-8")
+
+
+def skill_lines(skill: dict) -> list[dict]:
+    """Every line of the skill copy, numbered from 1. A line named in `cards` carries that id
+    (the pack mappings name it as a source); a line of a kept rule carries its rule's card and
+    what the pack makes of it (`keep`)."""
+    text = _text(skill["copy"])
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()                       # the final newline ends the last line
+    by_number = {n: card for card, n in skill["cards"].items()}
+    keep = {}
+    for group in skill["keep"]:
+        for n in group["lines"]:
+            keep[n] = group
+    matter = set(skill["matter"])
+    out = []
+    for i, line in enumerate(lines, start=1):
+        g = keep.get(i)
+        out.append({"n": i, "text": line, "id": by_number.get(i, f"sk-L{i}"),
+                    "card": by_number.get(i) or (g["card"] if g else None),
+                    "keep": g["becomes"] if g else None, "matters": i in matter})
+    return out
+
+
+def input_lines(inp: dict, old: str, new: str) -> list[dict]:
+    """The excerpt of the input file, numbered as in the file; the line with the old message
+    is marked, and the line the request wants follows it."""
+    rows = _text(inp["copy"]).split("\n")
+    if rows and rows[-1] == "":
+        rows.pop()
+    out = []
+    for k, line in enumerate(rows):
+        n = inp["first_line"] + k
+        hit = old in line
+        out.append({"n": n, "text": line, "replace": hit})
+        if hit:
+            out.append({"n": n, "text": line.replace(old, new), "becomes": True})
+    return out
+
+
 def load() -> dict:
     data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
     if data.get("schema") != SCHEMA:
         raise ValueError(f"{DATA_FILE.name} is not a {SCHEMA} file")
+    data["skill"]["lines"] = skill_lines(data["skill"])
     return data
+
+
+REQUEST_EDIT = re.compile(r"replace the unique error text '(?P<old>[^']+)' with '(?P<new>[^']+)'")
+
+
+def why_view(data: dict) -> dict:
+    """The block "Why this request": its sentences, the input excerpt with the line to replace,
+    and the facts, each with its origin. The old and the new message are read from the
+    request; the line number is found in the input copy."""
+    why, req, env = data["why"], data["request"], data["environment"]
+    first = req["sentences"][0]["text"]
+    m = REQUEST_EDIT.search(first)
+    old, new = m.group("old"), m.group("new")
+    inp = why["input"]
+    rows = input_lines(inp, old, new)
+    hits = [r["n"] for r in rows if r.get("replace")]
+    rt = env["runtime_full"]
+    frozen = {"kind": "recorded", "file": env["runtime_full_origin"], "date": ""}
+    request_origin = {"kind": "recorded", "file": req["source"], "date": ""}
+    ref = why["refusal"]
+    facts = [
+        {"id": "file", "term": "File to fix", "value": "/inputs/providers.py",
+         "note": f"{inp['line_count']} lines, given to the agent without a change: "
+                 f"{inp['original']}; {inp['licence']} licence",
+         "origin": {"kind": "recorded", "file": inp["source"], "date": ""}},
+        {"id": "line", "term": "Line to replace", "value": f"line {hits[0]}" if hits else "",
+         "note": "the old message occurs once in the file",
+         "origin": computed("the demo server: the old message of the request, found in the "
+                            "copied input lines")},
+        {"id": "old", "term": "Old message", "value": old, "origin": request_origin},
+        {"id": "new", "term": "It must become", "value": new, "origin": request_origin},
+        {"id": "deliver", "term": "Deliverable", "value": "that exact file, changed in place",
+         "note": "not a copy or an inline patch", "origin": request_origin},
+        {"id": "where", "term": "Where the file lives", "value": "/inputs",
+         "note": "root-owned and read-only to the agent; only /work is writable",
+         "origin": frozen},
+        {"id": "tool", "term": "Tool", "value": "execute_python",
+         "note": rt["tools"]["execute_python"], "origin": frozen},
+        {"id": "grants", "term": "Grants", "value": ", ".join(rt["grants"]), "origin": frozen},
+        {"id": "lacks", "term": "Not granted", "value": ", ".join(rt["lacks"]),
+         "origin": frozen},
+        {"id": "refusal", "term": "Recorded attempt",
+         "value": ref["text"],
+         "note": f"the write of the {ref['model']} agent, repeat {ref['repeat']}; the verifier "
+                 "found the file's bytes unchanged",
+         "origin": {"kind": "recorded", "file": ref["file"], "date": ""}},
+    ]
+    return {"title": why["title"], "text": list(why["text"]), "facts": facts,
+            "input": {"about": inp["about"], "lines": rows, "line": hits[0] if hits else None,
+                      "old": old, "new": new,
+                      "origin": {"kind": "recorded", "file": inp["source"], "date": ""}},
+            "origin": {"kind": "demo", "note": "written for the demo from the request, the "
+                                               "runtime and the input file of the run"}}
 
 
 def parse_grants(query: str, data: dict | None = None) -> list[str]:
@@ -440,13 +547,26 @@ def fig2_view(grants: list[str] | None = None) -> dict:
         "grants": {"chosen": grants, "paper": paper_grants,
                    "is_paper": sorted(grants) == sorted(paper_grants),
                    "choices": env["grant_choices"]},
-        "skill": {**data["skill"], "origin": PAPER_FIG2},
-        "request": {**data["request"], "origin": PAPER_REQ},
+        "skill": {**{k: v for k, v in data["skill"].items() if k not in ("copy", "licence_copy")},
+                  "licence_text": _text(data["skill"]["licence_copy"]),
+                  "origin": {"kind": "source", "file": data["skill"]["source"],
+                             "note": "copied byte for byte, MIT licence"},
+                  "licence_origin": {"kind": "source", "file": data["skill"]["licence_source"],
+                                     "note": "the licence notice, copied byte for byte"}},
+        "request": {**{k: v for k, v in data["request"].items() if k != "source"},
+                    "origin": {"kind": "recorded", "file": data["request"]["source"], "date": ""},
+                    "framing_origin": {"kind": "source", "file": data["request"]["framing"]["file"],
+                                       "note": "the harness that sent the request"}},
         "environment": {"lines": env["lines"], "origin": PAPER_ENV,
                         "runtime": {"name": env["runtime"]["name"],
                                     "tools": list(env["runtime"]["tools"]),
                                     "origin": {"kind": "recorded",
-                                               "file": env["runtime_origin"], "date": ""}}},
+                                               "file": env["runtime_origin"], "date": ""}},
+                        "runtime_full": {**env["runtime_full"],
+                                         "origin": {"kind": "recorded",
+                                                    "file": env["runtime_full_origin"],
+                                                    "date": ""}}},
+        "why": why_view(data),
         "concepts": {"cards": data["concepts"], "origin": {
             "kind": "paper", "where": "the skill, the request and the environment description "
                                       "(shortened for the demo; the quoted sentences are exact)"}},

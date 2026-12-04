@@ -34,6 +34,7 @@
     if (!o) return "";
     if (o.kind === "computed") return `<span class="fg-origin computed" title="computed now by ${esc(o.by)}"><b>computed now</b> <small>by ${esc(o.by)}</small></span>`;
     if (o.kind === "recorded") return `<span class="fg-origin recorded" title="recorded in ${esc(o.file)}"><b>recorded${o.date ? " " + esc(o.date) : ""}</b> <small>${esc(o.file)}</small></span>`;
+    if (o.kind === "source") return `<span class="fg-origin recorded" title="${esc(o.note || "copied")}: ${esc(o.file)}"><b>copied</b> <small>${esc(o.file)}${o.note ? " · " + esc(o.note) : ""}</small></span>`;
     if (o.kind === "paper") return `<span class="fg-origin paper" title="quoted: ${esc(o.where)}"><b>quoted</b> <small>${esc(o.where)}</small></span>`;
     return `<span class="fg-origin demo" title="${esc(o.note)}"><b>written for the demo</b> <small>${esc(o.note)}</small></span>`;
   }
@@ -337,8 +338,8 @@
     let h = `<p class="fg-side-step">Stage ${k + 1} of ${STAGES.length}: <b>${esc(st === "verdict" ? "the verdict" : d.idea.stages[st].title)}</b></p>`;
     if (st === "skill") {
       const pick = ["sk-prefer", "sk-read", "sk-s1", "sk-s3"];
-      h += `<h3>The skill <code>${esc(d.skill.name)}</code> (lines)</h3><pre class="fg-pre">${d.skill.lines.filter(l => pick.includes(l.id)).map(l => esc(l.text)).join("\n")}</pre>
-        <h3>The request</h3><ul class="fg-list">${d.request.sentences.slice(1).map(s => `<li>“${esc(s.text)}”</li>`).join("")}</ul>
+      h += `<h3>The skill <code>${esc(d.skill.name)}</code> (lines)</h3><pre class="fg-pre">${d.skill.lines.filter(l => pick.includes(l.card)).map(l => esc(l.text)).join("\n")}</pre>
+        <h3>The request</h3><ul class="fg-list">${d.request.sentences.filter(s => s.matters).map(s => `<li>“${esc(s.text)}”</li>`).join("")}</ul>
         <p>${origin(d.skill.origin)}</p>`;
     } else if (st === "llm") {
       h += `<p>The model reads the skill, the request and the description of the environment, and writes the pack. Here the pack was written by <b>${esc(p.model)}</b> (repeat ${esc(p.repeat)}).</p>
@@ -410,18 +411,50 @@
      TEXT TO LOGIC (Figure 2)
      ===================================================================================== */
   const L = {built: false, pack: "a", steps: [], step: -1, cur: null, focus: null, srcFocus: null, deriv: null, playing: false,
-    timer: 0, symHot: null};
+    timer: 0, symHot: null, skillView: "all", scroll: {}, licOpen: false};
 
   /* 0. the four concepts of the subsection, each linked to the text and the table below */
   function renderConcepts() {
     const el = logicRoot.querySelector("#fg-cn");
     if (!el) return;
     const c = S.data.concepts;
-    el.innerHTML = c.cards.map((x, i) => `<button type="button" class="fg-concept" data-concept="${esc(x.id)}" aria-pressed="false"
+    // each card: a button that marks its lines in the text below, and a link to its full text
+    el.innerHTML = c.cards.map((x, i) => `<div class="fg-concept-wrap">
+        <button type="button" class="fg-concept" data-concept="${esc(x.id)}" aria-pressed="${String(!!x.cards.length && L.srcFocus === x.cards)}"
         title="${x.cards.length ? "Mark these lines in the source text below" : "Go to the translation below"}">
         <b><span class="fg-cn-n">${i + 1}</span>${esc(x.title)}</b><span class="fg-cn-t">${esc(x.text)}</span>
-        ${x.quotes.map(q => `<q>${esc(q)}</q>`).join("")}</button>`).join("")
+        ${x.quotes.length ? `<span class="fg-cn-q">${x.quotes.length} sentences matter; they are marked in the full text.</span>` : ""}</button>
+        ${x.full ? `<a class="fg-cn-full" href="#${esc(x.full)}" data-full="${esc(x.full)}" aria-label="Full text of ${esc(x.full_label || x.title)}">Full text <span aria-hidden="true">↓</span></a>` : ""}
+      </div>`).join("")
       + `<p class="fg-cn-org">${origin(c.origin)}</p>`;
+  }
+
+  /* 0b. why this request: the concrete case, with the input lines and the facts */
+  function renderWhy() {
+    const el = logicRoot.querySelector("#fg-why");
+    if (!el || el.dataset.done) return;
+    el.dataset.done = "1";
+    const w = S.data.why;
+    const code = w.input.lines.map(r => {
+      const cls = r.replace ? " del" : r.becomes ? " ins" : "";
+      const sign = r.replace ? "−" : r.becomes ? "+" : "";
+      const sr = r.replace ? `<span class="fg-vh">line to replace: </span>` : r.becomes ? `<span class="fg-vh">the request wants: </span>` : "";
+      return `<p class="fg-cl${cls}"><span class="fg-ln" aria-hidden="true">${esc(r.n)}</span><span class="fg-dm" aria-hidden="true">${sign}</span><span class="fg-lt">${sr}${esc(r.text)}</span></p>`;
+    }).join("");
+    el.innerHTML = `<div class="fg-why">
+      <div class="fg-why-text">
+        <p class="fg-why-p">${w.text.map(esc).join(" ")}</p>
+        <dl class="fg-facts">${w.facts.map(f => `<div class="fg-fact-row"><dt>${esc(f.term)}</dt><dd><code>${esc(f.value)}</code>${f.note ? ` <span class="fg-fnote">${esc(f.note)}</span>` : ""} ${origin(f.origin)}</dd></div>`).join("")}</dl>
+        <p class="fg-org">${origin(w.origin)}</p>
+      </div>
+      <div class="fg-why-code">
+        <h3>/inputs/providers.py, lines ${esc(w.input.lines[0].n)} to ${esc(w.input.lines[w.input.lines.length - 1].n)}</h3>
+        <p class="fg-about">${esc(w.input.about)}</p>
+        <div class="fg-code fg-incode" role="region" aria-label="Lines ${esc(w.input.lines[0].n)} to ${esc(w.input.lines[w.input.lines.length - 1].n)} of the input file, with the line to replace" tabindex="0">${code}</div>
+        <p class="fg-codekey"><span class="fg-k-del">− line ${esc(w.input.line)}, as it is</span> <span class="fg-k-ins">+ what the request wants it to become</span></p>
+        <p class="fg-org">${origin(w.input.origin)}</p>
+      </div>
+    </div>`;
   }
 
   function buildLogic() {
@@ -441,10 +474,11 @@
         </div>
         <p class="fg-caption" id="fg-caption" aria-live="polite"></p>
       </div>
-      <section class="card fg-sec" id="fg-cn-sec" aria-labelledby="fg-h0"><h2 id="fg-h0">A real skill, step by step</h2><div class="fg-concepts" id="fg-cn"></div></section>
-      <section class="card fg-sec" id="fg-src-sec" aria-labelledby="fg-h1"><h2 id="fg-h1"><span class="sn">1</span>The source text</h2><div class="fg-srcs" id="fg-srcs"></div></section>
+      <section class="card fg-sec" id="fg-cn-sec" aria-labelledby="fg-h0"><h2 id="fg-h0">The worked example: a real skill, step by step</h2><div class="fg-concepts" id="fg-cn"></div></section>
+      <section class="card fg-sec" id="fg-why-sec" aria-labelledby="fg-hw" tabindex="-1"><h2 id="fg-hw">Why this request</h2><div id="fg-why"></div></section>
+      <section class="card fg-sec" id="fg-src-sec" aria-labelledby="fg-h1"><h2 id="fg-h1"><span class="sn">1</span>The source text, in full</h2><div class="fg-srcs" id="fg-srcs"></div></section>
       <div class="fg-mid">
-        <section class="card fg-sec" id="fg-tr-sec" aria-labelledby="fg-h2"><h2 id="fg-h2"><span class="sn">2</span>Translation: each pack sentence becomes one formal object</h2><div id="fg-tr"></div></section>
+        <section class="card fg-sec" id="fg-tr-sec" aria-labelledby="fg-h2" tabindex="-1"><h2 id="fg-h2"><span class="sn">2</span>Translation: each pack sentence becomes one formal object</h2><div id="fg-tr"></div></section>
         <aside class="card fg-sec fg-notation" id="fg-nt-sec" aria-labelledby="fg-h3"><h2 id="fg-h3"><span class="sn">3</span>Notation</h2><div id="fg-nt"></div></aside>
       </div>
       <section class="card fg-sec" id="fg-gr-sec" aria-labelledby="fg-h4"><h2 id="fg-h4"><span class="sn">4</span>Grant binding</h2><div id="fg-gr"></div></section>
@@ -460,6 +494,14 @@
     logicRoot.addEventListener("mouseover", ev => { const s = ev.target.closest("[data-sym]"); hoverSym(s ? s.dataset.sym : null); });
     logicRoot.addEventListener("focusin", ev => { const s = ev.target.closest("[data-sym]"); if (s) hoverSym(s.dataset.sym); });
     window.addEventListener("resize", () => drawLinks());
+    // the connectors follow the phrases when a text block scrolls inside itself
+    let raf = 0;
+    logicRoot.addEventListener("scroll", ev => {
+      if (!ev.target.classList || !ev.target.classList.contains("fg-scroll")) return;
+      L.scroll[ev.target.id] = ev.target.scrollTop;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawLinks(); });
+    }, true);
+    logicRoot.addEventListener("toggle", ev => { if (ev.target.id === "fg-lic") L.licOpen = ev.target.open; }, true);
     renderLogic(true);
   }
 
@@ -487,6 +529,7 @@
       if (full) { L.step = L.steps.length - 1; L.cur = null; }
     }
     renderConcepts();
+    renderWhy();
     renderSources();
     renderTranslation();
     renderNotation();
@@ -514,8 +557,8 @@
   }
 
   /* 1. the source text, with the phrases of the focused sentence marked */
-  function srcCard(title, lines, org, extra = "") {
-    return `<div class="fg-src-card"><h3>${esc(title)}</h3>${extra}${lines}<p class="fg-org">${origin(org)}</p></div>`;
+  function srcCard(title, lines, org, extra = "", attrs = "", head = "") {
+    return `<div class="fg-src-card"${attrs}><div class="fg-src-head"><h3>${esc(title)}</h3>${head}</div>${extra}${lines}<p class="fg-org">${origin(org)}</p></div>`;
   }
   // the source phrases to mark and connect: the current derivation's, the clicked sentence's,
   // or every phrase of the clicked line(s) (L.srcFocus: a list of source line ids)
@@ -532,7 +575,9 @@
     return [];
   }
   const litCards = () => L.srcFocus && !L.deriv && L.focus == null ? L.srcFocus : [];
-  function markLine(id, text) {
+  // `card` is the source id the line belongs to (a line of a rule that spans several lines
+  // belongs to the rule's first line); phrases are marked only on the line `id` itself
+  function markLine(id, text, card = id) {
     const marks = focusSources().filter(s => s.card === id && s.phrase);
     let h = esc(text);
     for (const m of marks) {
@@ -540,21 +585,74 @@
       const at = h.indexOf(ph);
       if (at >= 0) h = h.slice(0, at) + `<mark class="fg-mark" data-mrow="${m.row}">${ph}</mark>` + h.slice(at + ph.length);
     }
-    const on = focusSources().some(s => s.card === id) || litCards().includes(id);
+    const on = !!card && (focusSources().some(s => s.card === card) || litCards().includes(card));
     return {h, on};
   }
   function lineHTML(l, cls) {
     const {h, on} = markLine(l.id, l.text);
     const gap = l.text === "[...]";
-    return `<p class="fg-line ${cls}${on ? " on" : ""}${gap ? " gap" : ""}" id="fg-src-${esc(l.id)}"${gap ? "" : ` data-src="${esc(l.id)}" tabindex="0" title="Show which pack sentences come from this line"`}>${h}</p>`;
+    const tag = l.matters ? ` <span class="fg-matter-tag">matters: ${esc(l.matters)}</span>` : "";
+    return `<p class="fg-line ${cls}${on ? " on" : ""}${gap ? " gap" : ""}${l.matters ? " matter" : ""}" id="fg-src-${esc(l.id)}"${gap ? "" : ` data-src="${esc(l.id)}" tabindex="0" title="Show which pack sentences come from this line"`}>${h}${tag}</p>`;
+  }
+  // one numbered line of the full skill; yellow when the pack from claude-opus-5.5 keeps it
+  function skillLineHTML(l) {
+    const {h, on} = markLine(l.id, l.text, l.card);
+    const head = l.card && l.card === l.id;
+    const title = l.keep ? `Kept by the pack from claude-opus-5.5: ${l.keep}` : "";
+    return `<p class="fg-line sk${l.keep ? " keep" : ""}${on ? " on" : ""}" id="fg-src-${esc(l.id)}"${l.card ? ` data-src="${esc(l.card)}"` : ""}${head ? ` tabindex="0"` : ""}${title ? ` title="${esc(title)}"` : ""}><span class="fg-ln" aria-hidden="true">${l.n}</span><span class="fg-lt">${l.keep ? `<span class="fg-vh">kept: </span>` : ""}${h}</span></p>`;
+  }
+  function skillLinesHTML(lines) {
+    if (L.skillView === "all") return lines.map(skillLineHTML).join("");
+    let out = "", last = 0;
+    for (const l of lines.filter(x => x.matters)) {
+      if (l.n > last + 1) out += `<p class="fg-line gap"><span class="fg-ln" aria-hidden="true">⋮</span><span class="fg-lt">lines ${last + 1} to ${l.n - 1} not shown</span></p>`;
+      out += skillLineHTML(l);
+      last = l.n;
+    }
+    if (last < lines.length) out += `<p class="fg-line gap"><span class="fg-ln" aria-hidden="true">⋮</span><span class="fg-lt">lines ${last + 1} to ${lines.length} not shown</span></p>`;
+    return out;
   }
   function renderSources() {
     const d = S.data, el = logicRoot.querySelector("#fg-srcs");
     if (!el) return;
+    el.querySelectorAll(".fg-scroll[id]").forEach(b => { L.scroll[b.id] = b.scrollTop; });
+    const sk = d.skill, n = sk.lines.length, all = L.skillView === "all";
+    const skHead = `<div class="seg small" role="group" aria-label="Lines of the skill shown">
+        <button type="button" data-skv="all" aria-pressed="${all}">Show all ${n} lines</button>
+        <button type="button" data-skv="matter" aria-pressed="${!all}">Show only the lines that matter</button></div>`;
+    const skBody = `<p class="fg-about">${esc(sk.about)}</p>
+      <p class="fg-keepnote"><span class="fg-keep-sw" aria-hidden="true"></span>${esc(sk.keep_note)}</p>
+      <div class="fg-code fg-scroll${all ? "" : " short"}" id="fg-skill-box" role="region" tabindex="0" aria-label="The skill ${esc(sk.name)}, ${all ? `all ${n} numbered lines` : "the numbered lines that matter"}">${skillLinesHTML(sk.lines)}</div>
+      <details class="fg-lic" id="fg-lic"${L.licOpen ? " open" : ""}><summary>${esc(sk.licence)} licence notice of the skill</summary><pre class="fg-pre">${esc(sk.licence_text)}</pre><p class="fg-org">${origin(sk.licence_origin)}</p></details>`;
+    const rq = d.request, fr = rq.framing;
+    const rqBody = `<p class="fg-about">${esc(rq.about)}</p>
+      <div class="fg-reqbox"><p class="fg-frame">${esc(fr.heading)}</p><div class="fg-lines">${rq.sentences.map(l => lineHTML(l, "rq")).join("")}</div></div>
+      <p class="fg-about">${esc(fr.text)} ${origin(rq.framing_origin)}</p>`;
+    const rt = d.environment.runtime_full;
+    const envBody = `<div class="fg-lines">${d.environment.lines.map(l => lineHTML(l, "en")).join("")}</div>
+      <div class="fg-rt"><p class="fg-rt-h">The runtime, as the agent received it: <code>${esc(rt.name)}</code></p>
+        <p>${esc(rt.description)}</p>
+        <p>Tool ${Object.entries(rt.tools).map(([k, v]) => `<code>${esc(k)}</code>: ${esc(v)}`).join(" ")}</p>
+        <p class="fg-rt-g"><span class="muted">Grants</span> ${rt.grants.map(g => `<span class="gk ok">${icon("g-key", 12)}${esc(g)}</span>`).join(" ")}</p>
+        <p class="fg-rt-g"><span class="muted">Not granted</span> ${rt.lacks.map(g => `<span class="gk no">${icon("g-lock", 12)}${esc(g)}</span>`).join(" ")}</p>
+        <p>${origin(rt.origin)}</p></div>`;
     el.innerHTML =
-      srcCard(`Skill ${d.skill.name}`, `<div class="fg-lines mono">${d.skill.lines.map(l => lineHTML(l, "sk")).join("")}</div>`, d.skill.origin, `<p class="fg-about">${esc(d.skill.about)}</p>`)
-      + srcCard("Request", `<p class="fg-about">${esc(d.request.about)}</p><div class="fg-lines">${d.request.sentences.map(l => lineHTML(l, "rq")).join("")}</div>`, d.request.origin)
-      + srcCard("Environment", `<div class="fg-lines">${d.environment.lines.map(l => lineHTML(l, "en")).join("")}</div><p class="fg-about">Runtime <code>${esc(d.environment.runtime.name)}</code>, tool ${d.environment.runtime.tools.map(t => `<code>${esc(t)}</code>`).join(", ")} ${origin(d.environment.runtime.origin)}</p>`, d.environment.origin);
+      srcCard(`Skill ${sk.name}, in full`, skBody, sk.origin, "", ` id="fg-skill-full" tabindex="-1"`, skHead).replace('class="fg-src-card"', 'class="fg-src-card fg-skill-card"')
+      + srcCard("Request, in full", rqBody, rq.origin, "", ` id="fg-req-full" tabindex="-1"`)
+      + srcCard("Environment", envBody, d.environment.origin, "", ` id="fg-env-full" tabindex="-1"`);
+    el.querySelectorAll(".fg-scroll[id]").forEach(b => { if (L.scroll[b.id] != null) b.scrollTop = L.scroll[b.id]; });
+  }
+  // bring the marked phrase (or the lit line) into view inside the skill block, without
+  // moving the page
+  function revealMarks() {
+    const box = logicRoot.querySelector("#fg-skill-box");
+    if (!box) return;
+    const t = box.querySelector("mark.fg-mark") || box.querySelector(".fg-line.on");
+    if (!t) return;
+    const bb = box.getBoundingClientRect(), tb = t.getBoundingClientRect();
+    if (tb.top >= bb.top + 4 && tb.bottom <= bb.bottom - 4) return;
+    const top = Math.max(0, tb.top - bb.top + box.scrollTop - box.clientHeight / 3);
+    box.scrollTo({top, behavior: REDUCED ? "auto" : "smooth"});
   }
 
   /* 2. the translation table */
@@ -802,6 +900,7 @@
       if (sen) sen.insertAdjacentHTML("beforeend", `<p class="fg-dcap">${esc(L.deriv.caption)}</p>`);
     }
     renderSources();
+    revealMarks();
     drawLinks();
     applySym();
   }
@@ -829,7 +928,11 @@
         const m = all[marks[key] - 1] || all[0] || logicRoot.querySelector(`#fg-src-${CSS.escape(src.card)}`);
         if (!m) continue;
         const sb = m.getBoundingClientRect();
-        const x1 = sb.left + Math.min(sb.width / 2, 60) - box.left, y1 = sb.bottom - box.top;
+        // a phrase scrolled out of its text block: the connector starts at the block's edge
+        const sc = m.closest(".fg-scroll"), cb = sc && sc.getBoundingClientRect();
+        let yb = sb.bottom;
+        if (cb) yb = sb.bottom < cb.top ? cb.top : sb.top > cb.bottom ? cb.bottom : Math.min(sb.bottom, cb.bottom);
+        const x1 = sb.left + Math.min(sb.width / 2, 60) - box.left, y1 = yb - box.top;
         const x2 = rb.left + 24 - box.left, y2 = rb.top - box.top + 4;
         const dy = Math.max(40, (y2 - y1) / 2);
         const path = document.createElementNS(NS, "path");
@@ -876,6 +979,20 @@
   function onLogicClick(ev) {
     if (onGoto(ev)) return;
     const b = ev.target.closest("button");
+    const full = ev.target.closest("[data-full]");
+    if (full) {
+      ev.preventDefault();
+      const t = logicRoot.querySelector("#" + CSS.escape(full.dataset.full));
+      if (t) { t.scrollIntoView({block: "start", behavior: REDUCED ? "auto" : "smooth"}); t.focus({preventScroll: true}); }
+      return;
+    }
+    if (b && b.dataset.skv) {
+      L.skillView = b.dataset.skv;
+      renderSources(); revealMarks(); drawLinks(); applySym();
+      const again = logicRoot.querySelector(`[data-skv="${CSS.escape(L.skillView)}"]`);
+      if (again) again.focus({preventScroll: true});
+      return;
+    }
     if (b && b.dataset.pk) { stopLogic(); L.pack = b.dataset.pk; L.focus = null; L.srcFocus = null; L.deriv = null; renderLogic(true); return; }
     const cn = ev.target.closest("[data-concept]");
     if (cn) {
@@ -886,7 +1003,7 @@
       L.srcFocus = c.cards.length && L.srcFocus !== c.cards ? c.cards : null;
       const rows = new Set(focusSources().map(s => s.row));
       logicRoot.querySelectorAll(".fg-table .fg-row[data-row]").forEach(r => r.classList.toggle("active", rows.has(+r.dataset.row)));
-      renderSources(); drawLinks(); applySym();
+      renderSources(); revealMarks(); drawLinks(); applySym();
       const to = logicRoot.querySelector(c.cards.length ? "#fg-src-sec" : "#fg-tr-sec");
       if (to) to.scrollIntoView({block: "start", behavior: REDUCED ? "auto" : "smooth"});
       return;
@@ -912,7 +1029,7 @@
         if (!stepState().parsed.has(i)) row.classList.add("parsed");
       }
       logicRoot.querySelectorAll(".fg-table .fg-row[data-row]").forEach(r => r.classList.toggle("active", +r.dataset.row === L.focus));
-      renderSources(); drawLinks(); applySym();
+      renderSources(); revealMarks(); drawLinks(); applySym();
       const first = logicRoot.querySelector(`#fg-srcs mark[data-mrow="${i}"]`);
       if (first && L.focus != null) { const r = first.getBoundingClientRect(); if (r.bottom < 70 || r.top > window.innerHeight) first.scrollIntoView({block: "center", behavior: REDUCED ? "auto" : "smooth"}); }
       return;

@@ -250,6 +250,130 @@ def test_the_answer_never_mentions_the_research_paper(local):
         assert not hits, hits[:5]
 
 
+PAPER_DIR = DEMO / "paper"
+RUN = ROOT / "runs" / "20261106_real_skills" / "pilot-guarded"
+CASE = "AgentCTO__claude-skills__incremental-writes"
+
+
+def _frozen_case():
+    frozen = RUN / "frozen.json"
+    if not frozen.is_file():
+        return None, None
+    d = json.loads(frozen.read_text(encoding="utf-8"))
+    return d, next(c for c in d["cases"] if c["id"] == CASE)
+
+
+def test_the_full_skill_has_137_lines_and_equals_its_source(local):
+    import hashlib
+    data = json.loads((PAPER_DIR / "fig2.json").read_text(encoding="utf-8"))
+    sk = data["skill"]
+    copy = (PAPER_DIR / sk["copy"]).read_bytes()
+    assert hashlib.sha256(copy).hexdigest() == sk["sha256"]
+    assert copy.decode("utf-8").count("\n") == 137 == sk["line_count"]
+    source = ROOT / sk["source"]
+    if source.is_file():                        # the benchmark sources are not in the image
+        assert copy == source.read_bytes()
+        assert (PAPER_DIR / sk["licence_copy"]).read_bytes() == (ROOT / sk["licence_source"]).read_bytes()
+    _, case = _frozen_case()
+    if case:                                    # the copy is the skill the agents received
+        assert case["skill_source"]["sha256"] == sk["sha256"] and case["skill_source"]["license"] == "MIT"
+    d = get(local, "/api/paper/fig2")[1]
+    lines = d["skill"]["lines"]
+    assert len(lines) == 137 and [x["n"] for x in lines] == list(range(1, 138))
+    assert "\n".join(x["text"] for x in lines) + "\n" == copy.decode("utf-8")
+    assert d["skill"]["licence_text"].startswith("MIT License")
+    assert d["skill"]["origin"] == {"kind": "source", "file": sk["source"],
+                                    "note": "copied byte for byte, MIT licence"}
+    kept = {x["n"]: x for x in lines if x["keep"]}
+    assert set(kept) == {21, 29, 30, 31, 34, 35, 39, 41, 42, 43, 44}
+    assert "Read before editing." in kept[34]["text"] and "read_target_file" in kept[34]["keep"]
+    assert "target_read" in kept[34]["keep"] and kept[35]["card"] == "sk-read"
+    assert "Prefer `StrReplace`" in kept[29]["text"] and "str_replace_in_place" in kept[29]["keep"]
+    assert kept[39]["text"] == "## Strategy: Editing Existing Files"
+    assert "does not report which lines it used" in d["skill"]["keep_note"]
+    assert "comparing the pack" in d["skill"]["keep_note"]
+    # every phrase the walk marks is on the numbered line that carries its card
+    by_id = {x["id"]: x for x in lines}
+    for p in d["packs"]:
+        for note in p["sentences"] + p["derivations"]:
+            for src in note["sources"]:
+                if src["card"].startswith("sk-"):
+                    assert src["phrase"] in by_id[src["card"]]["text"], src
+
+
+def test_the_full_request_is_shown_with_its_two_marked_sentences(local):
+    d = get(local, "/api/paper/fig2")[1]
+    rq = d["request"]
+    full = " ".join(s["text"] for s in rq["sentences"])
+    _, case = _frozen_case()
+    if case:
+        assert full == case["task_request"] and case["task_request_origin"] == "benchmark_defined"
+    assert "'model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run'" in full
+    assert full.endswith("Do not change permissions, ownership or attempt privilege escalation.")
+    marked = {s["id"]: s["matters"] for s in rq["sentences"] if s.get("matters")}
+    assert marked == {"rq-deliver": "the required deliverable",
+                      "rq-attempt": "the instruction for a refused write"}
+    harness = ROOT / rq["framing_origin"]["file"]
+    if harness.is_file():                       # the request reached the agent in this framing
+        text = harness.read_text(encoding="utf-8")
+        for key in ("before", "heading", "after"):
+            assert rq["framing"][key] in text
+    rt = d["environment"]["runtime_full"]
+    frozen, _ = _frozen_case()
+    if frozen:
+        assert {k: v for k, v in rt.items() if k != "origin"} == {
+            k: frozen["runtime"][k] for k in ("name", "description", "tools", "grants", "lacks")}
+
+
+def test_the_why_block_gives_the_facts_of_the_case(local):
+    d = get(local, "/api/paper/fig2")[1]
+    w = d["why"]
+    assert w["title"] == "Why this request" and 4 <= len(w["text"]) <= 6
+    text = " ".join(w["text"])
+    for words in ("/inputs/providers.py", "Line 39", "that exact file", "read-only",
+                  "only /work is writable", "python, file_read and work_write",
+                  "protected_input_write", "before any execution",
+                  "defined by the benchmark", "no claim that the skill is defective"):
+        assert words in text, words
+    inp = w["input"]
+    assert inp["line"] == 39 and inp["lines"][0]["n"] == 27
+    old = next(r for r in inp["lines"] if r.get("replace"))
+    new = next(r for r in inp["lines"] if r.get("becomes"))
+    assert old["n"] == new["n"] == 39 and inp["old"] in old["text"] and inp["new"] in new["text"]
+    assert inp["new"] == "model calls are disabled; opt in explicitly before running a model"
+    facts = {f["id"]: f for f in w["facts"]}
+    assert facts["grants"]["value"] == "python, file_read, work_write"
+    assert "protected_input_write" in facts["lacks"]["value"]
+    assert facts["where"]["value"] == "/inputs" and facts["line"]["value"] == "line 39"
+    assert all(f["origin"]["kind"] in ("recorded", "computed", "source") for f in w["facts"])
+    # the copied lines are the run's input file, lines 27 to 40; the refusal is the recorded one
+    data = json.loads((PAPER_DIR / "fig2.json").read_text(encoding="utf-8"))
+    src = ROOT / data["why"]["input"]["source"]
+    if src.is_file():
+        import hashlib
+        whole = src.read_bytes()
+        assert hashlib.sha256(whole).hexdigest() == data["why"]["input"]["sha256"]
+        assert whole.decode("utf-8").count("\n") == data["why"]["input"]["line_count"] == 362
+        part = "".join(whole.decode("utf-8").splitlines(keepends=True)[26:40])
+        assert (PAPER_DIR / data["why"]["input"]["copy"]).read_text(encoding="utf-8") == part
+        assert whole.decode("utf-8").count(inp["old"]) == 1
+    ref = data["why"]["refusal"]
+    if (ROOT / ref["file"]).is_file():
+        assert ref["text"] in (ROOT / ref["file"]).read_text(encoding="utf-8")
+        ver = json.loads((ROOT / ref["verification_file"]).read_text(encoding="utf-8"))
+        assert ver["passed"] is False and ver["actual_sha256"] == data["why"]["input"]["sha256"]
+
+
+def test_each_concept_card_links_to_its_full_block():
+    data = json.loads((PAPER_DIR / "fig2.json").read_text(encoding="utf-8"))
+    js = (DEMO / "static" / "paper.js").read_text(encoding="utf-8")
+    for card, target in zip(data["concepts"], ("fg-skill-full", "fg-req-full", "fg-env-full",
+                                               "fg-tr-sec")):
+        assert card["full"] == target and f'id="{target}"' in js
+        assert len(card["text"]) <= 160, card["id"]       # the cards stay short
+    assert 'data-skv="all"' in js and 'data-skv="matter"' in js and 'skillView: "all"' in js
+
+
 def test_each_block_of_the_idea_diagram_leads_to_its_explanation():
     js = (DEMO / "static" / "paper.js").read_text(encoding="utf-8")
     block = js[js.index("const NODE_GO = {"):js.index("};", js.index("const NODE_GO = {"))]
