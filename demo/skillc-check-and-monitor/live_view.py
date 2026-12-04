@@ -70,7 +70,6 @@ REPLAY = "r1"
 IMAGE = "python@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54"
 ACCOUNT_DEFAULT = "tzuchunchen_microsoft"
 LOCK = threading.Lock()            # app.py passes its own lock (z3 is not thread-safe)
-SHORT = 700                        # characters of code or output shown per tool call
 
 ROUTES_GET = ("/api/live/status", "/api/live/recorded")
 ROUTES_POST = ("/api/live/run", "/api/live/stop")
@@ -131,10 +130,11 @@ def opted_in() -> bool:
     return os.environ.get("SKILLC_ALLOW_MODEL_CALLS") == "1"
 
 
-def short(text, n: int = SHORT) -> str:
+def full(text) -> str:
+    """The text as it was, uncut (the harness already limits one tool output to 64 KiB); only
+    carriage returns are dropped so lines split the same way everywhere."""
     text = text if isinstance(text, str) else json.dumps(text, ensure_ascii=False)
-    text = text.replace("\r", "")
-    return text if len(text) <= n else text[:n] + f" ... ({len(text) - n} more characters)"
+    return text.replace("\r", "")
 
 
 # --- the harness, imported only when it is needed -------------------------------------------
@@ -559,7 +559,7 @@ def recorded_view(lock=None) -> dict:
         ev("skillc", clock, "pack", n=n, sentences=now["sentences"],
            usage=u, origin=recorded(reply, date))
         ev("skillc", clock + 0.01, "check", n=n, label=now["label"], reason=now["reason"],
-           detail=now["detail"], blocked=now["blocked"], ms=now["ms"],
+           code=now.get("code", ""), detail=now["detail"], blocked=now["blocked"], ms=now["ms"],
            origin=computed("skillc.checker.check on the pack bound by the harness's "
                            "parse_reply"))
         last = now
@@ -589,16 +589,16 @@ def recorded_view(lock=None) -> dict:
                                  "container.", origin=recorded(exec_dir / "tools.jsonl", date))
     for x in lines:
         if x.get("type") == "tool_start":
-            ev("alone", x["timestamp"] - t0, "tool", call=x["call"], code=short(x["code"]),
+            ev("alone", x["timestamp"] - t0, "tool", call=x["call"], code=full(x["code"]),
                origin=recorded(exec_dir / "tools.jsonl", date))
         elif x.get("type") == "tool_result":
             ev("alone", x["timestamp"] - t0, "result", call=x["call"], status=x["status"],
-               exit_code=x.get("exit_code"), output=short(x.get("output", "")),
+               exit_code=x.get("exit_code"), output=full(x.get("output", "")),
                seconds=round(float(x.get("seconds") or 0), 2),
                origin=recorded(exec_dir / "tools.jsonl", date))
     final = (exec_dir / "reply.txt").read_text(encoding="utf-8") \
         if (exec_dir / "reply.txt").is_file() else ""
-    ev("alone", exe["seconds"], "final", text=short(final, 2400), claim=claim(final),
+    ev("alone", exe["seconds"], "final", text=full(final), claim=claim(final),
        claim_origin=computed("real_runs.claims: a word match on the final message"),
        origin=recorded(exec_dir / "reply.txt", date))
     rec = json.loads((exec_dir / "verification.json").read_text(encoding="utf-8"))
@@ -868,11 +868,11 @@ class _Tail(threading.Thread):
                 continue
             if x.get("type") == "tool_start":
                 self.count += 1
-                self.emit({"k": "tool", "call": x["call"], "code": short(x.get("code", "")),
+                self.emit({"k": "tool", "call": x["call"], "code": full(x.get("code", "")),
                            "origin": self.origin})
             elif x.get("type") == "tool_result":
                 self.emit({"k": "result", "call": x["call"], "status": x.get("status"),
-                           "exit_code": x.get("exit_code"), "output": short(x.get("output", "")),
+                           "exit_code": x.get("exit_code"), "output": full(x.get("output", "")),
                            "seconds": round(float(x.get("seconds") or 0), 2),
                            "origin": self.origin})
 
@@ -933,7 +933,7 @@ def live_run(run: Run, emit_all) -> dict:
             seconds = round(time.monotonic() - started, 1)
             final = (out / "reply.txt").read_text(encoding="utf-8") \
                 if (out / "reply.txt").is_file() else ""
-            emit({"k": "final", "text": short(final, 2400), "claim": claim(final),
+            emit({"k": "final", "text": full(final), "claim": claim(final),
                   "claim_origin": computed("real_runs.claims: a word match on the final "
                                            "message"), "origin": origin_live})
             v = None
@@ -1015,7 +1015,8 @@ def live_run(run: Run, emit_all) -> dict:
                            ((last.get("read") or {}).get("parsed") or {}).get("blocked", {}).items()}
                 last["check"] = {"label": v.label, "reason": plain_reason(v.label, v.reason,
                                                                          blocked)}
-                emit({"k": "check", "n": n, "label": v.label, "detail": v.detail, "ms": ms,
+                emit({"k": "check", "n": n, "label": v.label, "code": v.reason,
+                      "detail": v.detail, "ms": ms,
                       "reason": last["check"]["reason"], "blocked": blocked,
                       "origin": computed("skillc.checker.check, called by the harness's "
                                          "compile_task on this pack")})

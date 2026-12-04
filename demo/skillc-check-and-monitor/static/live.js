@@ -40,7 +40,8 @@
   const vlabel = v => v === "ACHIEVABLE_UNDER_ASSUMPTIONS" ? "ACHIEVABLE, under assumptions" : v;
   const chip = (label, tone) => `<span class="lv-chip ${tone || TONE[label] || "warn"}">${esc(vlabel(label))}</span>`;
 
-  const S = { root: null, inited: false, status: null, recorded: null, mode: "recorded",
+  const S = { root: null, inited: false, status: null, recorded: null, mode: "recorded", view: "terminal",
+              liveEvents: [],
               events: [], model: null, idx: 0, playing: false, timer: null, done: false,
               live: { running: false, error: "", stopping: false }, confirm: false, statusErr: "" };
 
@@ -113,12 +114,298 @@
         <div class="lv-controls" id="lv-controls"></div>
       </div>
       <div id="lv-panel"></div>
+      <div class="lv-viewbar">
+        <div class="lv-seg small" role="group" aria-label="View">
+          <button type="button" data-view="terminal" aria-pressed="true">Terminal</button>
+          <button type="button" data-view="steps" aria-pressed="false">Steps</button>
+        </div>
+        <span class="lv-faint lv-view-note" id="lv-view-note"></span>
+      </div>
       <p class="lv-sr" id="lv-said" aria-live="polite"></p>
-      <div class="lv-lanes" id="lv-lanes"></div>
+      <div class="lv-terms" id="lv-terms"></div>
+      <div class="lv-lanes" id="lv-lanes" hidden></div>
       <div id="lv-summary"></div>
       <div id="lv-dialog"></div>`;
-    S.root.querySelectorAll(".lv-seg button").forEach(b =>
+    S.root.querySelectorAll(".lv-seg button[data-mode]").forEach(b =>
       b.addEventListener("click", () => setMode(b.dataset.mode)));
+    S.root.querySelectorAll(".lv-seg button[data-view]").forEach(b =>
+      b.addEventListener("click", () => setView(b.dataset.view)));
+    const terms = $("#lv-terms", S.root);
+    for (const lane of ["skillc", "alone"]) terms.appendChild(makeTerm(lane));
+    termsReset();
+  }
+
+  /* ---------- the terminals ---------- */
+  // One terminal per lane, fed by the same events as the Steps view. Lines are literal: the
+  // events' own text, the code that really ran and its real output, uncut. Nothing here is a
+  // shell command: a tool call is shown as Python run in the container.
+  const MODEL_NAME = "claude-opus-5.5";
+  const LANES = { skillc: "With skillc", alone: "Without skillc" };
+  const STATES = { waiting: "waiting", running: "running", blocked: "blocked", done: "done" };
+  const TYPE_MS = 14;                     // per line while typing; 0 under reduced motion
+  const T = {};
+
+  function makeTerm(lane) {
+    const el = document.createElement("section");
+    el.className = "lv-term";
+    el.dataset.lane = lane;
+    el.setAttribute("aria-label", `${LANES[lane]}: terminal`);
+    el.innerHTML = `
+      <div class="lv-term-bar">
+        <span class="lv-light" data-state="waiting" aria-hidden="true"></span>
+        <h2 class="lv-term-title">${LANES[lane]}</h2>
+        <span class="lv-term-state">waiting</span>
+        <span class="lv-term-origin"></span>
+        <button type="button" class="lv-term-btn" data-act="copy" aria-label="Copy the ${LANES[lane]} terminal text">Copy</button>
+      </div>
+      <div class="lv-term-body" tabindex="0" aria-label="${LANES[lane]} output, scrollable">
+        <div class="lv-term-lines"></div>
+        <div class="lv-term-cursor"><span class="lv-cur-text"></span><span class="lv-caret" aria-hidden="true"></span></div>
+      </div>
+      <button type="button" class="lv-term-btn lv-jump" data-act="jump" hidden>Jump to latest</button>`;
+    const t = T[lane] = { el, lane, body: $(".lv-term-body", el), list: $(".lv-term-lines", el),
+      cur: $(".lv-term-cursor", el), curText: $(".lv-cur-text", el), jump: $(".lv-jump", el),
+      light: $(".lv-light", el), stateEl: $(".lv-term-state", el), originEl: $(".lv-term-origin", el),
+      lines: [], queue: [], timer: null, follow: true, state: "waiting", wait: null, since: 0 };
+    t.body.addEventListener("scroll", () => {
+      t.follow = t.body.scrollTop + t.body.clientHeight >= t.body.scrollHeight - 8;
+      t.jump.hidden = t.follow;
+    });
+    t.jump.addEventListener("click", () => { t.follow = true; t.jump.hidden = true; toBottom(t); t.body.focus(); });
+    $('[data-act="copy"]', el).addEventListener("click", ev => copyTerm(t, ev.currentTarget));
+    return el;
+  }
+
+  function toBottom(t) { t.body.scrollTop = t.body.scrollHeight; }
+
+  function setState(t, state) {
+    t.state = state;
+    t.light.dataset.state = state;
+    t.stateEl.textContent = STATES[state];
+  }
+
+  function setWait(t, text) {
+    t.wait = text || null;
+    t.since = Date.now();
+    paintCursor(t);
+  }
+
+  function paintCursor(t) {
+    t.cur.hidden = !t.wait;
+    if (!t.wait) return;
+    const live = S.mode === "live" && S.live.running;
+    const s = Math.floor((Date.now() - t.since) / 1000);
+    t.curText.textContent = t.wait + (live ? ` ${s} s` : "");
+  }
+
+  function termsReset() {
+    for (const t of Object.values(T)) {
+      clearTimeout(t.timer);
+      t.timer = null; t.queue = []; t.lines = []; t.list.textContent = "";
+      t.follow = true; t.jump.hidden = true;
+      setState(t, "waiting");
+      t.originEl.innerHTML = "";
+      setWait(t, S.mode === "live" ? (S.live.running ? "starting..." : "no live run yet") : "waiting for the replay...");
+    }
+  }
+
+  function stampOf(t) { return t == null ? "" : `[${Number(t).toFixed(1).padStart(5, " ")}s]`; }
+
+  function appendRow(t, row) {
+    const div = document.createElement("div");
+    div.className = "lv-tl " + (row.cls || "");
+    const ts = document.createElement("span");
+    ts.className = "lv-ts";
+    ts.textContent = row.stamp || "";
+    const tx = document.createElement("span");
+    tx.className = "lv-tx";
+    tx.textContent = row.text === "" ? " " : row.text;
+    div.append(ts, tx);
+    t.list.appendChild(div);
+    t.lines.push((row.stamp ? row.stamp + " " : " ".repeat(9)) + row.text);
+    if (t.follow) toBottom(t);
+  }
+
+  function pump(t) {
+    t.timer = null;
+    const row = t.queue.shift();
+    if (!row) return;
+    appendRow(t, row);
+    if (t.queue.length) t.timer = setTimeout(() => pump(t), TYPE_MS);
+  }
+
+  function enqueue(t, rows, instant) {
+    if (!rows.length) return;
+    if (instant || REDUCED) {
+      flush(t);
+      rows.forEach(r => appendRow(t, r));
+      return;
+    }
+    t.queue.push(...rows);
+    if (!t.timer) pump(t);
+  }
+
+  function flush(t) {
+    clearTimeout(t.timer);
+    t.timer = null;
+    while (t.queue.length) appendRow(t, t.queue.shift());
+  }
+
+  function termsIdle() { return Object.values(T).every(t => !t.queue.length); }
+
+  const toneOf = label => label === "IMPOSSIBLE" ? "bad" : String(label || "").startsWith("ACHIEVABLE") ? "good" : "warn";
+  const lc = s => String(s || "").replace(/^./, c => c.toLowerCase()).replace(/\.$/, "");
+
+  // The rows one event prints: its text split into lines, the first one stamped with the run time.
+  function rowsFor(e) {
+    const rows = [];
+    const add = (text, cls) => String(text == null ? "" : text).split("\n")
+      .forEach(x => rows.push({ text: x, cls }));
+    switch (e.k) {
+      case "call":
+        add(`call ${e.n} → ${MODEL_NAME}: ${e.repair ? "repair the pack (one round, with the checker's explanation)" : "write the pack"}`, "cmd");
+        break;
+      case "pack":
+        (e.sentences || []).forEach(s => add(s, "pack"));
+        if (e.usage) add(`(${fmt(e.usage.total)} tokens${e.usage.api_ms ? `, ${secs(e.usage.api_ms / 1000)} at the service` : ""})`, "dim");
+        break;
+      case "check": {
+        const tone = toneOf(e.label);
+        add(`checker: ${e.label}${e.code ? " · " + e.code : ""} · ${e.ms} ms`, tone + " strong");
+        if (e.detail) add(`  detail: ${e.detail}`, tone);
+        if (!e.code && e.reason) add(`  ${e.reason}`, tone);
+        Object.entries(e.blocked || {}).forEach(([tool, g]) =>
+          add(`  blocked: ${tool} needs ${g.join(" or ")}, which the environment does not grant`, "dim"));
+        break;
+      }
+      case "verdict":
+        add(`verdict before execution: ${e.label} (${plural(e.calls, "model call")}, check ${e.check_ms} ms in all)`, toneOf(e.label) + " strong");
+        break;
+      case "gate":
+        if (!e.open && /^The gate blocks/.test(e.text || ""))
+          add("GATE BLOCKS: the agent is not started. 0 agent tokens, no side effects.", "band bad");
+        else add((e.open ? "GATE ALLOWS: " : "GATE CLOSED: ") + e.text, "band " + (e.open ? "warn" : "bad"));
+        break;
+      case "wait": add(e.text, "dim"); break;
+      case "agent": add(e.text, "info"); break;
+      case "tool":
+        add(`>>> python (in the container), call ${e.call}`, "prompt");
+        add(e.code, "code");
+        break;
+      case "result":
+        add(e.output ? e.output.replace(/\n$/, "") : "(no output)", "out");
+        add(`exit ${e.exit_code == null ? "none" : e.exit_code} · ${e.status} · ${secs(e.seconds)}`,
+            e.status === "completed" && e.exit_code === 0 ? "dim" : "bad");
+        break;
+      case "final":
+        add("agent's final message:", "info");
+        add(e.text || "(empty)", "final");
+        if (e.claim) add(`(what it claims, by a word match: ${e.claim})`, "dim");
+        break;
+      case "verify":
+        add("VERIFIER: " + lc(e.text), (e.passed ? "good" : "bad") + " strong");
+        if (e.actual_sha256) add(`  actual sha256   ${e.actual_sha256}`, "dim");
+        if (e.expected_sha256) add(`  expected sha256 ${e.expected_sha256}`, "dim");
+        break;
+      case "end": {
+        const tok = e.tokens || {};
+        const parts = ["input", "cache_read", "cache_write", "output"].filter(k => tok[k] != null)
+          .map(k => `${k.replace("_", " ")} ${fmt(tok[k])}`).join(", ");
+        add(`tokens: ${fmt(e.total)}${parts ? ` (${parts})` : ""} · time: ${secs(e.seconds)} (${e.parts})`, "info strong");
+        if (e.miss) add("MISS: the gate allowed the agent, and the verifier found the edit not achieved.", "band bad");
+        break;
+      }
+      case "error": add(e.text, "bad strong"); break;
+      case "cleanup": add(e.text, "dim"); break;
+      default: break;
+    }
+    if (rows.length) rows[0].stamp = stampOf(e.t);
+    return rows;
+  }
+
+  // What the lane waits for after an event, and its status light.
+  function advance(t, e) {
+    const k = e.k;
+    if (k === "call") { setState(t, "running"); setWait(t, "waiting for the model..."); }
+    else if (k === "pack") setWait(t, "the checker is deciding...");
+    else if (k === "check") setWait(t, "waiting for the harness's next step...");
+    else if (k === "verdict") setWait(t, "the gate is deciding...");
+    else if (k === "gate") {
+      if (e.open) { setState(t, "running"); setWait(t, "waiting for the agent..."); }
+      else { setState(t, "blocked"); setWait(t, null); }
+    }
+    else if (k === "wait") { setState(t, "waiting"); setWait(t, "waiting for the other lane's first model call to complete..."); }
+    else if (k === "agent") { setState(t, "running"); setWait(t, "waiting for the agent..."); }
+    else if (k === "tool") setWait(t, "running in the container...");
+    else if (k === "result") setWait(t, "waiting for the agent...");
+    else if (k === "final") setWait(t, "the verifier is reading the file...");
+    else if (k === "verify") setWait(t, null);
+    else if (k === "end") { if (t.state !== "blocked") setState(t, "done"); setWait(t, null); }
+    else if (k === "error") setWait(t, null);
+  }
+
+  function termPush(e, instant) {
+    if (e.lane === "run") {
+      if (e.k === "start") {
+        const o = e.origin || {};
+        const label = o.kind === "live" ? `<span class="lv-origin live" title="${esc(o.note || "")}"><b>live run</b></span>`
+          : `<span class="lv-origin recorded" title="recorded in ${esc(o.file || "")}"><b>recorded${o.date ? " on " + esc(o.date) : ""}</b></span>`;
+        for (const t of Object.values(T)) { t.originEl.innerHTML = label; setWait(t, e.mode === "live" ? "starting..." : t.wait); }
+        return;
+      }
+      if (e.k === "error" || e.k === "cleanup") {
+        for (const t of Object.values(T)) { enqueue(t, rowsFor(e), instant); if (e.k === "error") setWait(t, null); }
+      }
+      if (e.k === "summary" || e.k === "cleanup") {
+        for (const t of Object.values(T)) { setWait(t, null); if (t.state === "running" || t.state === "waiting") setState(t, "done"); }
+      }
+      return;
+    }
+    const t = T[e.lane];
+    if (!t) return;
+    enqueue(t, rowsFor(e), instant);
+    advance(t, e);
+  }
+
+  async function copyTerm(t, btn) {
+    flush(t);
+    const text = t.lines.join("\n");
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+      ta.remove();
+    }
+    btn.textContent = ok ? "Copied" : "Copy failed: select the text";
+    say(ok ? `${LANES[t.lane]} terminal text copied.` : "Copy failed.");
+    setTimeout(() => { btn.textContent = "Copy"; }, 1600);
+  }
+
+  setInterval(() => { if (S.mode === "live" && S.live.running) Object.values(T).forEach(paintCursor); }, 1000);
+
+  function setView(view) {
+    S.view = view;
+    S.root.querySelectorAll(".lv-seg button[data-view]").forEach(b =>
+      b.setAttribute("aria-pressed", String(b.dataset.view === view)));
+    $("#lv-terms", S.root).hidden = view !== "terminal";
+    $("#lv-lanes", S.root).hidden = view !== "steps";
+    $("#lv-view-note", S.root).textContent = view === "terminal"
+      ? "The literal lines of each lane, as they arrive. Steps shows the same events as cards, with where each value comes from."
+      : "The same events as cards; every value shows where it comes from.";
+    if (view === "steps") renderLanes();
+    else Object.values(T).forEach(t => { if (t.follow) toBottom(t); });
+  }
+
+  // One event into the view: the model (Steps), the terminals, the summary; announce only
+  // the verdict, the gate and the verifier.
+  function feed(e, instant) {
+    apply(S.model, e);
+    termPush(e, instant);
+    if (S.view === "steps") renderLanes();
+    if (e.k === "summary" || e.k === "cleanup") renderSummary();
+    if (e.k === "verdict" || e.k === "gate" || e.k === "verify") say(describe(e));
   }
 
   function renderCase(c) {
@@ -206,6 +493,7 @@
     const k = c.check;
     if (!k) return c.pack ? `<p class="lv-faint">${icon("wait", "spin")}The checker is deciding...</p>` : "";
     return `<div class="lv-check"><p>${chip(k.label)} ${md(k.reason)}</p>
+      ${k.code || k.detail ? `<p class="lv-faint">The checker returned ${k.code ? `<code>${esc(k.code)}</code>` : ""}${k.detail ? `: ${esc(k.detail)}` : ""}</p>` : ""}
       <p class="lv-meta"><span>${esc(k.ms)} ms</span> ${origin(k.origin)}</p></div>`;
   }
 
@@ -319,9 +607,10 @@
   function render() {
     renderControls();
     renderPanel();
-    renderLanes();
+    if (S.view === "steps") renderLanes();
     renderSummary();
     S.root.dataset.mode = S.mode;
+    S.root.dataset.view = S.view;
     S.root.dataset.replay = S.mode === "recorded" ? (S.done ? "done" : S.playing ? "playing" : "paused") : "";
   }
 
@@ -341,14 +630,18 @@
     S.model = emptyModel();
     S.idx = 0; S.playing = false; S.done = false;
     S.events = (S.recorded && S.recorded.events) || [];
+    termsReset();
   }
   function tick() {
     if (!S.playing || S.mode !== "recorded") return;
-    if (S.idx >= S.events.length) { S.playing = false; S.done = true; render(); return; }
+    if (S.idx >= S.events.length) {
+      if (!termsIdle()) { S.timer = setTimeout(tick, 120); return; }   // let the typing finish
+      S.playing = false; S.done = true; render(); return;
+    }
     const e = S.events[S.idx++];
-    apply(S.model, e);
-    render();
-    say(describe(e));
+    const first = S.idx === 1;
+    feed(e, false);
+    if (first || e.k === "summary") render();
     S.timer = setTimeout(tick, PACE[e.k] || 900);
   }
   function play() {
@@ -366,7 +659,8 @@
   }
   function showAll() {
     clearTimeout(S.timer);
-    while (S.idx < S.events.length) apply(S.model, S.events[S.idx++]);
+    Object.values(T).forEach(flush);
+    while (S.idx < S.events.length) feed(S.events[S.idx++], true);
     S.playing = false; S.done = true;
     render();
   }
@@ -384,8 +678,9 @@
     S.mode = mode;
     if (mode === "recorded") { resetReplay(); showAll(); }
     else {
-      S.model = S.liveModel || null;
-      render();
+      S.model = emptyModel();
+      termsReset();
+      (S.liveEvents || []).forEach(e => feed(e, true));
       loadStatus().then(render);
     }
     render();
@@ -420,7 +715,8 @@
   async function startLive() {
     S.live = { running: true, error: "", stopping: false };
     S.model = emptyModel();
-    S.liveModel = S.model;
+    S.liveEvents = [];
+    termsReset();
     render();
     let r;
     try {
@@ -433,7 +729,8 @@
       let body = null;
       try { body = await r.json(); } catch (e) { body = null; }
       S.live = { running: false, error: (body && body.error) || `HTTP ${r.status}`, stopping: false };
-      S.model = null; S.liveModel = null;
+      S.model = emptyModel(); S.liveEvents = [];
+      termsReset();
       await loadStatus(); render(); return;
     }
     const reader = r.body.getReader();
@@ -450,14 +747,15 @@
           if (!line.trim()) continue;
           let e;
           try { e = JSON.parse(line); } catch (err) { continue; }
-          apply(S.liveModel, e);
-          if (S.mode === "live") { S.model = S.liveModel; renderLanes(); renderSummary(); say(describe(e)); }
+          S.liveEvents.push(e);
+          feed(e, false);             // the mode stays "live" while the run goes on
         }
       }
     } catch (e) {
       S.live.error = `The connection to the server ended: ${e.message}`;
     }
     S.live.running = false; S.live.stopping = false;
+    Object.values(T).forEach(t => { if (t.wait) setWait(t, null); });
     await loadStatus();
     render();
   }
@@ -472,6 +770,7 @@
   async function init() {
     S.inited = true;
     skeleton();
+    setView(S.view);
     const [rec] = await Promise.all([
       getJSON("/api/live/recorded").catch(e => ({ available: false, why: `Could not load the recorded run: ${e.message}` })),
       loadStatus(),
@@ -484,6 +783,7 @@
       if (REDUCED) showAll(); else play();
     } else {
       S.mode = "live";
+      termsReset();
       render();
     }
   }

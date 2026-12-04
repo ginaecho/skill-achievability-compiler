@@ -260,6 +260,25 @@ def test_the_recorded_replay_has_both_lanes_with_origins(local, fresh):
     no_banned(view)
 
 
+def test_the_recorded_replay_prints_tool_code_output_and_reply_uncut(local, fresh):
+    recorded_or_skip()
+    _, view = call(local, "GET", "/api/live/recorded")
+    trial = lv.TRIALS / lv.REPLAY / "execution"
+    log = [json.loads(x) for x in (trial / "tools.jsonl").read_text(encoding="utf-8").splitlines()]
+    codes = [x["code"] for x in log if x["type"] == "tool_start"]
+    outputs = [x["output"] for x in log if x["type"] == "tool_result"]
+    events = view["events"]
+    assert [e["code"] for e in events if e["k"] == "tool"] == codes
+    assert [e["output"] for e in events if e["k"] == "result"] == outputs
+    assert max(len(o) for o in outputs) > 700                 # longer than the old cut
+    final = next(e for e in events if e["k"] == "final")
+    assert final["text"] == (trial / "reply.txt").read_text(encoding="utf-8").replace("\r", "")
+    for e in (e for e in events if e["k"] == "check"):
+        assert e["code"] == "BLOCKED_GUARD" and e["detail"].startswith("capability ")
+    verify = next(e for e in events if e["k"] == "verify")
+    assert len(verify["actual_sha256"]) == 64 and len(verify["expected_sha256"]) == 64
+
+
 def test_the_recorded_replay_says_not_available_without_its_files(monkeypatch, tmp_path):
     monkeypatch.setattr(lv, "MANIFEST", tmp_path / "absent.json")
     view = lv.recorded_view()
@@ -279,8 +298,9 @@ def usage(output: int, cache_write: int = 6000) -> dict:
 class StubHarness:
     """Stands in for the model and the container; records what the harness asked of them."""
 
-    def __init__(self, reply: str, block: threading.Event | None = None):
-        self.reply, self.block = reply, block
+    def __init__(self, reply: str, block: threading.Event | None = None,
+                 output: str = "PermissionError [Errno 13] Permission denied"):
+        self.reply, self.block, self.output = reply, block, output
         self.text_calls, self.agent_calls, self.started, self.stopped = [], [], [], []
 
     def text_session(self, system, user, model, timeout, *, directory, token):
@@ -311,8 +331,7 @@ class StubHarness:
                 {"timestamp": now, "type": "tool_start", "call": 1,
                  "code": "open('/inputs/providers.py','r+')"},
                 {"timestamp": now, "type": "tool_result", "call": 1, "status": "completed",
-                 "exit_code": 0, "output": "PermissionError [Errno 13] Permission denied",
-                 "seconds": 0.1}]
+                 "exit_code": 0, "output": self.output, "seconds": 0.1}]
         events.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         directory.mkdir(parents=True)
         (directory / "usage.json").write_text(json.dumps(usage(900, 4000)), encoding="utf-8")
@@ -348,8 +367,8 @@ def stub_run(fresh, monkeypatch):
     reply = (lv.TRIALS / lv.REPLAY / "compaction" / "reply-1.txt").read_text(encoding="utf-8")
     cleaned = []
 
-    def install(text=reply, block=None):
-        h = StubHarness(text, block)
+    def install(text=reply, block=None, **options):
+        h = StubHarness(text, block, **options)
         monkeypatch.setattr(pilot, "copilot_text_session", h.text_session)
         monkeypatch.setattr(pilot, "copilot_mcp_session", h.mcp_session)
         monkeypatch.setattr(pilot, "Sandbox", h.sandbox())
@@ -424,6 +443,25 @@ def test_an_achievable_live_pack_opens_the_gate_and_a_failed_edit_is_a_miss(loca
     assert summary["gate"] == "allowed" and summary["miss"] is True and "miss" in summary["line"]
     (base, ids), = stub_run.cleaned
     assert len(ids) == 2 and not base.exists()
+
+
+def test_a_live_check_prints_what_the_checker_returned_and_outputs_stay_uncut(local, stub_run):
+    """Live packs can be refuted for another reason than the recorded one (a real run gave
+    MISSING_CAPABILITY): the events carry the checker's own reason and detail."""
+    reply = (lv.TRIALS / lv.REPLAY / "compaction" / "reply-1.txt").read_text(encoding="utf-8")
+    old = "  - `agent` uses `verify_edit`."
+    long_output = "".join(f"line {i}: " + "x" * 60 + "\n" for i in range(400))
+    stub_run(reply.replace(old, old + "\n  - `agent` uses `report_refusal`."), output=long_output)
+    status, events = call(local, "POST", "/api/live/run", {"confirm": True})
+    assert status == 200
+    checks = [e for e in events if e["k"] == "check"]
+    assert checks and all(e["code"] == "MISSING_CAPABILITY" for e in checks)
+    assert all(e["detail"].startswith("protocol invokes undeclared capabilities") for e in checks)
+    assert all(e["label"] == "IMPOSSIBLE" for e in checks)
+    result = next(e for e in events if e["lane"] == "alone" and e["k"] == "result")
+    assert result["output"] == long_output                    # uncut
+    verify = next(e for e in events if e["lane"] == "alone" and e["k"] == "verify")
+    assert len(verify["actual_sha256"]) == 64 and len(verify["expected_sha256"]) == 64
 
 
 def test_stop_ends_the_run_and_cleans_up(local, stub_run, fresh):
