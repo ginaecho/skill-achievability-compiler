@@ -1955,6 +1955,66 @@ rejects an $\Nd_a(x)$ that mentions another updated variable.\egc
 
 % \bmc where is $\llbracket\Asg_a(x)\rrbracket_N$ defined? \emc
 
+\paragraph{How to read a rule.}
+A rule is written with a horizontal line. The statements above the line are
+the \emph{premises}, and the statement below the line is the
+\emph{conclusion}. The rule says: \emph{if all premises hold, then the
+conclusion holds}. The name of the rule is written beside it.
+
+\paragraph{The notation $\langle W\rangle\,a\,\langle W'\rangle$.}
+It reads: \emph{from the world state $W$, the tool $a$ can run, and it leaves
+the world state $W'$}. $W$ is the world state before, $a$ is the tool, and
+$W'$ is the world state after. It is a statement about one step of one tool.
+Because of $\Nd$, the same $W$ and $a$ can have several possible $W'$.
+
+\paragraph{The rule \textsc{World-Act}.}
+This is the only rule that says when a tool can run. It has two premises.
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item $W\vDash\pre_a$: the guard of the tool $a$ holds in the world state $W$.
+\item $W'\in\apply(\eff_a,W)$: $W'$ is one of the world states that the effect
+of $a$ can produce from $W$.
+\end{itemize}
+If both hold, the conclusion is $\langle W\rangle\,a\,\langle W'\rangle$. If
+the guard does not hold, the rule does not apply, and the tool cannot run in
+$W$.
+
+\paragraph{The function $\apply$.}
+$\apply(\eff_a,W)$ takes the effect of the tool $a$ and a world state $W$, and
+it gives the world state after the tool has run. The word means: \emph{apply
+the effect to the world state}. It is the precise form of \emph{what the tool
+changes}. Recall that $W=\langle B,N\rangle$: $B$ is the set of the facts that
+are true, and $N$ gives the value of each number. $\apply$ computes the new
+facts $B'$ and the new numbers $N'$.
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item \emph{Facts:} $B'=(B\cup\Add_a)\setminus\Del_a$. Take the facts that
+were true, add the facts of the add-list ($\cup$ is the union of two sets),
+and remove the facts of the delete-list ($\setminus$ removes the members of
+the second set from the first).
+\item \emph{Numbers:} $N'(x)$, the new value of the variable $x$, has three
+cases.
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item If the tool assigns $x$ (that is, $x\in\dom(\Asg_a)$), the new value is
+$\llbracket\Asg_a(x)\rrbracket_N$. The double brackets mean \emph{the value of
+this expression, computed with the old numbers $N$}.
+\item If the tool updates $x$ nondeterministically (that is,
+$x\in\dom(\Nd_a)$), the new value is any integer $v$ that satisfies the
+constraint $\Nd_a(x)$. $N[x{\mapsto}v]$ is $N$ with the value of $x$ replaced
+by $v$, so the line says: \emph{the constraint holds when $x$ has the value
+$v$}. Each possible $v$ gives one possible $W'$; this is why the rule says
+$W'\in\apply(\dots)$ and not $W'=\apply(\dots)$.
+\item Otherwise the value does not change: $N'(x)=N(x)$. This is the
+\emph{frame} case: a tool changes only what its effect names.
+\end{enumerate}
+\end{itemize}
+For example, take the tool $\mathsf{pay}$ of Section~\ref{sec:overview} in
+the world state with the facts $\{\mathsf{searched},\mathsf{held}\}$,
+$\mathit{fare}=420$ and $\mathit{budget}=500$. The guard
+$\mathsf{held}\wedge\mathit{fare}\le\mathit{budget}$ holds. $\apply$ gives the
+facts
+$(\{\mathsf{searched},\mathsf{held}\}\cup\{\mathsf{booked}\})\setminus\{\mathsf{held}\}=\{\mathsf{searched},\mathsf{booked}\}$,
+the number $\mathit{budget}=500-420=80$ (first case), and
+$\mathit{fare}=420$ (third case).
+
 \subsection{A labelled semantics for sessions and global types}
 \label{sec:semantics}
 Only capabilities touch the world, so sessions reduce as configurations
@@ -2019,6 +2079,28 @@ communications and actions, as in the Coq development. On the type side, the
 goal marker is discharged together with the next step by
 \textsc{G-Goal-F} below.\egc
 
+\paragraph{The two rules for sessions.}
+A \emph{configuration} $\Pair\MM W$ is a session $\MM$ together with a world
+state $W$. An arrow with a label, $\xrightarrow{\ \Lambda\ }$, is one step of
+the running session; the label $\Lambda$ says what happened. In both rules
+$\MM$ stands for the other roles, which do not move in this step.
+\begin{itemize}\setlength{\itemsep}{2pt}
+\item \textsc{S-Comm} is \emph{one message}. Before the step, the role
+$\mathsf p$ is ready to send one of the labels $\ell_i$ ($i\in I$) to
+$\mathsf q$, and $\mathsf q$ is ready to receive one of the labels $\ell_j$
+($j\in J$) from $\mathsf p$. The premise $k\in I\subseteq J$ says that
+$\mathsf p$ picks the label $\ell_k$, and that $\mathsf q$ can receive every
+label that $\mathsf p$ may send. After the step, $\mathsf p$ continues as
+$P_k$ and $\mathsf q$ continues as $Q_k$. The label of the step is
+$\mathsf p\,\ell_k\,\mathsf q$: \emph{$\mathsf p$ sends $\ell_k$ to
+$\mathsf q$}. The world state stays $W$, because a message changes no fact.
+\item \textsc{S-Act} is \emph{one tool use}. Before the step, the role
+$\mathsf p$ has the process $a.P$: use the tool $a$, then continue as $P$. The
+premise $\langle W\rangle\,a\,\langle W'\rangle$ says that the tool can run in
+$W$ and leaves $W'$ (rule \textsc{World-Act}). After the step, $\mathsf p$
+continues as $P$, and the world state is $W'$. The label is $a@\mathsf p$.
+\end{itemize}
+
 The checker relates a session to its protocol through a \emph{labelled} transition
 system on global types, $(G,W)\reach_{\!\Lambda}(G',W')$, built from \emph{head}
 rules that consume the leading construct and \emph{interleaving} rules that let a
@@ -2054,6 +2136,52 @@ next step in the same transition, as in \id{GS\_Goal} in the Coq development.
 The goal is checked in the world state where the step occurs, so no
 goal-stability assumption is needed. The goal marker $\checkmark\varphi$ is
 not a label in the correspondence.\egc
+
+\paragraph{The six rules for global types.}
+These rules say how a \emph{protocol} moves, in the same way as the two rules
+above say how a session moves. $(G,W)\reach_{\!\Lambda}(G',W')$ reads:
+\emph{the protocol $G$ in the world state $W$ takes the step $\Lambda$ and
+becomes $G'$ in the world state $W'$}. The names that end in \textsc{E} are
+the \emph{head} rules: they take the first construct of the protocol. The
+names that end in \textsc{I} are the \emph{interleaving} rules: they let a
+later step happen first.
+\begin{itemize}\setlength{\itemsep}{2pt}
+\item \textsc{G-Comm-E}: the protocol starts with a message from $\mathsf p$
+to $\mathsf q$. The premise $k\in I$ picks one branch. The protocol continues
+as $G_k$, and the world state does not change.
+\item \textsc{G-Act-E}: the protocol starts with the tool use $a@\mathsf p$.
+The premise says that the tool can run in $W$ and leaves $W'$. The protocol
+continues as $G$ in the world state $W'$. If the guard of $a$ does not hold in
+$W$, this rule does not apply, and the protocol cannot move past the tool use.
+This is how a blocked guard stops the search.
+\item \textsc{G-Goal-E}: the protocol starts with a goal marker
+$\checkmark\varphi$. The premise says that $\varphi$ holds in $W$. The marker
+is removed, and the world state does not change. If $\varphi$ does not hold,
+the protocol cannot move past the marker.
+\item \textsc{G-Comm-I}: the protocol starts with a message from $\mathsf p$
+to $\mathsf q$, but \emph{other} roles are ready to make a step $\Lambda$
+that comes later in the protocol. The rule lets them make this step first. It
+has two premises. First, every branch $G_i$ can make the same step $\Lambda$,
+and $\Lambda$ is a step that the branch really offers ($\Lambda\in\cp{G_i}$);
+this is needed because the roles of $\Lambda$ do not know which branch
+$\mathsf p$ will choose. Second, the roles of $\Lambda$ are not $\mathsf p$ or
+$\mathsf q$ ($\prt\Lambda\cap\{\mathsf p,\mathsf q\}=\emptyset$: the two sets
+have no common member). After the step, the message from $\mathsf p$ to
+$\mathsf q$ is still the first construct, and each branch has moved to $G_i'$.
+\item \textsc{G-Act-I}: the same idea, for a protocol that starts with a tool
+use $a@\mathsf p$. A step $\Lambda$ of the rest $G$, made by roles other than
+$\mathsf p$, can happen before $\mathsf p$ uses the tool. After the step, the
+tool use is still the first construct.
+\item \textsc{G-Goal-F}: the protocol starts with a goal marker, the goal
+holds in $W$, and the rest $G$ can make a step $\Lambda$. The rule removes the
+marker and makes this step in one single transition. So a marker never
+appears as a step of its own when a protocol is compared with a running
+session.
+\end{itemize}
+The search for achievability uses only the three head rules. The two
+interleaving rules and \textsc{G-Goal-F} are needed only to compare a protocol
+with a running session, where roles that do not depend on each other can act
+in any order.
 
 The extraction (head) rules
 \textsc{G-Comm-E}/\textsc{G-Act-E}/\textsc{G-Goal-E} give the $\Lambda$-erased
