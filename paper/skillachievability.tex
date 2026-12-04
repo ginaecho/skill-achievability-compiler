@@ -2419,6 +2419,74 @@ effect may produce different outcomes. Subject reduction therefore requires
 the remaining type to be valid in each successor. For capabilities without
 $\Nd$, there is only one successor, so the rule is unchanged.\egc
 
+\paragraph{The judgment $G\vdash(\MM;W)$.}
+It reads: \emph{the session $\MM$, started in the world state $W$, follows
+the protocol $G$}. The sign $\vdash$ separates the protocol, on the left,
+from what is checked against it, on the right. Inside the parentheses:
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item $\mathsf p[P]$ is the role $\mathsf p$ running the process $P$;
+\item $\ppar$ puts roles side by side, so $\mathsf p[P]\ppar\MM$ is the role
+$\mathsf p$ together with all the other roles $\MM$;
+\item $;W$ is the world state in which this session starts.
+\end{itemize}
+So $G\vdash(\mathsf p[P]\ppar\MM;W')$ reads: \emph{the session in which
+$\mathsf p$ runs $P$ and the other roles run $\MM$, started in the world state
+$W'$, follows the protocol $G$}.
+
+\paragraph{The rule \textsc{T-Act}, part by part.}
+The conclusion, below the line, is
+$a@\mathsf p.\,G\vdash(\mathsf p[a.P]\ppar\MM;W)$. The protocol starts with
+\emph{$\mathsf p$ uses the tool $a$}, and the process of $\mathsf p$ starts
+with the same tool use, $a.P$. The rule says when this session follows this
+protocol. It has three premises.
+\begin{enumerate}\setlength{\itemsep}{2pt}
+\item $\exists W'.\ \langle W\rangle\,a\,\langle W'\rangle$. The sign
+$\exists$ reads \emph{there is}. The premise says: \emph{there is at least
+one world state $W'$ that the tool $a$ can leave from $W$}. In short, the
+tool can run now: it is available and its guard holds in $W$.
+\item $\forall W'.\ \langle W\rangle\,a\,\langle W'\rangle\implies
+G\vdash(\mathsf p[P]\ppar\MM;W')$. The sign $\forall$ reads \emph{for every},
+and $\implies$ reads \emph{if \dots\ then}. The premise says: \emph{for every
+world state $W'$, if the tool $a$ can leave $W'$ from $W$, then the rest of
+the session follows the rest of the protocol from $W'$}. The rest of the
+session is $\mathsf p[P]\ppar\MM$: the role $\mathsf p$ has used the tool and
+continues as $P$. The rest of the protocol is $G$. In short:
+\emph{whatever the tool produces, what remains is still correct}.
+\item $\prt G\cup\{\mathsf p\}=\prt\MM\cup\{\mathsf p\}$. The roles that the
+rest of the protocol still mentions are the same as the roles that are still
+running. The role $\mathsf p$ is added on both sides, because $\mathsf p$ may
+or may not have more to do.
+\end{enumerate}
+
+\paragraph{Why both the first and the second premise are needed.}
+The second premise starts with \emph{for every $W'$}. If the tool cannot run
+at all, there is no such $W'$, and a statement about every member of an empty
+collection is true. So the second premise alone would accept a tool that can
+never run. The first premise excludes this case.
+
+\paragraph{Why \emph{for every} and not \emph{for some}.}
+The role does not choose the result of a nondeterministic update. A session
+follows the protocol only if it stays correct for each possible result.
+\emph{Example without $\Nd$:} take
+$\mathsf{pay}@\mathsf{booker}.\ \mathsf{email}@\mathsf{booker}.\ \End$ and the
+session $\mathsf{booker}[\mathsf{pay}.\mathsf{email}.\mathbf 0]$, in a world
+state where $\mathsf{held}$ is true, $\mathit{fare}=420$ and
+$\mathit{budget}=500$. First premise: $\mathsf{pay}$ can run. Second premise:
+$\mathsf{pay}$ leaves exactly one world state $W'$, with $\mathsf{booked}$
+true and $\mathit{budget}=80$, so there is one thing to check:
+$\mathsf{email}@\mathsf{booker}.\ \End\vdash(\mathsf{booker}[\mathsf{email}.\mathbf 0];W')$.
+This is checked by \textsc{T-Act} again, for $\mathsf{email}$.
+\emph{Example with $\Nd$:} take $\mathsf{search}@\mathsf{booker}$ followed by
+the rest of the booking, where $\mathsf{search}$ sets $\mathit{fare}$ to any
+value that is at least 300. Now there are many world states $W'$, one for
+each fare. The second premise asks that the rest of the session follows the
+rest of the protocol from each of them, also from the one with
+$\mathit{fare}=800$. There, $\mathsf{pay}$ cannot run with a budget of 500,
+so the check fails. This rule is therefore stricter than achievability.
+Achievability (Section~\ref{C.3}) asks whether \emph{some} run reaches the
+goal; \textsc{T-Act} asks whether the session follows the protocol for
+\emph{every} outcome.
+
 In \textsc{T-Comm} the sender $\mathsf p$ offers exactly
 the protocol's branch set $I$, while the receiver $\mathsf q$ may accept
 \emph{more} ($I\subseteq J$) --- the one subtyping direction the rule keeps
