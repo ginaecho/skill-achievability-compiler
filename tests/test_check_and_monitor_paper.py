@@ -336,7 +336,9 @@ def test_the_why_block_gives_the_facts_of_the_case(local):
                   "defined by the benchmark", "no claim that the skill is defective"):
         assert words in text, words
     inp = w["input"]
-    assert inp["line"] == 39 and inp["lines"][0]["n"] == 27
+    assert inp["line"] == 39 and inp["lines"][0]["n"] == 1 and inp["short"] == [27, 40]
+    assert inp["line_count"] == 362 and [r["n"] for r in inp["lines"] if not r.get("becomes")] == \
+        list(range(1, 363))
     old = next(r for r in inp["lines"] if r.get("replace"))
     new = next(r for r in inp["lines"] if r.get("becomes"))
     assert old["n"] == new["n"] == 39 and inp["old"] in old["text"] and inp["new"] in new["text"]
@@ -346,22 +348,67 @@ def test_the_why_block_gives_the_facts_of_the_case(local):
     assert "protected_input_write" in facts["lacks"]["value"]
     assert facts["where"]["value"] == "/inputs" and facts["line"]["value"] == "line 39"
     assert all(f["origin"]["kind"] in ("recorded", "computed", "source") for f in w["facts"])
-    # the copied lines are the run's input file, lines 27 to 40; the refusal is the recorded one
+    # the refusal is the recorded one (the copy of the input file is tested below)
     data = json.loads((PAPER_DIR / "fig2.json").read_text(encoding="utf-8"))
-    src = ROOT / data["why"]["input"]["source"]
-    if src.is_file():
-        import hashlib
-        whole = src.read_bytes()
-        assert hashlib.sha256(whole).hexdigest() == data["why"]["input"]["sha256"]
-        assert whole.decode("utf-8").count("\n") == data["why"]["input"]["line_count"] == 362
-        part = "".join(whole.decode("utf-8").splitlines(keepends=True)[26:40])
-        assert (PAPER_DIR / data["why"]["input"]["copy"]).read_text(encoding="utf-8") == part
-        assert whole.decode("utf-8").count(inp["old"]) == 1
     ref = data["why"]["refusal"]
     if (ROOT / ref["file"]).is_file():
         assert ref["text"] in (ROOT / ref["file"]).read_text(encoding="utf-8")
         ver = json.loads((ROOT / ref["verification_file"]).read_text(encoding="utf-8"))
         assert ver["passed"] is False and ver["actual_sha256"] == data["why"]["input"]["sha256"]
+
+
+def test_the_whole_input_file_is_a_byte_copy_with_the_old_message_on_line_39():
+    import hashlib
+    data = json.loads((PAPER_DIR / "fig2.json").read_text(encoding="utf-8"))
+    inp = data["why"]["input"]
+    copy = (PAPER_DIR / inp["copy"]).read_bytes()
+    assert hashlib.sha256(copy).hexdigest() == inp["sha256"]
+    lines = copy.decode("utf-8").split("\n")
+    assert lines[-1] == "" and len(lines) - 1 == 362 == inp["line_count"]
+    old = "model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run"
+    assert old in lines[38] and copy.decode("utf-8").count(old) == 1
+    src = ROOT / inp["source"]
+    if src.is_file():                           # the run files are in the repository only
+        assert copy == src.read_bytes()
+    assert not (PAPER_DIR / "incremental-writes.input-providers.lines-27-40.txt").exists()
+    _, case = _frozen_case()
+    if case:
+        assert case["input_sha256"] == inp["sha256"]
+
+
+def test_the_block_why_this_skill_applies_quotes_the_files(local):
+    d = get(local, "/api/paper/fig2")[1]
+    a = d["applies"]
+    assert a["title"] == "Why this skill applies to this request" and 3 <= len(a["text"]) <= 4
+    assert a["size"]["lines"] == 362 and a["size"]["text"] == "362 lines > ~150"
+    data = json.loads((PAPER_DIR / "fig2.json").read_text(encoding="utf-8"))
+    skill = (PAPER_DIR / data["skill"]["copy"]).read_text(encoding="utf-8").split("\n")
+    # the description: the five lines of the front matter, line 6 holding the limit
+    assert [x["n"] for x in a["description"]] == [4, 5, 6, 7, 8]
+    assert all(x["text"] == skill[x["n"] - 1] for x in a["description"])
+    assert "files larger than ~150 lines" in a["description"][2]["text"]
+    assert a["description"][2]["limit"]
+    assert skill[2] == "description: >" and skill[8] == "license: MIT"
+    q = {x["n"]: x["text"] for x in a["quotes"]}
+    assert q[19].startswith("Apply these rules on **every** task that involves writing or "
+                            "editing files")
+    assert "not only when a file is already known to be large" in q[19]
+    assert q[21].startswith("- **Any edit to an existing file** → use `StrReplace`")
+    assert [x["n"] for x in a["strategy"]] == [39, 41, 42, 43, 44]
+    assert a["strategy"][0]["text"] == "## Strategy: Editing Existing Files"
+    text = " ".join(a["text"])
+    for words in ("362 lines", "about 150 lines", "every edit of an existing file",
+                  "one targeted edit", "no further reason"):
+        assert words in text, words
+    f = a["record"]["fields"]
+    assert f["transformation"] == "No transformation; complete original file."
+    _, case = _frozen_case()
+    if case:                                    # quoted from the case definition, unchanged
+        for key in ("public_input_search", "input_original_path", "input_repository",
+                    "transformation"):
+            assert f[key] == case[key], key
+    js = (DEMO / "static" / "paper.js").read_text(encoding="utf-8")
+    assert "data-sklines" in js and 'data-inv="whole"' in js and 'inputView: "whole"' in js
 
 
 def test_each_concept_card_links_to_its_full_block():

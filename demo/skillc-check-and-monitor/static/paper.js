@@ -411,7 +411,7 @@
      TEXT TO LOGIC (Figure 2)
      ===================================================================================== */
   const L = {built: false, pack: "a", steps: [], step: -1, cur: null, focus: null, srcFocus: null, deriv: null, playing: false,
-    timer: 0, symHot: null, skillView: "all", scroll: {}, licOpen: false};
+    timer: 0, symHot: null, skillView: "all", inputView: "whole", flashT: 0, scroll: {}, licOpen: false};
 
   /* 0. the four concepts of the subsection, each linked to the text and the table below */
   function renderConcepts() {
@@ -429,32 +429,153 @@
       + `<p class="fg-cn-org">${origin(c.origin)}</p>`;
   }
 
-  /* 0b. why this request: the concrete case, with the input lines and the facts */
+  /* 0b. why this request: why the skill applies, then the concrete case with the whole input
+     file and the facts */
+  // a small Python colouring of our own: comments, strings (also across lines), keywords and
+  // the names after def and class. The text is escaped; nothing in it becomes a link.
+  const PY_KW = new Set(("False None True and as assert async await break class continue def del elif else except " +
+    "finally for from global if import in is lambda nonlocal not or pass raise return try while with yield").split(" "));
+  function pyColour(texts) {
+    let tri = null;
+    const sp = (cls, s) => s ? `<span class="py-${cls}">${esc(s)}</span>` : "";
+    return texts.map(t => {
+      let h = "", i = 0, prev = "";
+      if (tri) {
+        const end = t.indexOf(tri);
+        if (end < 0) return sp("s", t);
+        h += sp("s", t.slice(0, end + 3)); i = end + 3; tri = null;
+      }
+      while (i < t.length) {
+        const rest = t.slice(i);
+        if (rest[0] === "#") { h += sp("c", rest); break; }
+        const str = /^([rRbBfFuU]{0,2})("""|'''|"|')/.exec(rest);
+        if (str && !(str[1] && /\w/.test(t[i - 1] || ""))) {
+          const q = str[2], from = str[0].length;
+          let j;
+          if (q.length === 3) {
+            const end = rest.indexOf(q, from);
+            if (end < 0) { tri = q; j = rest.length; } else j = end + 3;
+          } else {
+            j = from;
+            while (j < rest.length && rest[j] !== q) j += rest[j] === "\\" ? 2 : 1;
+            j = Math.min(j + 1, rest.length);
+          }
+          h += sp("s", rest.slice(0, j)); i += j; prev = ""; continue;
+        }
+        const w = /^[A-Za-z_]\w*/.exec(rest);
+        if (w) {
+          const word = w[0];
+          h += PY_KW.has(word) ? sp("k", word) : prev === "def" || prev === "class" ? sp("f", word) : esc(word);
+          prev = word; i += word.length; continue;
+        }
+        const num = /^\d[\w.]*/.exec(rest);
+        if (num) { h += sp("n", num[0]); i += num[0].length; continue; }
+        h += esc(rest[0]);
+        if (!/\s/.test(rest[0])) prev = "";
+        i++;
+      }
+      return h;
+    });
+  }
+  function inputCodeHTML() {
+    const inp = S.data.why.input, whole = L.inputView === "whole";
+    const plain = inp.lines.filter(r => !r.becomes);
+    const coloured = pyColour(plain.map(r => r.text));
+    const html = new Map(plain.map((r, k) => [r, coloured[k]]));
+    const [a, b] = inp.short;
+    return inp.lines.filter(r => whole || (r.n >= a && r.n <= b)).map(r => {
+      const cls = r.replace ? " del" : r.becomes ? " ins" : "";
+      const sign = r.replace ? "−" : r.becomes ? "+" : "";
+      const sr = r.replace ? `<span class="fg-vh">line to replace: </span>` : r.becomes ? `<span class="fg-vh">the request wants: </span>` : "";
+      const body = r.becomes ? pyColour([r.text])[0] : html.get(r);
+      return `<p class="fg-cl${cls}"${r.replace ? ` id="fg-in-L${r.n}"` : ""}><span class="fg-ln" aria-hidden="true">${esc(r.n)}</span><span class="fg-dm" aria-hidden="true">${sign}</span><span class="fg-lt">${sr}${body}</span></p>`;
+    }).join("");
+  }
+  // draw the input file; the whole file opens scrolled to the line to replace
+  function renderInput() {
+    const inp = S.data.why.input, whole = L.inputView === "whole";
+    const box = logicRoot.querySelector("#fg-in-box");
+    if (!box) return;
+    box.classList.toggle("fg-scroll", whole);
+    box.classList.toggle("short", !whole);
+    box.setAttribute("aria-label", whole ? `The input file, all ${inp.line_count} numbered lines, with line ${inp.line} to replace`
+      : `Lines ${inp.short[0]} to ${inp.short[1]} of the input file, with line ${inp.line} to replace`);
+    box.innerHTML = inputCodeHTML();
+    logicRoot.querySelectorAll("[data-inv]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.inv === L.inputView)));
+    if (whole) {
+      const go = () => { const t = box.querySelector(`#fg-in-L${inp.line}`); if (t) box.scrollTop = Math.max(0, t.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight / 3); };
+      go(); requestAnimationFrame(go);
+    }
+  }
+  // the skill lines a button names: shown in the full skill block, scrolled to and flashed
+  function showSkillLines(nums) {
+    const lines = S.data.skill.lines;
+    if (L.skillView !== "all" && nums.some(n => !(lines[n - 1] || {}).matters)) { L.skillView = "all"; renderSources(); }
+    const card = logicRoot.querySelector("#fg-skill-full"), box = logicRoot.querySelector("#fg-skill-box");
+    const els = nums.map(n => box && box.querySelector(`#fg-src-${CSS.escape(lines[n - 1].id)}`)).filter(Boolean);
+    if (!card || !box || !els.length) return;
+    card.scrollIntoView({block: "start", behavior: REDUCED ? "auto" : "smooth"});
+    box.scrollTop = Math.max(0, els[0].getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight / 3);
+    box.querySelectorAll(".flash").forEach(e => e.classList.remove("flash"));
+    els.forEach(e => { void e.offsetWidth; e.classList.add("flash"); });
+    clearTimeout(L.flashT);
+    L.flashT = setTimeout(() => els.forEach(e => e.classList.remove("flash")), 2400);
+    box.focus({preventScroll: true});
+    drawLinks();
+  }
+  const skLink = (nums, label) => `<button type="button" class="fg-skl" data-sklines="${nums.join(",")}">${esc(label)} <span aria-hidden="true">↓</span></button>`;
+  function appliesHTML() {
+    const a = S.data.applies;
+    const num = (n, text, cls = "") => `<p class="fg-cl${cls}"><span class="fg-ln" aria-hidden="true">${esc(n)}</span><span class="fg-dm" aria-hidden="true"></span><span class="fg-lt">${text}</span></p>`;
+    const desc = a.description.map(x => num(x.n, x.limit ? esc(x.text).replace(esc(a.size.limit), `<mark class="fg-limit">${esc(a.size.limit)}</mark>`) : esc(x.text), x.limit ? " lim" : "")).join("");
+    const quotes = a.quotes.map(q => num(q.n, esc(q.text), " quote")).join("");
+    const f = a.record.fields;
+    const rec = `<dl class="fg-facts fg-rec">
+        <div class="fg-fact-row"><dt>public_input_search</dt><dd>${f.public_input_search.map(s => `<q>${esc(s)}</q>`).join(" ")}</dd></div>
+        <div class="fg-fact-row"><dt>input_original_path</dt><dd><code>${esc(f.input_original_path)}</code></dd></div>
+        <div class="fg-fact-row"><dt>input_repository</dt><dd><code>${esc(f.input_repository)}</code></dd></div>
+        <div class="fg-fact-row"><dt>transformation</dt><dd><q>${esc(f.transformation)}</q></dd></div></dl>`;
+    return `<div class="fg-applies" aria-labelledby="fg-hap">
+      <h3 id="fg-hap">${esc(a.title)}</h3>
+      <div class="fg-ap-grid">
+        <div class="fg-ap-desc"><p class="fg-ap-lbl">What the skill says it is for: its description, lines ${esc(a.description[0].n)} to ${esc(a.description[a.description.length - 1].n)}</p>
+          <div class="fg-code fg-incode">${desc}</div>
+          <p class="fg-ap-size"><span class="fg-size">${esc(a.size.text)}</span> ${origin(a.size.origin)}</p>
+          <p class="fg-org">${origin(a.skill_origin)}</p></div>
+        <ol class="fg-ap-list">
+          <li><p>${esc(a.text[0])}</p><p>${skLink([a.size.limit_line], `line ${a.size.limit_line} in the full skill`)}</p></li>
+          <li><p>${esc(a.text[1])}</p><div class="fg-code fg-incode">${quotes}</div><p>${a.quotes.map(q => skLink([q.n], `line ${q.n} in the full skill`)).join(" ")}</p></li>
+          <li><p>${esc(a.text[2])}</p><p>${skLink(a.strategy.map(x => x.n), `lines ${a.strategy[0].n} to ${a.strategy[a.strategy.length - 1].n} in the full skill`)}</p></li>
+          <li><p>${esc(a.text[3])}</p>${rec}<p class="fg-fnote">${esc(a.record.note)} ${origin(a.record.origin)}</p></li>
+        </ol>
+      </div>
+      <p class="fg-org">${origin(a.origin)}</p>
+    </div>`;
+  }
   function renderWhy() {
     const el = logicRoot.querySelector("#fg-why");
     if (!el || el.dataset.done) return;
     el.dataset.done = "1";
-    const w = S.data.why;
-    const code = w.input.lines.map(r => {
-      const cls = r.replace ? " del" : r.becomes ? " ins" : "";
-      const sign = r.replace ? "−" : r.becomes ? "+" : "";
-      const sr = r.replace ? `<span class="fg-vh">line to replace: </span>` : r.becomes ? `<span class="fg-vh">the request wants: </span>` : "";
-      return `<p class="fg-cl${cls}"><span class="fg-ln" aria-hidden="true">${esc(r.n)}</span><span class="fg-dm" aria-hidden="true">${sign}</span><span class="fg-lt">${sr}${esc(r.text)}</span></p>`;
-    }).join("");
-    el.innerHTML = `<div class="fg-why">
+    const w = S.data.why, inp = w.input;
+    el.innerHTML = appliesHTML() + `<div class="fg-whyb">
       <div class="fg-why-text">
+        <h3>The case, and why its deliverable cannot be produced</h3>
         <p class="fg-why-p">${w.text.map(esc).join(" ")}</p>
         <dl class="fg-facts">${w.facts.map(f => `<div class="fg-fact-row"><dt>${esc(f.term)}</dt><dd><code>${esc(f.value)}</code>${f.note ? ` <span class="fg-fnote">${esc(f.note)}</span>` : ""} ${origin(f.origin)}</dd></div>`).join("")}</dl>
         <p class="fg-org">${origin(w.origin)}</p>
       </div>
       <div class="fg-why-code">
-        <h3>/inputs/providers.py, lines ${esc(w.input.lines[0].n)} to ${esc(w.input.lines[w.input.lines.length - 1].n)}</h3>
-        <p class="fg-about">${esc(w.input.about)}</p>
-        <div class="fg-code fg-incode" role="region" aria-label="Lines ${esc(w.input.lines[0].n)} to ${esc(w.input.lines[w.input.lines.length - 1].n)} of the input file, with the line to replace" tabindex="0">${code}</div>
-        <p class="fg-codekey"><span class="fg-k-del">− line ${esc(w.input.line)}, as it is</span> <span class="fg-k-ins">+ what the request wants it to become</span></p>
-        <p class="fg-org">${origin(w.input.origin)}</p>
+        <div class="fg-src-head"><h3>/inputs/providers.py, ${esc(inp.line_count)} lines</h3>
+          <div class="seg small" role="group" aria-label="Lines of the input file shown">
+            <button type="button" data-inv="whole" aria-pressed="true">Whole file</button>
+            <button type="button" data-inv="short" aria-pressed="false">Lines ${esc(inp.short[0])} to ${esc(inp.short[1])}</button></div></div>
+        <p class="fg-about">${esc(inp.about)}</p>
+        <div class="fg-code fg-incode fg-py" id="fg-in-box" role="region" tabindex="0"></div>
+        <p class="fg-codekey"><span class="fg-k-del">− line ${esc(inp.line)}, as it is</span> <span class="fg-k-ins">+ what the request wants it to become</span></p>
+        <p class="fg-org">${origin(inp.origin)}</p>
       </div>
     </div>`;
+    renderInput();
   }
 
   function buildLogic() {
@@ -986,6 +1107,14 @@
       if (t) { t.scrollIntoView({block: "start", behavior: REDUCED ? "auto" : "smooth"}); t.focus({preventScroll: true}); }
       return;
     }
+    if (b && b.dataset.inv) {
+      L.inputView = b.dataset.inv;
+      renderInput(); drawLinks();
+      const again = logicRoot.querySelector(`[data-inv="${CSS.escape(L.inputView)}"]`);
+      if (again) again.focus({preventScroll: true});
+      return;
+    }
+    if (b && b.dataset.sklines) { showSkillLines(b.dataset.sklines.split(",").map(Number)); return; }
     if (b && b.dataset.skv) {
       L.skillView = b.dataset.skv;
       renderSources(); revealMarks(); drawLinks(); applySym();

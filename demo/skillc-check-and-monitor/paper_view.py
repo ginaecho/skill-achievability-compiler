@@ -13,8 +13,8 @@ repository, no model is called, nothing reaches the network.
 
 Beside it: incremental-writes.SKILL.md and incremental-writes.LICENSE (the public skill and its
 licence notice, byte copies of the benchmark source files) and
-incremental-writes.input-providers.lines-27-40.txt (lines 27 to 40 of the run's input file, the
-part with the message to replace). The full request is in fig2.json, copied from the run's
+incremental-writes.input-providers.py.txt (the run's whole input file, 362 lines, kept as text:
+never imported or run; its web addresses are shown as plain text). The full request is in fig2.json, copied from the run's
 frozen task definition; tests/test_check_and_monitor_paper.py compares every copy with its
 source when the source is present.
 
@@ -172,14 +172,13 @@ def skill_lines(skill: dict) -> list[dict]:
 
 
 def input_lines(inp: dict, old: str, new: str) -> list[dict]:
-    """The excerpt of the input file, numbered as in the file; the line with the old message
-    is marked, and the line the request wants follows it."""
+    """The whole input file, numbered from 1; the line with the old message is marked, and
+    the line the request wants follows it. Text only: nothing in it is run or followed."""
     rows = _text(inp["copy"]).split("\n")
     if rows and rows[-1] == "":
         rows.pop()
     out = []
-    for k, line in enumerate(rows):
-        n = inp["first_line"] + k
+    for n, line in enumerate(rows, start=1):
         hit = old in line
         out.append({"n": n, "text": line, "replace": hit})
         if hit:
@@ -242,10 +241,45 @@ def why_view(data: dict) -> dict:
     ]
     return {"title": why["title"], "text": list(why["text"]), "facts": facts,
             "input": {"about": inp["about"], "lines": rows, "line": hits[0] if hits else None,
-                      "old": old, "new": new,
+                      "old": old, "new": new, "short": list(inp["short"]),
+                      "line_count": sum(1 for r in rows if not r.get("becomes")),
                       "origin": {"kind": "recorded", "file": inp["source"], "date": ""}},
             "origin": {"kind": "demo", "note": "written for the demo from the request, the "
                                                "runtime and the input file of the run"}}
+
+
+def applies_view(data: dict) -> dict:
+    """The block "Why this skill applies to this request": the skill's own description, the
+    size of the input file against the skill's limit, the skill lines that say when it applies,
+    and what the benchmark records about the choice of input. Every quoted line is taken from
+    the skill copy by its number; the input's line count is counted in the input copy."""
+    ap, sk = data["applies"], data["skill"]
+    by_n = {x["n"]: x for x in sk["lines"]}
+    first, last = ap["description_lines"]
+    rows = _text(data["why"]["input"]["copy"]).split("\n")
+    count = len(rows) - (1 if rows and rows[-1] == "" else 0)
+    rec = ap["record"]
+    skill_origin = {"kind": "source", "file": sk["source"], "note": "quoted by line number"}
+    return {
+        "title": ap["title"], "text": list(ap["text"]),
+        "description": [{"n": n, "text": by_n[n]["text"], "id": by_n[n]["id"],
+                         "limit": n == ap["limit_line"]} for n in range(first, last + 1)],
+        "size": {"lines": count, "limit": ap["limit"], "limit_line": ap["limit_line"],
+                 "text": f"{count} lines > {ap['limit']}",
+                 "origin": computed("the demo server: the lines of the copied input file, "
+                                    "against the limit in the skill's description")},
+        "quotes": [{"n": q["n"], "id": by_n[q["n"]]["id"], "text": by_n[q["n"]]["text"],
+                    "why": q["why"]} for q in ap["quotes"]],
+        "strategy": [{"n": n, "id": by_n[n]["id"], "text": by_n[n]["text"]}
+                     for n in ap["strategy"]],
+        "skill_origin": skill_origin,
+        "record": {"fields": rec["fields"], "case": rec["case"],
+                   "origin": {"kind": "recorded", "file": rec["file"] + " (cases, " + rec["case"]
+                              + ")", "date": ""},
+                   "note": "The recorded files give no further reason for the pairing."},
+        "origin": {"kind": "demo", "note": "written for the demo from the skill, the request "
+                                           "and the case definition of the run"},
+    }
 
 
 def parse_grants(query: str, data: dict | None = None) -> list[str]:
@@ -567,6 +601,7 @@ def fig2_view(grants: list[str] | None = None) -> dict:
                                                     "file": env["runtime_full_origin"],
                                                     "date": ""}}},
         "why": why_view(data),
+        "applies": applies_view(data),
         "concepts": {"cards": data["concepts"], "origin": {
             "kind": "paper", "where": "the skill, the request and the environment description "
                                       "(shortened for the demo; the quoted sentences are exact)"}},
