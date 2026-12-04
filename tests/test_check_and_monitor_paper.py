@@ -226,3 +226,41 @@ def test_build_context_stages_the_paper_acts(tmp_path):
     for needed in ("paper_view.py", "paper/fig2.json", "static/paper.js", "static/paper.css"):
         assert f"app/demo/skillc-check-and-monitor/{needed}" in staged
     assert not any(p.startswith("app/runs/") for p in staged)
+
+
+def _string_values(o):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k in ("file", "kind", "schema"):   # internal keys and repository paths, never shown
+                continue
+            yield from _string_values(v)
+    elif isinstance(o, list):
+        for v in o:
+            yield from _string_values(v)
+    elif isinstance(o, str):
+        yield o
+
+
+def test_the_answer_never_mentions_the_research_paper(local):
+    import re
+    bad = re.compile(r"paper|figure \d|appendi|subsection|fig:", re.I)
+    for query in ("", "?grants=python"):
+        d = get(local, "/api/paper/fig2" + query)[1]
+        hits = [t for t in _string_values(d) if bad.search(t)]
+        assert not hits, hits[:5]
+
+
+def test_each_block_of_the_idea_diagram_leads_to_its_explanation():
+    js = (DEMO / "static" / "paper.js").read_text(encoding="utf-8")
+    block = js[js.index("const NODE_GO = {"):js.index("};", js.index("const NODE_GO = {"))]
+    for node, tab, anchor in (("skill", "act-logic", "fg-src-sec"), ("llm", "act-logic", "fg-tr-sec"),
+                              ("pack", "act-rules", "rules-syntax"), ("grants", "act-logic", "fg-gr-sec"),
+                              ("checker", "act-theorems", None), ("boundary", "act-theorems", None),
+                              ("impossible", "act-theorems", "thm-1"),
+                              ("unknown", "act-theorems", "prop-2"),
+                              ("achievable", "act-theorems", "prop-1")):
+        line = next(ln for ln in block.splitlines() if ln.strip().startswith(node + ":"))
+        assert f'"{tab}"' in line and (f'"{anchor}"' in line if anchor else "null" in line), line
+    assert "Press a block to open its explanation." in js and ": opens " in js
+    for anchor in ("fg-src-sec", "fg-tr-sec", "fg-gr-sec"):
+        assert f'id="{anchor}"' in js

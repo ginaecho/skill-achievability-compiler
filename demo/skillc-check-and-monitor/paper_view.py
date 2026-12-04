@@ -41,11 +41,12 @@ ROUTE = "/api/paper/fig2"
 GRANT_NAMES = ("python", "file_read", "work_write", "protected_input_write")
 LOCK = threading.Lock()        # app.py passes its own lock (z3 is not thread-safe)
 
-PAPER_FIG2 = {"kind": "paper", "where": "Figure 2 (fig:pack)"}
-PAPER_FIG1 = {"kind": "paper", "where": "Figure 1 (fig:trust) and its text"}
-PAPER_SEC = {"kind": "paper", "where": "subsection A real skill, step by step"}
-DEMO_MAP = {"kind": "demo", "note": "written for the demo from the paragraphs From the text to "
-                                    "the pack and Reading part (b) of the paper"}
+PAPER_FIG2 = {"kind": "paper", "where": "the skill incremental-writes"}
+PAPER_RESULT = {"kind": "paper", "where": "recorded evaluation"}
+PAPER_FIG1 = {"kind": "paper", "where": "the skill incremental-writes and the request"}
+PAPER_REQ = {"kind": "paper", "where": "the request"}
+PAPER_ENV = {"kind": "paper", "where": "the environment description"}
+DEMO_MAP = {"kind": "demo", "note": "written for the demo to explain how each pack sentence follows from the text"}
 
 # The six rules of the figure's right column, in the words of the subsection "Rule names".
 RULES = [
@@ -422,7 +423,7 @@ def pack_view(data: dict, key: str, grants: list[str]) -> dict:
             "search": {**trace, "origin": computed(
                 "skillc.checker (initial_state, eval_formula, apply_effect, _sat) along the "
                 "witness of skillc.checker.check, or along the protocol until a guard fails")},
-            "figure": {**fig, "origin": PAPER_FIG2,
+            "figure": {**fig, "origin": PAPER_RESULT,
                        "same_verdict": fig["verdict"] == verdict.label
                        and fig.get("reason", verdict.reason) == verdict.reason}}
 
@@ -440,15 +441,15 @@ def fig2_view(grants: list[str] | None = None) -> dict:
                    "is_paper": sorted(grants) == sorted(paper_grants),
                    "choices": env["grant_choices"]},
         "skill": {**data["skill"], "origin": PAPER_FIG2},
-        "request": {**data["request"], "origin": PAPER_SEC},
-        "environment": {"lines": env["lines"], "origin": PAPER_SEC,
+        "request": {**data["request"], "origin": PAPER_REQ},
+        "environment": {"lines": env["lines"], "origin": PAPER_ENV,
                         "runtime": {"name": env["runtime"]["name"],
                                     "tools": list(env["runtime"]["tools"]),
                                     "origin": {"kind": "recorded",
                                                "file": env["runtime_origin"], "date": ""}}},
         "concepts": {"cards": data["concepts"], "origin": {
-            "kind": "paper", "where": "subsection A real skill, step by step (shortened for the "
-                                      "demo; the quoted sentences are the paper's)"}},
+            "kind": "paper", "where": "the skill, the request and the environment description "
+                                      "(shortened for the demo; the quoted sentences are exact)"}},
         "packs": packs,
         "diff": [{"a": "tool:str_replace_in_place", "b": "tool:attempt_targeted_write_once",
                   "text": "Pack (b) models the refused write as a tool of its own. It needs only "
@@ -457,10 +458,10 @@ def fig2_view(grants: list[str] | None = None) -> dict:
                   "text": "Pack (b) adds an alternative to the goal that reporting the refusal "
                           "satisfies."}],
         "notation": NOTATION, "rules": RULES,
-        "execution": {**data["execution"], "origin": PAPER_FIG2},
+        "execution": {**data["execution"], "origin": PAPER_RESULT},
         "idea": {**data["idea"], "origin": PAPER_FIG1},
         "mapping_note": "Which text each pack sentence comes from is an explanation written for "
-                        "the demo from the paper's text. The packs themselves are recorded; "
+                        "the demo from the text. The packs themselves are recorded; "
                         "the formal objects and verdicts are computed now by skillc.",
         "ms": _ms(t), "model_tokens": 0,
     }

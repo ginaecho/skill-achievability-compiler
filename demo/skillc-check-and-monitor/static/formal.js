@@ -205,7 +205,7 @@
     "N′": "The values of the numeric variables after the tool has run.",
     "Γ": "The capability context: each tool the agent has, with its guard and its effect.",
     "Γ′": "A larger capability context: every tool of Γ, with the same guard and effect, and possibly more.",
-    "a": "A tool (capability name). The paper's Figure 2 writes t.",
+    "a": "A tool (capability name). The worked example writes t.",
     "pre": "The guard of a tool: the formula that must hold before the tool can run.",
     "eff": "The effect of a tool: the add-list, the delete-list and the numeric updates ⟨Add, Del, Asg, Nd⟩.",
     "Add": "The add-list: the facts that become true when the tool runs.",
@@ -305,7 +305,7 @@
       }
     }}, label);
   }
-  const fig2Btn = () => linkBtn("See it used in Figure 2 →", "act-logic", null, "fm-fig2");
+  const fig2Btn = () => linkBtn("See it used in the worked example →", "act-logic", null, "fm-fig2");
 
   /* ============================================================= the Figure 2 example */
   const FIG2 = R`G = \c{read}@\c{agent}.\ \c{replace}@\c{agent}.\ \c{verify}@\c{agent}.\ \k{End}`;
@@ -444,7 +444,7 @@
       prem: [{f: R`a ∉ \rm{dom}(Γ)`, say: R`The tool $a$ is not in the capability context: the agent does not have it.`}],
       concl: R`Γ ⊢ a\ ▷\ ✗\ (\sc{Missing_Capability})`,
       plain: R`Fires on hallucinated planning: the plan names a tool that the context does not grant, and achievability is refuted without any search.`,
-      where: [R`Appendix D (*From a checker verdict to Theorem 1*) adds that the checker answers Impossible with this reason only when every path to the goal needs a missing tool, or no protocol over $Γ$ can reach the goal, or the search, which treats a step with a missing tool as a dead end, finds no goal state.`],
+      where: [R`The proofs add that the checker answers Impossible with this reason only when every path to the goal needs a missing tool, or no protocol over $Γ$ can reach the goal, or the search, which treats a step with a missing tool as a dead end, finds no goal state.`],
       thms: [],
     },
     tEnd: {
@@ -468,10 +468,10 @@
           prem: [
             {f: R`∃W'.\ ⟨W_0⟩\,\c{read}\,⟨W'⟩`, ok: true, why: R`Yes: $W' = W_1$.`},
             {f: R`∀W'.\ ⟨W_0⟩\,\c{read}\,⟨W'⟩ ⟹ G_1 ⊢ (\c{agent}[P_1];W')`, ok: false, why: R`The only $W'$ is $W_1$, so the rest must type at $W_1$. It does not: the next instance fails there.`},
-            {f: R`\k{prt}(G_1) ∪ \{\c{agent}\} = \{\c{agent}\} = \k{prt}(𝕄) ∪ \{\c{agent}\}`, ok: true, why: R`The participants premise: $\k{prt}(G) = \{\c{agent}\}$ is the one role of the figure, and there are no other roles ($𝕄$ is empty).`},
+            {f: R`\k{prt}(G_1) ∪ \{\c{agent}\} = \{\c{agent}\} = \k{prt}(𝕄) ∪ \{\c{agent}\}`, ok: true, why: R`The participants premise: $\k{prt}(G) = \{\c{agent}\}$ is the one role of the example, and there are no other roles ($𝕄$ is empty).`},
           ],
           concl: R`\c{read}@\c{agent}.\,G_1 ⊢ (\c{agent}[\c{read}.\,P_1];W_0)`,
-          note: R`$P_1$ stands for the rest of the agent's process. The figure does not show the process; any process that starts with read gives the same result.`},
+          note: R`$P_1$ stands for the rest of the agent's process. The example does not show the process; any process that starts with read gives the same result.`},
         {label: "replace in W₁: the first premise fails", ok: false,
           prem: [{f: R`∃W'.\ ⟨W_1⟩\,\c{replace}\,⟨W'⟩`, ok: false, why: R`No: the guard of replace contains $⊥$.`}],
           concl: R`\c{replace}@\c{agent}.\,G_2 ⊢ (\c{agent}[\c{replace}.\,P_2];W_1)`,
@@ -510,7 +510,7 @@
       concl: R`Γ ⊢ \{S_{\r{p}}\}_{\r{p}}\ :\ G\ ▷\ ◇\gphi`,
       plain: R`The top rule that combines these checks. Here $\{\r{p}_1,…,\r{p}_n\} = \k{prt}(G)$: one declared skill per role. The reachability half is decided on $Γ$ and $G$ alone, before any skill is known, so the checker can run on the pack the moment it exists; conformance is checked separately once the skills are declared.`,
       inst: [
-        {label: "the whole pack of Figure 2 (a)", ok: false,
+        {label: "the whole pack of the worked example (a)", ok: false,
           prem: [
             {f: R`\k{caps}(G) = \{\c{read},\c{replace},\c{verify}\} ⊆ \rm{dom}(Γ)`, ok: true, why: R`All three tools are declared in the pack.`},
             {f: R`∃W_0 ⊨ \it{init}.\ \ …\ ∧\ Γ;(G,W_0) \ach \gphi`, ok: false, why: R`With $W_0 = ${W0SET}$ the search stops at replace, so $Γ;(G,W_0) \ach \gphi$ fails (see Reach-Step). Conformance fails there too (see T-Act).`},
@@ -637,14 +637,14 @@
       rows: [
         {lhs: "G", op: R`\op{::=}^{\it{coind}}`, side: R`\r{p} ≠ \r{q}`, prods: [
           [R`\r{p}→\r{q}:\{ℓ_i.\,G_i\}_{i∈I}`, R`a message with a choice: $\r{p}$ sends one of the labels $ℓ_i$ to $\r{q}$ and chooses which; after $ℓ_i$ the protocol continues as $G_i$`],
-          [R`a@\r{p}.\,G`, R`a tool use: the role $\r{p}$ uses the tool $a$, then $G$. The only form that changes the world state. Figure 2 writes it $t@\r{r}$`],
+          [R`a@\r{p}.\,G`, R`a tool use: the role $\r{p}$ uses the tool $a$, then $G$. The only form that changes the world state. The worked example writes it $t@\r{r}$`],
           [R`✓φ.\,G`, R`a goal marker: at this point the goal $φ$ is expected to hold; it is not an action, it tells the checker where to test the goal`],
           [R`\k{End}`, R`the finished protocol`],
         ]},
       ],
       notes: [
         R`$I$ is finite and non-empty, the labels $ℓ_i$ are pairwise distinct, and a protocol has finitely many distinct parts. The dot reads *and then*.`,
-        R`Figure 2: $${FIG2}$, the agent reads, then replaces, then verifies, then stops.`,
+        R`The worked example: $${FIG2}$, the agent reads, then replaces, then verifies, then stops.`,
       ],
       fig: true,
     },
@@ -689,7 +689,7 @@
         {label: "goal-sim", m: R`\rm{goal}_{\gphi}(C)\ ∧\ \it{abs}(C,A)\ ⟹\ \hat{\rm{goal}}(A)`},
         {note: R`A concrete configuration may be represented by several abstract ones, because the accumulated constraint depends on the path the search took. When $\it{abs}$ is a function the conditions reduce to the functional form, mechanized as the special case {{refutation_sound_fun_is_rel}}.`},
       ],
-      label: "Appendix D.1, Soundness of the abstraction",
+      label: "Soundness of the abstraction",
     },
     {
       id: "lem-1", short: "Lemma 1", kind: "Lemma 1", name: "Transport", tag: "abstraction", tex: "lem:transport",
@@ -730,7 +730,7 @@
         R`If the abstract system has no reachable goal state from an abstract configuration $A_0$ with $\it{abs}((G,W_0),A_0)$, then no declared run of that pack configuration reaches $\gphi$. Hence an *impossible* verdict is never wrong relative to the pack, provided step-sim and goal-sim hold.`,
         {code: "Theorem refutation_sound : forall s0,\n  (~ exists a, reach astep (abs s0) a /\\ agoal a) ->\n  (~ exists w, reach cstep s0 w /\\ cgoal w).\n(* Print Assumptions refutation_sound. => Closed under the global context *)"},
       ],
-      mech: R`**Mechanized in Coq**, without axioms (re-checked with Coq 8.18: *Closed under the global context*). The relational form is {{refutation_sound_rel}}, the functional form its special case {{refutation_sound_fun_is_rel}}; composed with Lemma 3 it is {{SymbolicInstance.symbolic_refutation_sound}}. A concrete instance, {{FlightInstance}} ({{flight_refuted}}, {{booking_reachable}}), shows the theorem is not vacuous. The appendix names these theorems but not the files that hold them.`,
+      mech: R`**Mechanized in Coq**, without axioms (re-checked with Coq 8.18: *Closed under the global context*). The relational form is {{refutation_sound_rel}}, the functional form its special case {{refutation_sound_fun_is_rel}}; composed with Lemma 3 it is {{SymbolicInstance.symbolic_refutation_sound}}. A concrete instance, {{FlightInstance}} ({{flight_refuted}}, {{booking_reachable}}), shows the theorem is not vacuous.`,
     },
     {
       id: "lem-3", short: "Lemma 3", kind: "Lemma 3", name: "Symbolic abstraction", tag: "checker", tex: "lem:inst",
@@ -744,7 +744,7 @@
       ],
       formal: [
         R`Let $\it{abs}$ relate $(G,⟨B,N⟩)$ to $(G,⟨B,ψ⟩)$ for every accumulated constraint $ψ ∈ ℒ$ with $N ⊨ ψ$. Let an abstract step apply the same $\it{Add}/\it{Del}$ update to $B$ and replace $ψ$ by the strongest postcondition of the numeric effect, and let $\hat{\rm{goal}}(G,⟨B,ψ⟩)$ hold when $\rm{goal}$ holds at control $G$ and $ψ ∧ \gphi$ is satisfiable under $B$. Then step-sim and goal-sim hold, and the widening $ψ ↦ ⊤$ preserves both.`,
-        {note: R`Mechanized as {{SymbolicInstance.symbolic_refutation_sound}} (with {{SymbolicInstance.step_sim}} and {{goal_sim}}, for every widening policy) for a *shallow embedding* of the state logic. On paper only: that the checker's QF-LIA formulas denote those predicates, that Z3 answers correctly (a timeout counts as satisfiable, which can only prevent a refutation), and that loop pruning loses no goal state.`},
+        {note: R`Mechanized as {{SymbolicInstance.symbolic_refutation_sound}} (with {{SymbolicInstance.step_sim}} and {{goal_sim}}, for every widening policy) for a *shallow embedding* of the state logic. By hand only: that the checker's QF-LIA formulas denote those predicates, that Z3 answers correctly (a timeout counts as satisfiable, which can only prevent a refutation), and that loop pruning loses no goal state.`},
       ],
     },
     {
@@ -772,7 +772,7 @@
       visual: "thm3",
       formal: [
         R`If $Γ ⊆ Γ'$ and $Γ$ reaches $\gphi$, then $Γ'$ reaches $\gphi$. Granting tools never makes an achievable goal impossible.`,
-        {note: R`$Γ ⊆ Γ'$: $Γ'$ has every tool of $Γ$ *with the same guard and effect*. The transport half is mechanized as {{cap_monotone}}, without axioms; the reduction of $Γ ⊆ Γ'$ to an inclusion of step relations (the World-Act argument) is on paper.`},
+        {note: R`$Γ ⊆ Γ'$: $Γ'$ has every tool of $Γ$ *with the same guard and effect*. The transport half is mechanized as {{cap_monotone}}, without axioms; the reduction of $Γ ⊆ Γ'$ to an inclusion of step relations (the World-Act argument) is argued by hand.`},
       ],
     },
     {
@@ -891,7 +891,7 @@
           ["per-step safety / least privilege", "Layer B (future)", "same engine, □ + permission tiers"],
           ["payload faithfulness", "Layer C (future), runtime", "deterministic monitors with blame"],
           ["intent fidelity", "top edge, synthesis", "one human checkpoint"]]},
-        {note: R`The corollary has no name and no proof in the appendix; "Partition of obligations" is the title of its subsection.`},
+        {note: R`The corollary has no name and no proof of its own; it follows from the results above.`},
       ],
     },
   ];
@@ -917,7 +917,7 @@
     {from: "lem-5", to: "thm-5", kind: "rel", src: "As for Lemma 4: stated as an invariant of the interleaving cases, not cited by name in the proof of Theorem 5."},
     {from: "thm-4", to: "thm-5", kind: "rel", label: "two directions", src: "The two directions of the operational correspondence; the proof of Theorem 5 says \"The action cases mirror those of Theorem 4\"."},
     {from: "thm-6", to: "prop-2", kind: "rel", label: "boundary of decidability", src: "Text after Proposition 2: \"The two results identify a concrete boundary\"; the proof sketch breaks exactly the finiteness argument of Theorem 6."},
-    {from: "thm-6", to: "cor-1", kind: "rel", src: "Corollary 1 has no proof in the appendix. Its first row says goal achievability is \"static, terminating\" (Theorem 6)."},
+    {from: "thm-6", to: "cor-1", kind: "rel", src: "Corollary 1 has no proof of its own. Its first row says goal achievability is \"static, terminating\" (Theorem 6)."},
     {from: "prop-1", to: "cor-1", kind: "rel", src: "Proposition 1 confines the residue to payload faithfulness and intent fidelity, two rows of Corollary 1."},
   ];
   const MAP_POS = {
@@ -1031,7 +1031,7 @@
       const head = el("header", {class: "fm-rhead"},
         el("h4", {class: "fm-rtitle", text: r.name}),
         el("span", {class: "fm-kind", text: r.kind}),
-        r.fig ? el("span", {class: "fm-figtag", text: "used in Figure 2"}) : null);
+        r.fig ? el("span", {class: "fm-figtag", text: "used in the worked example"}) : null);
       const main = inference(r.prem, r.concl, r.name, {onPrem: r.prem.length ? onPrem : null});
       art.append(head, main, note);
       if (r.prem.length) art.appendChild(el("p", {class: "fm-hint fm-plain", text: "Click a premise to see what it demands."}));
@@ -1048,7 +1048,7 @@
         art.appendChild(w);
       }
       if (r.inst) {
-        const box = el("div", {class: "fm-insts"}, el("h5", {text: "In Figure 2"}));
+        const box = el("div", {class: "fm-insts"}, el("h5", {text: "In the worked example"}));
         for (const ins of r.inst) {
           const allOk = ins.prem.every(p => p.ok);
           const blk = el("div", {class: "fm-inst " + (allOk ? "ok" : "bad")},
@@ -1088,7 +1088,7 @@
     function grammarCard(g) {
       const art = el("article", {class: "fm-rule fm-gram", id: g.id, "data-name": (g.name + " grammar syntax " + g.id).toLowerCase(), "data-title": g.name, tabindex: "-1"},
         el("header", {class: "fm-rhead"}, el("h4", {class: "fm-rtitle", text: g.name}), el("span", {class: "fm-kind", text: g.kind}),
-          g.fig ? el("span", {class: "fm-figtag", text: "used in Figure 2"}) : null),
+          g.fig ? el("span", {class: "fm-figtag", text: "used in the worked example"}) : null),
         P(g.intro, "fm-intro"));
       const mathParts = [];
       if (g.rows) {
@@ -1139,10 +1139,10 @@
     }
 
     /* --- the sections --- */
-    const syn = section("rules-syntax", "Syntax", "Appendix A. The grammars that the rules talk about. Each production is read in plain words on its right.",
+    const syn = section("rules-syntax", "Syntax", "The grammars that the rules talk about. Each production is read in plain words on its right.",
       SYNTAX.filter(g => !g.collapsed).map(grammarCard),
       moreGroup("Processes and sessions (the running agents)", SYNTAX.filter(g => g.collapsed).map(grammarCard)));
-    const sem = section("rules-semantics", "Semantics", "Appendix B. How a tool changes the world state, how a running session moves, and how a protocol moves. Premises are above the line, the conclusion below, the rule name at the side.",
+    const sem = section("rules-semantics", "Semantics", "How a tool changes the world state, how a running session moves, and how a protocol moves. Premises are above the line, the conclusion below, the rule name at the side.",
       [el("h3", {class: "fm-sub", text: "World transitions"}), ruleCard(RULES.worldAct),
         el("h3", {class: "fm-sub", text: "Sessions"}), ruleCard(RULES.sAct), ruleCard(RULES.sComm),
         el("h3", {class: "fm-sub", text: "Global types: head rules (used by the search)"}), ruleCard(RULES.gActE), ruleCard(RULES.gCommE), ruleCard(RULES.gGoalE),
@@ -1150,7 +1150,7 @@
       moreGroup("More rules: interleaving, the fused goal rule, and the auxiliary maps",
         [P("These rules are needed only to compare a protocol with a running session, where roles that do not depend on each other can act in any order. The achievability search uses only the three head rules.", "fm-secblurb"),
           ruleCard(RULES.gActI), ruleCard(RULES.gCommI), ruleCard(RULES.gGoalF), defCard(DEFS.parts)]));
-    const typ = section("rules-typing", "Typing rules", "Appendix C. Achievability factors into three premises, each checked by a separate terminating procedure and combined by the top rule Ach.",
+    const typ = section("rules-typing", "Typing rules", "Achievability factors into three premises, each checked by a separate terminating procedure and combined by the top rule Ach.",
       [el("h3", {class: "fm-sub", text: "Capability and goal typing"}), ruleCard(RULES.tEff), ruleCard(RULES.tMiss),
         el("h3", {class: "fm-sub", text: "Direct conformance: a session typed directly against G"}), ruleCard(RULES.tAct), ruleCard(RULES.tEnd), ruleCard(RULES.tGoal), ruleCard(RULES.tComm),
         el("h3", {class: "fm-sub", text: "The achievability judgment"}), ruleCard(RULES.ach),
@@ -1191,7 +1191,7 @@
 
     root.append(
       el("div", {class: "fm-head"}, el("h1", {text: "Rules"}),
-        el("p", {text: "The syntax, semantics and typing rules of the paper's appendix, each with a plain reading. The six rules that Figure 2 uses also show their instance from that figure."})),
+        el("p", {text: "The syntax, semantics and typing rules, each with a plain reading. The six rules that the worked example uses also show their instance from it."})),
       bar,
       el("div", {class: "fm-layout"}, el("div", {class: "fm-main"}, syn, sem, typ, exp), legend));
   }
@@ -1227,13 +1227,13 @@
     const tSeg = el("div", {class: "fm-seg", role: "group", "aria-label": "Tool"});
     const wiBox = el("input", {type: "checkbox", id: nextId("whatif")});
     const wiLabel = el("label", {class: "fm-whatif", for: wiBox.id}, wiBox, " What if the environment also granted protected_input_write? ",
-      el("span", {class: "fm-faint", text: "(not the figure's environment)"}));
+      el("span", {class: "fm-faint", text: "(not the recorded environment)"}));
     const wView = el("div", {class: "fm-xw"});
     const actPanel = el("div", {class: "fm-xpanel"});
     const reachPanel = el("div", {class: "fm-xpanel"});
     const verdict = el("p", {class: "fm-verdict", "aria-live": "polite"});
     box.append(
-      el("h2", {id: "rule-explorer-h", text: "Rule explorer: the search of Figure 2"}),
+      el("h2", {id: "rule-explorer-h", text: "Rule explorer: the search of the worked example"}),
       P(R`Pick a world state and a tool, and watch each premise of World-Act turn true or false; below, Reach-Goal and Reach-Step are tried at the matching point of the protocol $${FIG2}$. Grants: python, file_read, work_write.`, "fm-secblurb"),
       el("div", {class: "fm-xctl"},
         el("div", null, el("span", {class: "fm-xlab", text: "World state"}), wSeg),
@@ -1349,7 +1349,7 @@
     const map = dependencyMap(id => selectNode(id));
     const mapSec = el("section", {class: "fm-sec", id: "thm-map", "aria-labelledby": "thm-map-h"},
       el("h2", {id: "thm-map-h", text: "How the results depend on each other"}),
-      P("Each arrow is drawn from the proofs in Appendix D. A solid arrow: the proof uses it. Blue: it shows that skillc's checker meets the hypotheses. Dashed: related, but not a step of a proof.", "fm-secblurb"),
+      P("Each arrow is drawn from the proofs. A solid arrow: the proof uses it. Blue: it shows that skillc's checker meets the hypotheses. Dashed: related, but not a step of a proof.", "fm-secblurb"),
       el("div", {class: "fm-mapwrap"}, map.svg),
       el("div", {class: "fm-maplegend"},
         el("span", null, el("i", {class: "fm-lg solid"}), "the proof uses it"),
@@ -1397,7 +1397,7 @@
     RESULTS.forEach(r => { cards[r.id] = resultCard(r); list.appendChild(cards[r.id]); });
     const cardsSec = el("section", {class: "fm-sec", id: "thm-cards", "aria-labelledby": "thm-cards-h"},
       el("h2", {id: "thm-cards-h", text: "The results, one by one"}),
-      P("In the order of Appendix D. Each card has the claim in plain words, an example, and, collapsed, the formal statement from the appendix.", "fm-secblurb"),
+      P("In the order of the proofs. Each card has the claim in plain words, an example, and, collapsed, the formal statement.", "fm-secblurb"),
       cardsBar, list);
 
     function openCard(id, scroll) {
@@ -1428,8 +1428,8 @@
       if (vis) body.appendChild(vis());
       if (r.mech) body.appendChild(P(r.mech, "fm-mech"));
       const fdet = el("details", {class: "fm-formal"},
-        el("summary", null, "Formal statement", el("span", {class: "fm-faint", text: r.tex ? "  Appendix D, label " + r.tex : "  " + (r.label || "")})));
-      if (r.paperName) fdet.appendChild(P("In the paper: *" + r.kind + " (" + r.paperName + ")*.", "fm-faint"));
+        el("summary", null, "Formal statement", el("span", {class: "fm-faint", text: "  " + (r.label || "")})));
+      if (r.paperName) fdet.appendChild(P("Full name: *" + r.kind + " (" + r.paperName + ")*.", "fm-faint"));
       for (const part of r.formal) {
         if (typeof part === "string") fdet.appendChild(P(part, "fm-fstate"));
         else if (part.m) fdet.appendChild(el("div", {class: "fm-disp fm-flab"}, part.label ? el("span", {class: "fm-sc2", text: part.label}) : null, math(part.m, true)));
@@ -1465,7 +1465,7 @@
 
     root.append(
       el("div", {class: "fm-head"}, el("h1", {text: "Theorems"}),
-        el("p", {text: "What the theorems of Appendix D prove for skillc, in plain words, with the formal statements one click away."})),
+        el("p", {text: "What the theorems prove for skillc, in plain words, with the formal statements one click away."})),
       summary, setup, mapSec, cardsSec);
   }
   function joinNodes(nodes) {

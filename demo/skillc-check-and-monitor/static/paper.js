@@ -34,7 +34,7 @@
     if (!o) return "";
     if (o.kind === "computed") return `<span class="fg-origin computed" title="computed now by ${esc(o.by)}"><b>computed now</b> <small>by ${esc(o.by)}</small></span>`;
     if (o.kind === "recorded") return `<span class="fg-origin recorded" title="recorded in ${esc(o.file)}"><b>recorded${o.date ? " " + esc(o.date) : ""}</b> <small>${esc(o.file)}</small></span>`;
-    if (o.kind === "paper") return `<span class="fg-origin paper" title="quoted from the paper: ${esc(o.where)}"><b>quoted from the paper</b> <small>${esc(o.where)}</small></span>`;
+    if (o.kind === "paper") return `<span class="fg-origin paper" title="quoted: ${esc(o.where)}"><b>quoted</b> <small>${esc(o.where)}</small></span>`;
     return `<span class="fg-origin demo" title="${esc(o.note)}"><b>written for the demo</b> <small>${esc(o.note)}</small></span>`;
   }
   const RULE_ID = n => "rule-" + String(n).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -126,6 +126,18 @@
      ===================================================================================== */
   const I = {built: false, stage: -1, scenario: "a", playing: false, timer: 0, explain: null, layout: "", ro: null, anim: 0};
   const STAGES = ["skill", "llm", "pack", "grants", "checker", "verdict"];
+  /* where a press on a block of the diagram leads: [tab id, anchor id or null, name of the tab] */
+  const NODE_GO = {
+    skill: ["act-logic", "fg-src-sec", "Text to logic"],
+    llm: ["act-logic", "fg-tr-sec", "Text to logic"],
+    pack: ["act-rules", "rules-syntax", "Rules"],
+    grants: ["act-logic", "fg-gr-sec", "Text to logic"],
+    checker: ["act-theorems", null, "Theorems"],
+    boundary: ["act-theorems", null, "Theorems"],
+    impossible: ["act-theorems", "thm-1", "Theorems"],
+    unknown: ["act-theorems", "prop-2", "Theorems"],
+    achievable: ["act-theorems", "prop-1", "Theorems"],
+  };
   const NODE_TEXT = {
     skill: {lines: [["Skill + request", "t"], ["natural language", "s"]], c: "--wait"},
     llm: {lines: [["LLM compaction", "t"], ["prose ↦ pack", "s"]], c: "--warn", tag: "UNTRUSTED"},
@@ -176,7 +188,7 @@
       <div class="fg-idea-main">
         <div class="card fg-diagram-card">
           <div class="fg-diagram" id="fg-diagram"></div>
-          <p class="fg-hint">Click a stage, a verdict or the trust boundary for a short explanation. Keys: Tab to move, Enter to open.</p>
+          <p class="fg-hint">Press a block to open its explanation.</p>
           <div class="fg-explain" id="fg-explain" aria-live="polite"></div>
         </div>
         <aside class="card fg-side" aria-live="polite"><h2>What exists at this moment</h2><div id="fg-side"></div></aside>
@@ -187,12 +199,12 @@
       const b = ev.target.closest("button");
       if (b && b.dataset.i) { stopIdea(); if (b.dataset.i === "play") playIdea(); else if (b.dataset.i === "step") stepIdea(); else resetIdea(); return; }
       if (b && b.dataset.scn) { I.scenario = b.dataset.scn; ideaRoot.querySelectorAll("[data-scn]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); paintIdea(false); return; }
-      const n = ev.target.closest("[data-node]");
-      if (n) explain(n.dataset.node);
     });
+    ideaRoot.addEventListener("mouseover", ev => { const n = ev.target.closest("[data-node]"); if (n) explain(n.dataset.node); });
+    ideaRoot.addEventListener("focusin", ev => { const n = ev.target.closest("[data-node]"); if (n) explain(n.dataset.node); });
     ideaRoot.addEventListener("keydown", ev => {
       const n = ev.target.closest && ev.target.closest("[data-node]");
-      if (n && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); explain(n.dataset.node); }
+      if (n && n.dataset.goto && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); D.goto(n.dataset.goto, n.dataset.anchor || undefined); }
     });
     const box = ideaRoot.querySelector("#fg-diagram");
     if (window.ResizeObserver) { I.ro = new ResizeObserver(() => drawDiagram()); I.ro.observe(box); }
@@ -215,7 +227,7 @@
     I.layout = want;
     const L = LAYOUTS[want];
     box.innerHTML = "";
-    const svg = svgEl("svg", {viewBox: `0 0 ${L.w} ${L.h}`, role: "group", "aria-label": "Figure 1: the skill and request go through LLM compaction to a formal pack; a checker binds it to the environment grants and gives one of three verdicts", class: "fg-svg " + want}, box);
+    const svg = svgEl("svg", {viewBox: `0 0 ${L.w} ${L.h}`, role: "group", "aria-label": "The idea: the skill and request go through LLM compaction to a formal pack; a checker binds it to the environment grants and gives one of three verdicts", class: "fg-svg " + want}, box);
     const defs = svgEl("defs", {}, svg);
     const mk = svgEl("marker", {id: "fg-arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse"}, defs);
     svgEl("path", {d: "M0 0L10 5L0 10z", fill: "context-stroke"}, mk);
@@ -224,23 +236,25 @@
       const v = id.split("-")[1];
       svgEl("path", {d, class: "fg-edge" + (id.startsWith("checker-") ? " br br-" + v : ""), id: "fg-e-" + id, "marker-end": "url(#fg-arrow)"}, svg);
     }
-    const bnd = svgEl("g", {class: "fg-node fg-bnd", "data-node": "boundary", tabindex: 0, role: "button", "aria-label": "Trust boundary: explain"}, svg);
+    const bnd = svgEl("g", {class: "fg-node fg-bnd", "data-node": "boundary", tabindex: 0, role: "button", "aria-label": "Trust boundary: opens " + NODE_GO.boundary[2], "data-goto": NODE_GO.boundary[0]}, svg);
     svgEl("path", {d: L.boundary, class: "fg-bline"}, bnd);
     svgEl("path", {d: L.boundary, class: "fg-bhit"}, bnd);
     const bl = svgEl("text", {x: L.blabel[0], y: L.blabel[1], "text-anchor": "middle", class: "fg-blabel"}, bnd);
-    bl.textContent = "trust boundary";
+    bl.textContent = "trust boundary \u2192 " + NODE_GO.boundary[2];
     for (const [x, y, t, anchor] of L.note) { const n = svgEl("text", {x, y, "text-anchor": anchor, class: "fg-tnote"}, svg); n.textContent = t; }
     for (const [id, [x, y, w, h]] of Object.entries(L.nodes)) {
       const spec = NODE_TEXT[id];
-      const g = svgEl("g", {class: "fg-node n-" + id, "data-node": id, tabindex: 0, role: "button", "aria-label": spec.lines.map(l => l[0]).join(", ") + ": explain", style: `--c: var(${spec.c})`}, svg);
+      const g = svgEl("g", {class: "fg-node n-" + id, "data-node": id, tabindex: 0, role: "button", "aria-label": spec.lines[0][0].replace(/^[\u2717\u2713?]\s+/, "") + ": opens " + NODE_GO[id][2], "data-goto": NODE_GO[id][0], "data-anchor": NODE_GO[id][1], style: `--c: var(${spec.c})`}, svg);
       svgEl("rect", {x, y, width: w, height: h, rx: id.length > 8 || ["impossible", "unknown"].includes(id) ? 16 : 8, class: "fg-box"}, g);
       const verdict = ["impossible", "unknown", "achievable"].includes(id);
       const n = spec.lines.length;
-      const lh = 20, top = y + h / 2 - (n - 1) * lh / 2 + 5;
+      const lh = 20, top = y + h / 2 - (n - 1) * lh / 2 + 5 - (id === "grants" ? 8 : !verdict && n >= 3 ? 6 : 0);
       spec.lines.forEach(([t, k], i) => {
         const tx = svgEl("text", {x: verdict ? x + 16 : x + w / 2, y: top + i * lh, "text-anchor": verdict ? "start" : "middle", class: "fg-t-" + k}, g);
         tx.textContent = t;
       });
+      const cue = svgEl("text", {x: x + w - 8, y: id === "checker" ? y + 13 : y + h - 6, "text-anchor": "end", class: "fg-cue"}, g);
+      cue.textContent = "\u2192 " + NODE_GO[id][2];
       if (spec.tag) {
         const ty = spec.tagBottom ? y + h : y;
         const tw = spec.tag.length * 7.6 + 18;
@@ -315,7 +329,7 @@
     if (!el || !S.paper) return;
     const d = S.paper, k = I.stage;
     if (k < 0) {
-      el.innerHTML = `<p class="muted">Press Play or Step. A token carries the task of Figure 2 through the pipeline: the skill <code>incremental-writes</code> and a request to replace one message in a read-only file.</p>
+      el.innerHTML = `<p class="muted">Press Play or Step. A token carries the task of the worked example through the pipeline: the skill <code>incremental-writes</code> and a request to replace one message in a read-only file.</p>
         <p class="muted">Pack (a) ends in <b class="bad-t">impossible</b>. Pack (b) ends in <b class="ok-t">achievable</b>: a miss.</p>`;
       return;
     }
@@ -420,7 +434,7 @@
           <button type="button" data-pk="b" aria-pressed="false">(b) gpt-5.6-sol</button>
           <button type="button" data-pk="compare" aria-pressed="false">Compare</button>
         </div>
-        <div class="fg-ctl" role="group" aria-label="Walk through the figure">
+        <div class="fg-ctl" role="group" aria-label="Walk through the worked example">
           <button class="btn small" type="button" data-l="play">${icon("g-play", 15)}<span>Play</span></button>
           <button class="btn small ghost" type="button" data-l="step">Step</button>
           <button class="btn small ghost" type="button" data-l="reset">Reset</button>
@@ -545,7 +559,7 @@
 
   /* 2. the translation table */
   function rowHTML(s, i, p, compareMark) {
-    const notFig = !s.in_figure ? `<span class="fg-nofig" title="This sentence is in the recorded pack; the paper's figure shows only the sentences that differ in substance.">not shown in the paper's figure</span>` : "";
+    const notFig = !s.in_figure ? `<span class="fg-nofig" title="This sentence is in the recorded pack; the short view shows only the sentences that differ in substance.">left out of the short view</span>` : "";
     const diff = compareMark && s.differs ? `<span class="fg-diff">differs: ${esc(s.differs)}</span>` : "";
     return `<div class="fg-row${s.differs ? " differs" : ""}" data-row="${i}" id="fg-row-${p.id}-${i}" tabindex="0" role="button" aria-label="Pack sentence ${i + 1}: show where it comes from">
       <div class="fg-c fg-sen"><pre>${colourSentence(s.text)}</pre>${notFig}${diff}</div>
@@ -565,7 +579,7 @@
         <div class="fg-row fg-thead" aria-hidden="true"><div class="fg-c">Pack sentence</div><div class="fg-c">Formal object</div><div class="fg-c">Used by rule</div></div>
         ${p.sentences.map((s, i) => rowHTML(s, i, p, true)).join("")}
       </div>
-      <p class="fg-foot">Tool and fact names are shortened in the formal column, as in the paper; hover a name for the full one. The formal objects are ${origin(p.sentences[0].formal_origin)}</p>`;
+      <p class="fg-foot">Tool and fact names are shortened in the formal column; hover a name for the full one. The formal objects are ${origin(p.sentences[0].formal_origin)}</p>`;
   }
   function compareHTML() {
     const [a, b] = S.data.packs;
@@ -584,7 +598,7 @@
     if (!el || el.dataset.done) return;
     el.dataset.done = "1";
     const d = S.data;
-    el.innerHTML = `<p class="fg-about">Hover a symbol in the table to find it here. Click an entry to mark every place it is used. ${origin({kind: "paper", where: "subsection A real skill, step by step"})}</p>
+    el.innerHTML = `<p class="fg-about">Hover a symbol in the table to find it here. Click an entry to mark every place it is used. ${origin({kind: "paper", where: "the skill, the request and the environment description"})}</p>
       <div class="fg-nt-list">${d.notation.map(n => `<button type="button" class="fg-nt" id="fg-nt-${esc(n.id)}" data-nt="${esc(n.id)}" aria-pressed="false">
         <span class="fg-nt-sym">${esc(n.sym)}</span><span class="fg-nt-body"><b>${esc(n.title)}</b> ${esc(n.text)}</span></button>`).join("")}</div>
       <div class="fg-rulelist"><h3>The six rules</h3><ul>${d.rules.map(r => `<li>${ruleLink(r.name)} ${esc(r.text)}</li>`).join("")}</ul></div>`;
@@ -624,8 +638,8 @@
         const on = g.chosen.includes(c.id);
         return `<button type="button" class="fg-switch${on ? " on" : ""}" role="switch" aria-checked="${on}" data-grant="${esc(c.id)}"><span class="fg-knob" aria-hidden="true"></span><span><b>${esc(c.label)}</b><small>${esc(c.what)}</small></span></button>`;
       }).join("")}</div>
-      <p class="fg-paperline ${g.is_paper ? "ok" : "warn"}">${g.is_paper ? "This is the paper's setting: python, file_read and work_write are granted; protected_input_write is not."
-        : `Not the paper's setting. The paper grants python, file_read and work_write only. <button type="button" class="btn small ghost" data-l="paper-grants">Back to the paper's grants</button>`}</p>
+      <p class="fg-paperline ${g.is_paper ? "ok" : "warn"}">${g.is_paper ? "This is the recorded setting: python, file_read and work_write are granted; protected_input_write is not."
+        : `Not the recorded setting. The recorded grants are python, file_read and work_write only. <button type="button" class="btn small ghost" data-l="paper-grants">Back to the recorded grants</button>`}</p>
       ${rep ? `<div class="fg-bind"><span class="muted">Pack (a), the guard of replace, now:</span> <span class="fg-formal shown">${sy("Gamma", "Γ")}(${tool("str_replace_in_place", pa.short)}) = ⟨${guardHTML(rep.formal.guard, pa.short, false)}, …⟩</span>
         <small class="faint">the checker's own bound guard: <code>${esc(rep.formal.checker_guard)}</code></small></div>` : ""}`;
   }
@@ -690,8 +704,8 @@
     const miss = v.label === "ACHIEVABLE" && s.goal.op === "or" && s.goal.by > 0 && s.goal.never_added.length;
     if (miss) h += `<p class="fg-miss"><b>The gate allows: a miss.</b> The verdict is correct for this pack; the pack is not faithful to the request. No step adds ${s.goal.never_added.map(f => fact(f, m, "k-req")).join(", ")}.</p>`;
     else if (v.label === "IMPOSSIBLE") h += `<p class="fg-block"><b>The gate blocks.</b> ${g.is_paper && p.id === "a" ? "A correct block: the edit is not achieved in any execution. " : ""}${thmLink()}: an impossible verdict is sound for the pack.</p>`;
-    if (g.is_paper) h += `<p class="fg-figcmp ${fig.same_verdict ? "ok" : "warn"}">The paper's figure: <b>${esc(fig.verdict)}</b>${fig.reason ? ` (${esc(fig.reason)})` : ""}${fig.message ? `, “${esc(fig.message)}”` : ""}${fig.witness ? `, witness ${fig.witness.map(esc).join(" · ")}` : ""}. ${fig.same_verdict ? "The same verdict as computed now." : "Differs from what is computed now."} ${origin(fig.origin)}</p>`;
-    else h += `<p class="fg-figcmp warn">The grants differ from the paper's, so this is not the figure's result. The figure, with the paper's grants: <b>${esc(fig.verdict)}</b>.</p>`;
+    if (g.is_paper) h += `<p class="fg-figcmp ${fig.same_verdict ? "ok" : "warn"}">Recorded result: <b>${esc(fig.verdict)}</b>${fig.reason ? ` (${esc(fig.reason)})` : ""}${fig.message ? `, “${esc(fig.message)}”` : ""}${fig.witness ? `, witness ${fig.witness.map(esc).join(" · ")}` : ""}. ${fig.same_verdict ? "The same verdict as computed now." : "Differs from what is computed now."} ${origin(fig.origin)}</p>`;
+    else h += `<p class="fg-figcmp warn">The grants differ from the recorded ones, so this is not the recorded result. The recorded result, with the recorded grants: <b>${esc(fig.verdict)}</b>.</p>`;
     return h;
   }
   function renderSearch() {
@@ -729,7 +743,7 @@
     if (!el) return;
     const x = S.data.execution;
     el.innerHTML = `<div class="fg-exband"><p><b>${esc(x.text)}</b></p><p>${esc(x.repeats)}</p><p class="fg-caveat">${esc(x.caveat)}</p>
-      <p>${origin(x.origin)} <span class="fg-notnow">recorded in the paper, not run now</span></p></div>`;
+      <p>${origin(x.origin)} <span class="fg-notnow">recorded earlier, not run now</span></p></div>`;
   }
 
   /* the walk: one step at a time, or free clicking */
@@ -768,7 +782,7 @@
         const ns = p.search.steps.length;
         setCaption(n + (cur.j < ns ? (p.search.steps[cur.j].holds ? `The search takes a step: ${p.search.steps[cur.j].short} runs.` : `The guard of ${p.search.steps[cur.j].short} does not hold: no step.`)
           : cur.j === ns ? `The goal test: ${p.search.goal.holds ? "Reach-Goal applies." : "Reach-Goal does not apply."}` : `The verdict: ${p.verdict.label}.`));
-      } else setCaption(n + "What a real agent did with the same skill and request, recorded in the paper.");
+      } else setCaption(n + "What a real agent did with the same skill and request, recorded earlier.");
     }
     // where to look
     if (cur && !REDUCED) {
@@ -921,7 +935,7 @@
     try {
       await ensure();
     } catch (e) {
-      root.innerHTML = `<p class="err">Could not load the paper's figures: ${esc(e.message)}</p>`;
+      root.innerHTML = `<p class="err">Could not load the example: ${esc(e.message)}</p>`;
       return;
     }
     if (which === "idea") { if (!I.built) buildIdea(); else { drawDiagram(); paintIdea(false); } }
