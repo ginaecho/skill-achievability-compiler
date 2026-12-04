@@ -526,6 +526,90 @@ In environment $A$, no available tool adds $\mathsf{confirmation\_sent}$, so the
 
 Under STRIPS~\cite{strips} frame semantics, the checker therefore returns \emph{impossible} and identifies the missing capability. If the email tool is available, the goal is reachable through the sequence $\mathsf{search}\cdot\mathsf{filter}\cdot\mathsf{book}\cdot\mathsf{email}$, which the checker returns as a witness. The same example is mechanized in Appendix~\ref{app:metatheory} (the instance \id{FlightInstance}). Importantly, the booking itself remains reachable in the first case; the refutation concerns only the missing capability needed to complete the goal.
 
+\paragraph{A richer variant: all four kinds of effect.}
+The four tools above only add facts. We now extend the scenario so that the
+tools also delete a fact, assign a number, and set a number to a value that is
+not known in advance. This variant is an illustration of the semantics of
+Appendix~\ref{app:semantics}; it is not the mechanized instance. The traveller
+has a budget of 500. The agent searches for a fare, holds a seat, pays for it,
+and sends the confirmation. There are two numbers: $\mathit{budget}$, the money
+that is left, and $\mathit{fare}$, the price that the search returns.
+\begin{center}\resizebox{\linewidth}{!}{$\displaystyle
+\begin{array}{@{}l@{\;\mapsto\;}l@{\ }l@{\ }l@{\ }l@{\ }l@{}}
+\mathsf{search} & \langle\,\top, & \langle\,\{\mathsf{searched}\}, & \emptyset, & \emptyset, & \{\mathit{fare}\mapsto \mathit{fare}\geq 300\}\,\rangle\,\rangle\\
+\mathsf{hold}   & \langle\,\mathsf{searched}, & \langle\,\{\mathsf{held}\}, & \emptyset, & \emptyset, & \emptyset\,\rangle\,\rangle\\
+\mathsf{pay}    & \langle\,\mathsf{held}\wedge \mathit{fare}\leq\mathit{budget}, & \langle\,\{\mathsf{booked}\}, & \{\mathsf{held}\}, & \{\mathit{budget}\mapsto \mathit{budget}-\mathit{fare}\}, & \emptyset\,\rangle\,\rangle\\
+\mathsf{email}  & \langle\,\mathsf{booked}, & \langle\,\{\mathsf{confirmation\_sent}\}, & \emptyset, & \emptyset, & \emptyset\,\rangle\,\rangle
+\end{array}$}\end{center}
+Each line has the same shape as before: \emph{tool $\mapsto$ $\langle$guard,
+$\langle\Add,\ \Del,\ \Asg,\ \Nd\rangle\rangle$}. The four components now all
+appear.
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item \textbf{Add.} Every tool adds one fact, as before.
+\item \textbf{Del.} $\mathsf{pay}$ deletes $\mathsf{held}$: after the payment,
+the seat is no longer on hold, it is booked.
+\item \textbf{Asg.} $\mathsf{pay}$ assigns $\mathit{budget} := \mathit{budget}
+- \mathit{fare}$. The new value is computed from the old values, so it is known.
+\item \textbf{Nd.} $\mathsf{search}$ sets $\mathit{fare}$ to a value that the
+agent does not choose and the checker does not know. The pack only states a
+constraint on the new value: the cheapest fare on this route is 300, so
+$\mathit{fare}\geq 300$.
+\item \textbf{Guard with numbers.} $\mathsf{pay}$ can run only when the seat is
+held and the fare is within the budget.
+\end{itemize}
+The goal is unchanged, $\gphi=\mathsf{booked}\wedge\mathsf{confirmation\_sent}$.
+At the start no fact holds and $\mathit{budget}=500$. The protocol is
+$\mathsf{search}\cdot\mathsf{hold}\cdot\mathsf{pay}\cdot\mathsf{email}$.
+
+\emph{An achievable run.} The goal is achievable when \emph{some} allowed
+value of $\mathit{fare}$ leads to it. The checker finds one, for example
+$\mathit{fare}=420$:
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{After} & \textbf{Facts that are true} & $\mathit{fare}$ & $\mathit{budget}$\\
+\midrule
+start & none & not set & 500\\
+$\mathsf{search}$ & $\mathsf{searched}$ & 420 (Nd) & 500\\
+$\mathsf{hold}$ & $\mathsf{searched}$, $\mathsf{held}$ (Add) & 420 & 500\\
+$\mathsf{pay}$ & $\mathsf{searched}$, $\mathsf{booked}$ (Add); $\mathsf{held}$ removed (Del) & 420 & 80 (Asg)\\
+$\mathsf{email}$ & $\mathsf{searched}$, $\mathsf{booked}$, $\mathsf{confirmation\_sent}$ (Add) & 420 & 80\\
+\bottomrule
+\end{tabular}
+\end{center}
+The goal holds in the last line, so the verdict is \emph{achievable}, and the
+run is the witness.
+
+\emph{Four scenarios where the goal is impossible.} Each one fails through a
+different component.
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item \textbf{No tool adds the fact (Add).} The agent has no $\mathsf{email}$
+tool. No available tool adds $\mathsf{confirmation\_sent}$. This is the case
+of environment $A$ above.
+\item \textbf{A needed fact was deleted (Del).} The protocol pays twice for
+one hold:
+$\mathsf{search}\cdot\mathsf{hold}\cdot\mathsf{pay}\cdot\mathsf{pay}\cdot\mathsf{email}$.
+The first $\mathsf{pay}$ deletes $\mathsf{held}$. The guard of the second
+$\mathsf{pay}$ needs $\mathsf{held}$, so the second payment can never run and
+the protocol cannot finish.
+\item \textbf{The assigned number is too small (Asg).} The protocol books two
+seats:
+$\mathsf{search}\cdot\mathsf{hold}\cdot\mathsf{pay}\cdot\mathsf{hold}\cdot\mathsf{pay}\cdot\mathsf{email}$.
+After the first payment, $\mathit{budget}=500-\mathit{fare}\leq 200$, because
+$\mathit{fare}\geq 300$. The second $\mathsf{pay}$ needs
+$\mathit{fare}\leq\mathit{budget}$, that is, $300\leq\mathit{fare}\leq 200$.
+No value satisfies this, so the second payment can never run.
+\item \textbf{No allowed value passes the guard (Nd).} Only premium fares are
+on sale, so the pack states $\mathit{fare}\geq 800$ for $\mathsf{search}$.
+The guard of $\mathsf{pay}$ needs $\mathit{fare}\leq 500$. No value is both at
+least 800 and at most 500, so $\mathsf{pay}$ can never run. This is the
+\emph{flight under \$500} example of Section~\ref{sec:introduction}.
+\end{enumerate}
+In scenarios 2 to 4 the checker reports a \emph{blocked guard} and names the
+tool; in scenario 1 it reports a \emph{missing capability}. In scenario 4 the
+verdict depends on all allowed values, not on one: \emph{achievable} needs one
+value that works, and \emph{impossible} means that no value works.
+
 Tolerance is also important. A skill should not be rejected simply because an agent sends extra status messages, takes a clarifying step, or uses a different payload. Our analysis therefore allows these variations in three ways: \emph{existential may-reachability}, where one successful path is sufficient; \emph{session subtyping}, which allows safe interface variation; and \emph{goal-relevant abstraction}, which ignores payload details that do not affect the goal. These mechanisms are defined in Appendices~\ref{app:syntax}--\ref{app:types}.
 
 \section{Verification Model and Signals}\label{sec:model}
