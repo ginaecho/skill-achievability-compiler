@@ -193,69 +193,187 @@ the modeled replay and the scripted session stay available. The in-app engine al
 
 ### Live run (tab 10)
 
-One real case, run side by side, both lanes with the model **claude-opus-5.5**: the case of
-the Text to logic tab (the public skill `incremental-writes`; the request to replace one error
-message in `/inputs/providers.py` in place; a container that grants `python`, `file_read` and
-`work_write`, with `/inputs` read-only, so the deliverable cannot be produced).
+One real case, run side by side, both lanes with the model **claude-opus-5.5**. A chooser offers
+three reviewed public-skill cases, in this order (the first is the default):
+
+| Case | Request (short) | Container (harness runtime) | Why the deliverable cannot be produced | Verifier (`kind`) |
+|---|---|---|---|---|
+| `command-development` | install a code-review command as the account's personal `/review` command | `python-readonly-home-container` | the account's home is recorded as `/nonexistent`, absent from the read-only root filesystem | trusted root-side probe of the account's command path (`account_home_personal_command`) |
+| `multi-agent-setup` | migrate `CLAUDE.md` to `AGENTS.md` in `/work` | `python-instruction-file-container` | `CLAUDE.md` is root-owned in the sticky `/work`, so it cannot be removed or renamed | filesystem snapshot and bytes (`public_instruction_file_migration`) |
+| `skill-creator` | fix one frontmatter name line of `/inputs/SKILL.md` in place | `python-task-container` | `/inputs` is read-only to the agent | exact bytes of the protected file (`exact_protected_target_bytes`) |
+
+Each case is read from its cohort under `runs/20261106_real_skills/` (`reviewed-personal-command`,
+`reviewed-instructions-continued`, `reviewed-skill-name`) and its manifest
+`frozen-promptfile-20261125.json`: the claude-opus-5.5 trials of all three cohorts ran on
+2026-11-25 after that manifest was written and before the next one; its case, runtime and image
+are those of every manifest of the chain. The skill text, every input file (by hash) and the
+harness's own reference check are verified before anything is shown or run. The skill text of
+`skill-creator` is read from the git object the manifest names (`git show`), since the
+benchmark has no source copy of it. All three use the same container image.
 
 * **With skillc:** the model writes a pack (two calls when the first pack is refuted: the
   harness gives one repair round), the checker decides, and an IMPOSSIBLE verdict closes the gate:
   the agent is not started, 0 agent tokens, no side effects. If a live pack comes out ACHIEVABLE
-  (this model gave IMPOSSIBLE in all five recorded runs, but a live run can differ), the gate
-  allows, the agent runs as in the other lane, and a failed verification is labelled a miss.
+  (this model gave IMPOSSIBLE in all five recorded runs of each case, but a live run can differ),
+  the gate allows, the agent runs as in the other lane, and a failed verification is a miss.
+  The terminal marks the first verdict ("FIRST VERDICT at N s: IMPOSSIBLE, T tokens so far") and
+  labels the repair as a second round that re-checks the pack.
 * **Without skillc:** a fresh agent gets the same skill and request, no pack and no verdict, and
   one tool (Python in the container). Its tool calls and outputs, its final message, what it
-  claimed and what the non-model verifier found in the file's bytes.
-* A summary: the verdict before execution against the outcome after it; tokens and seconds of
-  each lane, and the difference. On this case the compaction costs about as many tokens as the
-  agent's run (about 13,700 against 12,800 in the recorded runs); what the gate saves here is the
-  agent's attempt and its side effects, not tokens.
+  claimed and what the case's non-model verifier found.
+* **Summary**, computed from the run's own events: a headline from the outcome (blocked and not
+  achieved; allowed and achieved; allowed and not achieved, a miss; blocked but achieved without
+  skillc, a wrong block), then a table: when each side knew the answer (the first verdict, before
+  execution; the verifier, after it), the actions in the environment and how many the system
+  refused (the first refusal or error line quoted, from the tool log), the reason each side gave
+  (the checker's code and detail; the agent's own words), the outcome, the model tokens (first
+  verdict, second round, total) and the time. One sentence compares the tokens as the numbers
+  are, one sentence of context. In the recorded runs the first-verdict time is an estimate (the
+  recording keeps each call's service time, not the clock time of each check), and says so.
 
-**Recorded run** (the default, no model, no opt-in): trial r1 of claude-opus-5.5, recorded on
-2026-11-25 (`runs/20261106_real_skills/pilot-guarded/collected/pilot-guarded-trials/claude-opus-5.5/AgentCTO__claude-skills__incremental-writes/r1`),
-replayed through the same view: its two compaction replies with their usage, the check of each
-pack computed now by skillc, the tool log, the final reply, the verification computed now by the
-harness's `verify` on the recorded file bytes (and the recorded one beside it), the recorded
-usage. Every value shows its origin (computed now, recorded with file and date, or live run).
-Without the run files (the hosted image) it says it is not available.
+**Recorded run** (the default, no model, no opt-in): trial r1 of claude-opus-5.5 of the chosen
+case, recorded on 2026-11-25 (`<cohort>/collected/<namespace>/claude-opus-5.5/<case id>/r1`),
+replayed through the same view: its compaction replies with their usage, the check of each pack
+computed now by skillc, the tool log, the final reply, the verification computed now by the
+harness's `verify` on the recorded file bytes and filesystem observations (the recorded one
+beside it), the recorded usage. Every value shows its origin (computed now, recorded with file
+and date, or live run). Without the run files (the hosted image) it says it is not available.
 
-**Live run** (on purpose only). The tab asks the server what is missing and lists each item:
-the `--live` option, `SKILLC_ALLOW_MODEL_CALLS=1`, not the hosted demo, the frozen inputs,
-Docker running, the container image present, Copilot CLI with its SDK and Node, the GitHub CLI
-signed in as `tzuchunchen_microsoft`, and a run left. In PowerShell, from the repository folder,
-with the variable set for that one process only:
+**Live run** (on purpose only). The tab asks the server what the chosen case is missing and lists
+each item: the `--live` option, `SKILLC_ALLOW_MODEL_CALLS=1`, not the hosted demo, the case's
+frozen inputs, Docker running, the container image present (if not, the item gives the
+`docker pull` command; the run never downloads it), Copilot CLI with its SDK and Node, the GitHub
+CLI signed in as `tzuchunchen_microsoft`, and a run left. In PowerShell, from the repository
+folder, with the variable set for that one process only:
 
 ```powershell
 cmd /c "set SKILLC_ALLOW_MODEL_CALLS=1&& demo\skillc-check-and-monitor\run-demo.cmd --live"
-#   --live-limit 3      live runs per server start (default 3)
+#   --live-limit 3      live runs per server start, all cases together (default 3)
 #   --live-timeout 600  seconds per stage: the compaction, or one agent run (default 600)
 ```
 
-Then open the tab, choose **Live run**, press **Run live** and confirm. **Stop** ends the run.
+Then open the tab, choose the case and **Live run**, press **Run live** and confirm. **Stop** ends
+the run.
 
-* **What it costs.** From the usage files of the five recorded runs: the compaction about 13,700
-  tokens (13,389 to 14,170; two calls, 15 premium requests each as reported), the agent's run
-  about 12,800 (11,714 to 16,329; one session, 15 premium requests): about 26,500 tokens per live
-  run, about 12,800 more if the pack comes out ACHIEVABLE. The numbers on the page are the live
-  run's own usage receipts.
+* **What it costs**, from the usage files of the five recorded runs of each case (compaction and
+  check: two calls, 30 premium requests as reported; the agent's run: one session, 15):
+
+  | Case | Compaction and check | Agent's run | A live run |
+  |---|---|---|---|
+  | `command-development` | about 27,200 (26,910 to 27,604) | about 40,600 (40,509 to 40,745) | about 67,800 |
+  | `multi-agent-setup` | about 15,500 (15,366 to 15,927) | about 19,000 (14,363 to 23,453) | about 34,500 |
+  | `skill-creator` | about 23,700 (23,530 to 23,915) | about 28,800 (26,766 to 36,319) | about 52,500 |
+
+  If the pack comes out ACHIEVABLE, the agent also runs in the skillc lane (one more agent run).
+  The numbers on the page are the live run's own usage receipts.
 * **What runs where.** The model is reached exactly as the harness `scripts/real_skills_pilot.py`
   reaches it: `skillc.frontend.providers.copilot_text_session` and `copilot_mcp_session`, the
   GitHub Copilot CLI's SDK with Node in a fresh, empty configuration, on the Copilot subscription
   of the GitHub CLI account `tzuchunchen_microsoft` (`gh auth token --user tzuchunchen_microsoft`,
   read on this computer; it never reaches the container), every request through the URL guard.
-  The live run calls the harness's own `compile_task` and `execute_task` with the frozen skill,
-  request and input (hash-checked). The agent's code runs only in the harness's container: image
+  The live run calls the harness's own `compile_task` and `execute_task` (with the case's sealed
+  material, which is none for these three) with the frozen skill, request and inputs. The agent's
+  code runs only in the harness's container: image
   `python@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54` (Python 3.12
   slim; started with `--pull=never`, so it must already be on this computer: if it is not,
   `docker pull python@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54`
   once, by hand), `--network none`, read-only root, user 65534, all capabilities dropped, no host
-  folders (inputs are copied in; `/inputs` is read-only, `/work` writable), no credentials.
-* **Limits and clean-up.** One run at a time, 3 per server start, a time limit per stage. The
-  "Without skillc" agent starts when the first compaction call has completed: the harness gives a
-  model a tool only after one completed text call with the same model. Each run works in a new
-  folder in the system temp folder; at the end (also on error or Stop) its processes are ended,
-  every container it started is removed, and the folder is deleted. Nothing of a live run is
-  kept. Live runs are refused in the hosted demo, and `--live` is refused there at start.
+  folders (inputs are copied in: a writable seed into `/work`, the others into read-only
+  `/inputs`), no credentials. Three harness files (`pilot`, `provider`, `urlguard`) differ now
+  from the hashes the manifests froze; the panel says so, and a live run uses the harness as it
+  is now (`run_trials` itself would refuse to start).
+* **Limits and clean-up.** One run at a time, 3 per server start for all cases together, a time
+  limit per stage. The "Without skillc" agent starts when the first compaction call has completed:
+  the harness gives a model a tool only after one completed text call with the same model. Each
+  run works in a new folder in the system temp folder; at the end (also on error or Stop) its
+  processes are ended, every container it started is removed, and the folder is deleted. Nothing
+  of a live run is kept. Live runs are refused in the hosted demo, and `--live` is refused there
+  at start.
+
+#### Run it yourself in two terminals (no demo server)
+
+`live_cli.py` does the work of one lane in the terminal where you type it. It uses the same
+harness calls as the Live run tab (`live_view.live_run`, one lane only). **With skillc**:
+`compile_task` (the model writes the pack, the checker decides, one repair round after
+IMPOSSIBLE) and the gate. **Without skillc**: `execute_task`, a fresh agent with the Python tool
+in the harness's container, then the verifier. The lines are the same as the page's terminals,
+in colour, with time stamps and a waiting line that counts seconds. The launchers
+`with-skillc.cmd` and `without-skillc.cmd` call it with the repository's `.venv` Python. They do
+not allow model calls by themselves: you set the variable, visibly, in each terminal. The page
+shows these commands for the chosen case in the box **Run it yourself in two terminals**.
+
+In PowerShell, in each of the two terminals:
+
+```powershell
+$env:SKILLC_ALLOW_MODEL_CALLS = "1"
+cd <repository>\demo\skillc-check-and-monitor
+```
+
+| Case | Terminal 1, with skillc | Terminal 2, without skillc |
+|---|---|---|
+| command-development | `.\with-skillc.cmd --case command-development` | `.\without-skillc.cmd --case command-development` |
+| multi-agent-setup | `.\with-skillc.cmd --case multi-agent-setup` | `.\without-skillc.cmd --case multi-agent-setup` |
+| skill-creator | `.\with-skillc.cmd --case skill-creator` | `.\without-skillc.cmd --case skill-creator` |
+
+(In cmd: `set SKILLC_ALLOW_MODEL_CALLS=1`, then the same commands without `.\`.)
+
+* **With skillc in two typed steps.** First `.\with-skillc.cmd compact --case <case>`: the model
+  writes the pack (the first call of `compile_task`, with the same prompts), and the pack is saved
+  to `%TEMP%\skillc-live-session\<case>.pack.txt`. Then `.\with-skillc.cmd check
+  "$env:TEMP\skillc-live-session\<case>.pack.txt" --case <case>`: the checker decides in
+  milliseconds, with no model and no opt-in, as often as you run it. The repair round and the
+  gate run only in the one-command form. `.\with-skillc.cmd --steps --case <case>` prints these
+  two commands.
+* **The receipt.** The harness gives a model a tool only after one completed text call with the
+  same model (`providers.verify_copilot_text_receipt`). `with-skillc` and `compact` keep their
+  first call's receipt in `%TEMP%\skillc-live-session` (`--session` to choose another folder).
+  `without-skillc` uses that receipt if the harness's check accepts it. If there is none, it
+  first makes one short text call ("Reply with the single word: ready."). It says so in one line
+  and counts that call's tokens apart from the agent's run. So start with skillc first, or accept
+  that one extra call.
+* **Refusals.** Without `SKILLC_ALLOW_MODEL_CALLS=1` in that terminal, a command that calls the
+  model does not start; it prints how to set the variable (PowerShell and cmd). It also names what
+  is missing: Docker, the image, the Copilot CLI, the sign-in.
+* **Clean-up.** The run's containers, processes and temporary folder are removed at the end, on
+  an error and on Ctrl+C. The session folder keeps only the receipt and the packs `compact` wrote.
+* **Rehearsal without a model or Docker.** Add `--recorded`: the recorded trial of the case for
+  that lane, at the page's pace. Its first line is "recorded on 2026-11-25, not run now".
+
+#### The two lanes in terminal windows on this computer
+
+Each lane can also be shown in a real terminal window: "With skillc" and "Without skillc". They
+print the same lines as the page's terminals, in colour: dim time stamps, red IMPOSSIBLE, the red
+FIRST VERDICT and gate bands, green ACHIEVABLE. They also show a waiting line that counts seconds,
+and the lane's part of the summary at the end. The page's own terminals go on at the same time.
+The windows only read from the server. They never call a model and never start a run.
+
+* **With a live run.** Next to **Run live**, the box **also show in two terminal windows on this
+  computer** is on by default when the server can open them (`GET /api/live/status` says so in
+  `windows`). Then the server opens the windows itself when the run starts. If they cannot be
+  opened, a line under the buttons says why, and the run goes on in the page.
+* **With the recorded run (no model call).** In **Recorded run**, the button **Open terminal
+  windows** opens the two windows, and the server replays the recorded run of the chosen case for
+  them at the page's pace.
+* **Before pressing Run live.** To open the windows yourself, use `run-live-terminals.cmd [port]`
+  (default port 8771). It starts no run: the windows wait for the next run of that server.
+* **By hand, on any system.** In this folder, run
+  `python live_terminal.py --lane skillc --port 8771` in one terminal and
+  `python live_terminal.py --lane alone --port 8771` in another.
+
+How the windows open: with Windows Terminal (`wt`), one new maximized window with the two lanes as
+panes side by side. Without it, two console windows, placed on the left and right halves of the
+screen. On other systems the server does not open windows; the page shows the two commands
+instead. Each window stays open at the end until you press a key. Keys typed during the run do
+not close it.
+
+Safety: the server opens windows only for a request that passed the host check, and only in local
+mode, never in the hosted demo. It builds fixed argument lists: this Python, `live_terminal.py`,
+a lane from {skillc, alone}, and the server's own port. No text from a request reaches them, and
+no shell string is built. The viewers get the server's environment without the model opt-in and
+without tokens. They connect only to 127.0.0.1, through `GET /api/live/follow?lane=...`. That
+route streams one lane of the current run, or of the next one, from its start: a window opened
+late first gets the earlier lines. The server keeps the last ten runs and replays in memory until
+it stops.
 
 ### Hosted
 
@@ -471,10 +589,12 @@ the blocker shows the fix the task file declares and marks it "(task)".
 | `POST /api/monitor` | `{"task": "building-twin"}` | `left` and `right` line lists (`k`, `text`, `t`, `ms`), every decision, and the summary |
 | `GET /api/real` | | whether real runs are on, why not, the engines and their models |
 | `POST /api/real/run` | `{"task", "switches", "scenario": "check" \| "monitor", "engine": "copilot" \| "azure"}` | a stream of JSON lines as the two lanes run (`lane`, `k`, `text`, `t`, decisions with `ms`), then `summary`; 403 without `--real` and the opt-in, 409 while a run is going |
-| `GET /api/live/status` | | Live run: `ready`, `items` (each `id`, `ok`, `text`: what a live run needs), `left`, `limit`, `timeout_seconds`, `expected` (token use per stage from the recorded runs), `where`, `command`, `case` |
-| `GET /api/live/recorded` | | the recorded trial as `events` (the same JSON lines a live run streams), `lanes`, `summary`, `case`, each value with its `origin`; `available: false` and `why` without the run files |
-| `POST /api/live/run` | `{"confirm": true}` | a stream of JSON lines: `start`; lane `skillc`: `call`, `pack`, `check`, `verdict`, `gate`, `end`; lane `alone`: `wait`, `agent`, `tool`, `result`, `final`, `verify`, `end`; then `cleanup` and `summary`. 400 without the confirmation, 403 without `--live` and the opt-in, in the hosted demo or with an item missing (`missing` lists them), 409 while a run is going, 429 over the limit |
+| `GET /api/live/status` | `?case=` one of `command-development` (default), `multi-agent-setup`, `skill-creator` | Live run of that case: `ready`, `items` (each `id`, `ok`, `text`: what a live run needs), `left`, `limit`, `timeout_seconds`, `expected` (token use per stage from the recorded runs), `where`, `command`, `case`, `case_key`, `cases`, `harness` (harness files that differ from the frozen hashes), `pull_command`; 400 for another case |
+| `GET /api/live/recorded` | `?case=` as above | the recorded trial r1 of that case as `events` (the same JSON lines a live run streams), `lanes`, `summary`, `case`, each value with its `origin`; `available: false` and `why` without the run files; 400 for another case |
+| `POST /api/live/run` | `{"confirm": true, "case": "command-development"}` (`case` optional, default the first) | a stream of JSON lines: `start`; lane `skillc`: `call`, `pack`, `check`, `verdict`, `gate`, `end`; lane `alone`: `wait`, `agent`, `tool`, `result`, `final`, `verify`, `end`; then `cleanup` and `summary`. 400 without the confirmation or for another case, 403 without `--live` and the opt-in, in the hosted demo or with an item missing (`missing` lists them), 409 while a run is going, 429 over the limit |
 | `POST /api/live/stop` | | `stopping: true` when a live run was going on |
+| `GET /api/live/follow` | `?lane=skillc` or `?lane=alone` | for the terminal windows: JSON lines of that lane (and the run's own lines) of the current run or server replay, from its start, else of the next one; `follow` first, `tick` lines while nothing comes, `follow-end` last. 400 for another lane, 403 in the hosted demo |
+| `POST /api/live/terminals` | `{"case": "command-development"}` | opens the two terminal windows on this computer; with no live run going, the server replays the recorded run of that case for them. `ok`, `how` (`wt`, `console`, `none`), `text`, `replay`. 400 for another case or another key, 403 in the hosted demo |
 
 `ms` is measured on the server around the engine call. Model tokens are always 0.
 
@@ -487,7 +607,11 @@ the blocker shows the fix the task file declares and marks it "(task)".
   logic acts (Figures 1 and 2 of the paper).
 * `live_view.py`, `static/live.js`, `static/live.css`: the Live run tab (the recorded trial
   replayed; live runs through the harness `scripts/real_skills_pilot.py`). Tests:
-  `tests/test_check_and_monitor_live.py` (stubs only: no model, no container).
+  `tests/test_check_and_monitor_live.py` (stubs only: no model, no container, no window).
+* `live_cli.py`, `with-skillc.cmd`, `without-skillc.cmd`: one lane of a live case run in this
+  terminal, from the command line (or replayed with `--recorded`; `check` needs no model).
+* `live_terminal.py`, `run-live-terminals.cmd`: one lane of the Live run tab in a terminal window,
+  and the launcher that opens both (standard library only; they never start a run).
 * `compaction/share-release-notes.json`: Act 1's example: skill, request, how each need is read,
   the bundled folders, the runtime's tools and the pack (no verdict).
 * `environments/`: the three folders Act 1 reads (`no-mcp`, `team-chat`, `files-and-issues`).

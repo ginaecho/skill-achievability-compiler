@@ -1,4 +1,6 @@
-/* The "Live run" tab: one real case, with skillc and without skillc, side by side.
+/* The "Live run" tab: one real case, with skillc and without skillc, side by side. A chooser
+   picks the case (command-development, multi-agent-setup, skill-creator); every request carries
+   it (?case= on GET, "case" in the run's body).
 
    Two modes share one view. "Recorded run" (the default) replays the events of a recorded trial
    from GET /api/live/recorded at a readable pace; nothing is run now except the checks, which the
@@ -40,10 +42,16 @@
   const vlabel = v => v === "ACHIEVABLE_UNDER_ASSUMPTIONS" ? "ACHIEVABLE, under assumptions" : v;
   const chip = (label, tone) => `<span class="lv-chip ${tone || TONE[label] || "warn"}">${esc(vlabel(label))}</span>`;
 
+  // The cases of the tab, in the chooser's order (the server's allow-list; the first is the default).
+  const CASES = [{ key: "command-development", label: "command-development" },
+                 { key: "multi-agent-setup", label: "multi-agent-setup" },
+                 { key: "skill-creator", label: "skill-creator" }];
   const S = { root: null, inited: false, status: null, recorded: null, mode: "recorded", view: "terminal",
+              caseKey: CASES[0].key,
               liveEvents: [],
               events: [], model: null, idx: 0, playing: false, timer: null, done: false,
-              live: { running: false, error: "", stopping: false }, confirm: false, statusErr: "" };
+              live: { running: false, error: "", stopping: false }, confirm: false, statusErr: "",
+              wantWindows: true, windowsMsg: null };
 
   /* ---------- origins ---------- */
   function origin(o) {
@@ -105,6 +113,10 @@
     S.root.innerHTML = `
       <div class="lv-head"><h1>Live run</h1>
         <p>One real case, side by side: with skillc and without skillc. Both lanes use the model claude-opus-5.5.</p></div>
+      <div class="lv-casebar"><span class="lv-casebar-label" id="lv-case-label">Case</span>
+        <div class="lv-seg" role="group" aria-labelledby="lv-case-label">
+          ${CASES.map(c => `<button type="button" data-case="${c.key}" aria-pressed="${c.key === S.caseKey}">${esc(c.label)}</button>`).join("")}
+        </div></div>
       <div class="lv-case" id="lv-case"><p class="lv-faint">Loading the case...</p></div>
       <div class="lv-modebar">
         <div class="lv-seg" role="group" aria-label="Mode">
@@ -114,6 +126,7 @@
         <div class="lv-controls" id="lv-controls"></div>
       </div>
       <div id="lv-panel"></div>
+      <div id="lv-cli"></div>
       <div class="lv-viewbar">
         <div class="lv-seg small" role="group" aria-label="View">
           <button type="button" data-view="terminal" aria-pressed="true">Terminal</button>
@@ -130,6 +143,8 @@
       b.addEventListener("click", () => setMode(b.dataset.mode)));
     S.root.querySelectorAll(".lv-seg button[data-view]").forEach(b =>
       b.addEventListener("click", () => setView(b.dataset.view)));
+    S.root.querySelectorAll(".lv-seg button[data-case]").forEach(b =>
+      b.addEventListener("click", () => setCase(b.dataset.case)));
     const terms = $("#lv-terms", S.root);
     for (const lane of ["skillc", "alone"]) terms.appendChild(makeTerm(lane));
     termsReset();
@@ -253,6 +268,9 @@
 
   function termsIdle() { return Object.values(T).every(t => !t.queue.length); }
 
+  const ORD = n => ({ 1: "first", 2: "second", 3: "third" }[n] || String(n));
+  const firstVerdictText = e => `FIRST VERDICT at ${e.estimated ? "about " : ""}${secs(e.t)}: ${e.label}` +
+    (e.tokens_so_far != null ? `, ${fmt(e.tokens_so_far)} tokens so far` : "");
   const toneOf = label => label === "IMPOSSIBLE" ? "bad" : String(label || "").startsWith("ACHIEVABLE") ? "good" : "warn";
   const lc = s => String(s || "").replace(/^./, c => c.toLowerCase()).replace(/\.$/, "");
 
@@ -263,7 +281,10 @@
       .forEach(x => rows.push({ text: x, cls }));
     switch (e.k) {
       case "call":
-        add(`call ${e.n} → ${MODEL_NAME}: ${e.repair ? "repair the pack (one round, with the checker's explanation)" : "write the pack"}`, "cmd");
+        add(`call ${e.n} → ${MODEL_NAME}: ${e.round === "repair"
+          ? `${ORD(e.n)} round, which re-checks: correct the pack (one chance, with the checker's explanation)`
+          : e.round === "retry" ? `${ORD(e.n)} round: try again (the reply before was not a pack)`
+          : "write the pack"}`, "cmd");
         break;
       case "pack":
         (e.sentences || []).forEach(s => add(s, "pack"));
@@ -276,6 +297,10 @@
         if (!e.code && e.reason) add(`  ${e.reason}`, tone);
         Object.entries(e.blocked || {}).forEach(([tool, g]) =>
           add(`  blocked: ${tool} needs ${g.join(" or ")}, which the environment does not grant`, "dim"));
+        if (e.first) add(firstVerdictText(e), "band " + (tone === "bad" ? "bad" : tone === "good" ? "good" : "warn"));
+        else if (e.confirms != null)
+          add(e.confirms ? `${ORD(e.n)} round: the checker confirmed the first verdict, ${e.label}`
+                         : `${ORD(e.n)} round: the verdict changed from ${e.first_label} to ${e.label}`, tone + " strong");
         break;
       }
       case "verdict":
@@ -311,7 +336,10 @@
         const tok = e.tokens || {};
         const parts = ["input", "cache_read", "cache_write", "output"].filter(k => tok[k] != null)
           .map(k => `${k.replace("_", " ")} ${fmt(tok[k])}`).join(", ");
-        add(`tokens: ${fmt(e.total)}${parts ? ` (${parts})` : ""} · time: ${secs(e.seconds)} (${e.parts})`, "info strong");
+        const split = (e.split || []).length > 1
+          ? ` = ${e.split.map(p => `${p.part} ${fmt(p.tokens)}`).join(" + ")}` : "";
+        add(`tokens: ${fmt(e.total)}${split} · time: ${secs(e.seconds)} (${e.parts})`, "info strong");
+        if (parts) add(`  (${parts})`, "dim");
         if (e.miss) add("MISS: the gate allowed the agent, and the verifier found the edit not achieved.", "band bad");
         break;
       }
@@ -346,6 +374,11 @@
 
   function termPush(e, instant) {
     if (e.lane === "run") {
+      if (e.k === "windows") {             // the terminal windows: opened, or why not
+        S.windowsMsg = { ok: !!e.ok, text: e.text };
+        renderControls();
+        return;
+      }
       if (e.k === "start") {
         const o = e.origin || {};
         const label = o.kind === "live" ? `<span class="lv-origin live" title="${esc(o.note || "")}"><b>live run</b></span>`
@@ -401,11 +434,12 @@
   // One event into the view: the model (Steps), the terminals, the summary; announce only
   // the verdict, the gate and the verifier.
   function feed(e, instant) {
+    if (e.k === "windows") return termPush(e, instant);   // a line under the buttons only
     apply(S.model, e);
     termPush(e, instant);
     if (S.view === "steps") renderLanes();
     if (e.k === "summary" || e.k === "cleanup") renderSummary();
-    if (e.k === "verdict" || e.k === "gate" || e.k === "verify") say(describe(e));
+    if (e.k === "verdict" || e.k === "gate" || e.k === "verify" || (e.k === "check" && e.first)) say(describe(e));
   }
 
   function renderCase(c) {
@@ -413,6 +447,8 @@
     if (!c) { el.innerHTML = `<p class="lv-faint">The case is not available here.</p>`; return; }
     const env = c.environment;
     const grants = env.grants.map(g => `<code class="lv-grant ok">${esc(g)}</code>`).join(" ");
+    // The harness's Sandbox seeds a writable input into /work, every other one into /inputs.
+    const inputs = (c.inputs || []).map(i => `<code>/${i.writable ? "work" : "inputs"}/${esc(i.name)}</code>`).join(", ");
     el.innerHTML = `
       <div class="lv-box"><h3>Skill</h3>
         <p><b>${esc(c.skill.name)}</b> <span class="lv-faint">public, ${esc(c.skill.license)} licence</span></p>
@@ -422,7 +458,8 @@
       <div class="lv-box"><h3>Environment</h3>
         <p>Grants: ${grants}</p>
         <ul class="lv-env">
-          <li>The inputs folder is read-only. Only the work folder is writable.</li>
+          <li>${md(env.description)}</li>
+          ${inputs ? `<li>Input: ${inputs}.</li>` : ""}
           <li>One tool: <code>${esc(env.tool)}</code>, Python in the container.</li>
           <li>${md(c.deliverable)}</li></ul>
         <p>${origin(env.origin)}</p></div>`;
@@ -430,30 +467,63 @@
 
   function renderControls() {
     const el = $("#lv-controls", S.root);
-    S.root.querySelectorAll(".lv-seg button").forEach(b =>
+    S.root.querySelectorAll(".lv-seg button[data-mode]").forEach(b =>
       b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
+    S.root.querySelectorAll(".lv-seg button[data-case]").forEach(b => {
+      b.setAttribute("aria-pressed", String(b.dataset.case === S.caseKey));
+      b.disabled = S.live.running;
+    });
+    // The terminal windows on this computer: offered when the server says it can open them.
+    const win = S.status && S.status.windows;
+    const winOk = !!(win && win.available);
+    const winMsg = S.windowsMsg ? `<span class="lv-win-msg ${S.windowsMsg.ok ? "" : "bad"}" role="status">${esc(S.windowsMsg.text)}</span>` : "";
     if (S.mode === "recorded") {
       if (!S.recorded || !S.recorded.available) { el.innerHTML = ""; return; }
       el.innerHTML = `
         <span class="lv-stamp recorded">${esc(S.recorded.label)}</span>
         <button type="button" class="lv-btn" id="lv-play">${S.playing ? icon("pause") + "Pause" : icon("play") + (S.done ? "Play again" : S.idx ? "Resume" : "Play")}</button>
         <button type="button" class="lv-btn ghost" id="lv-restart">${icon("restart")}Restart</button>
-        <button type="button" class="lv-btn ghost" id="lv-all">${icon("end")}Show all</button>`;
+        <button type="button" class="lv-btn ghost" id="lv-all">${icon("end")}Show all</button>
+        ${winOk ? `<button type="button" class="lv-btn ghost" id="lv-windows" title="${esc(win.text)} The server replays this recorded run for them; no model is called.">${icon("end")}Open terminal windows</button>` : ""}
+        ${winMsg}`;
       $("#lv-play", el).addEventListener("click", togglePlay);
       $("#lv-restart", el).addEventListener("click", () => { resetReplay(); play(); });
       $("#lv-all", el).addEventListener("click", showAll);
+      const w = $("#lv-windows", el);
+      if (w) w.addEventListener("click", openWindows);
     } else {
       const st = S.status;
       const ready = st && st.ready && !S.live.running;
       el.innerHTML = `
         <span class="lv-stamp live">${S.live.running ? "Running now" : "Real model calls"}</span>
         <button type="button" class="lv-btn" id="lv-run" ${ready ? "" : "disabled"} aria-describedby="lv-avail-title">${icon("play")}Run live</button>
-        ${S.live.running ? `<button type="button" class="lv-btn stop" id="lv-stop" ${S.live.stopping ? "disabled" : ""}>${icon("stop")}${S.live.stopping ? "Stopping..." : "Stop"}</button>` : ""}`;
+        ${winOk ? `<label class="lv-win-check" title="${esc(win.text)}"><input type="checkbox" id="lv-win" ${S.wantWindows ? "checked" : ""} ${S.live.running ? "disabled" : ""}> also show in two terminal windows on this computer</label>` : ""}
+        ${S.live.running ? `<button type="button" class="lv-btn stop" id="lv-stop" ${S.live.stopping ? "disabled" : ""}>${icon("stop")}${S.live.stopping ? "Stopping..." : "Stop"}</button>` : ""}
+        ${winMsg}`;
       const run = $("#lv-run", el);
       if (run) run.addEventListener("click", openConfirm);
       const stop = $("#lv-stop", el);
       if (stop) stop.addEventListener("click", stopLive);
+      const box = $("#lv-win", el);
+      if (box) box.addEventListener("change", () => { S.wantWindows = box.checked; });
     }
+  }
+
+  // Two terminal windows for the recorded run: the server opens them and replays the run for
+  // them at the page's pace. No model is called.
+  async function openWindows() {
+    S.windowsMsg = { ok: true, text: "Opening the terminal windows..." };
+    renderControls();
+    try {
+      const r = await postJSON("/api/live/terminals", { case: S.caseKey });
+      let body = null;
+      try { body = await r.json(); } catch (e) { body = null; }
+      S.windowsMsg = r.ok ? { ok: !!body.ok, text: body.text }
+        : { ok: false, text: (body && body.error) || `HTTP ${r.status}` };
+    } catch (e) {
+      S.windowsMsg = { ok: false, text: `Could not reach the server: ${e.message}` };
+    }
+    renderControls();
   }
 
   function renderPanel() {
@@ -476,7 +546,8 @@
         <div><h3>What it costs and where it runs</h3>
           <p>${esc(exp.text || "")} ${exp.origin ? origin(exp.origin) : ""}</p>
           <ul class="lv-where">${st.where.map(w => `<li>${esc(w)}</li>`).join("")}</ul>
-          <p class="lv-faint">One live run at a time, ${plural(st.limit, "run")} per server start, at most ${secs(st.timeout_seconds)} per stage. To start the server for live runs, from the repository folder in PowerShell:</p>
+          ${st.harness && st.harness.text ? `<p class="lv-faint">${md(st.harness.text)}</p>` : ""}
+          <p class="lv-faint">One live run at a time, ${plural(st.limit, "run")} per server start (for all cases together), at most ${secs(st.timeout_seconds)} per stage. To start the server for live runs, from the repository folder in PowerShell:</p>
           <pre class="lv-pre lv-cmd">${esc(st.command)}</pre></div>
       </div>
       ${S.live.error ? `<div class="lv-note bad" role="alert">${md(S.live.error)}</div>` : ""}`;
@@ -492,8 +563,13 @@
   function checkRow(c) {
     const k = c.check;
     if (!k) return c.pack ? `<p class="lv-faint">${icon("wait", "spin")}The checker is deciding...</p>` : "";
+    const round = k.first
+      ? `<p class="lv-first ${toneOf(k.label)}"><b>First verdict</b>, after ${k.estimated ? "about " : ""}${secs(k.t)}: ${chip(k.label)}${k.tokens_so_far != null ? ` <span>${plural(k.tokens_so_far, "token")} so far</span>` : ""}</p>`
+      : k.confirms != null
+        ? `<p class="lv-faint">The ${ORD(k.n)} round ${k.confirms ? `confirmed the first verdict, ${esc(k.label)}` : `changed the verdict from ${esc(k.first_label)} to ${esc(k.label)}`}.</p>` : "";
     return `<div class="lv-check"><p>${chip(k.label)} ${md(k.reason)}</p>
       ${k.code || k.detail ? `<p class="lv-faint">The checker returned ${k.code ? `<code>${esc(k.code)}</code>` : ""}${k.detail ? `: ${esc(k.detail)}` : ""}</p>` : ""}
+      ${round}
       <p class="lv-meta"><span>${esc(k.ms)} ms</span> ${origin(k.origin)}</p></div>`;
   }
 
@@ -529,7 +605,10 @@
     const tok = e.tokens || {};
     const parts = ["input", "cache_read", "cache_write", "output"].filter(k => tok[k] != null)
       .map(k => `${k.replace("_", " ")} ${fmt(tok[k])}`).join(", ");
+    const split = (e.split || []).length > 1
+      ? `<p>${e.split.map(p => `${esc(p.part)}: <b>${fmt(p.tokens)}</b>`).join(" + ")}</p>` : "";
     return `<div class="lv-end"><p><b>${plural(e.total, "token")}</b>, <b>${secs(e.seconds)}</b> <span class="lv-faint">(${esc(e.parts)})</span></p>
+      ${split}
       ${parts ? `<p class="lv-faint">${esc(parts)}</p>` : ""}
       ${lane === "skillc" && e.agent_tokens === 0 ? `<p>${icon("lock", "bad")} 0 agent tokens, no side effects.</p>` : ""}
       ${e.miss ? `<p class="lv-miss">${icon("x", "bad")} A miss: the gate allowed the agent, and the verifier found the edit not achieved.</p>` : ""}
@@ -548,7 +627,8 @@
     // with skillc
     let comp = sk.order.map(n => {
       const c = sk.calls[n];
-      const head = c.call ? `<p class="lv-step-sub">Call ${n}${c.call.repair ? ", a repair round" : ""}: ${md(c.call.text)}</p>` : `<p class="lv-step-sub">Call ${n}</p>`;
+      // the call's text names its round already ("The second round, which re-checks: ...")
+      const head = c.call ? `<p class="lv-step-sub">Call ${n}: ${md(c.call.text)}</p>` : `<p class="lv-step-sub">Call ${n}</p>`;
       return head + pack(c);
     }).join("");
     if (!comp) comp = `<p class="lv-faint">${S.mode === "live" && S.live.running ? icon("wait", "spin") + "Starting..." : "Not started."}</p>`;
@@ -590,23 +670,58 @@
     const el = $("#lv-summary", S.root);
     if (!m || !m.summary) { el.innerHTML = m && m.cleanup ? `<p class="lv-faint">${esc(m.cleanup.text)}</p>` : ""; return; }
     const s = m.summary;
-    const side = (name, x) => `<div class="lv-sum-cell"><h4>${name}</h4><p class="lv-big">${fmt(x.total)} <small>tokens</small></p><p class="lv-big">${secs(x.seconds)}</p><p class="lv-faint">${esc(x.parts)}</p></div>`;
+    const cell = c => {
+      if (!c) return "<td>-</td>";
+      let body = c.quote ? `<div class="lv-quote lv-sum-quote">${md(c.text)}</div>`
+        : c.mono ? `<p><code class="lv-sum-code">${esc(c.text)}</code></p>` : `<p><b>${esc(c.text)}</b></p>`;
+      if (c.parts && c.parts.length) {
+        body = `<ul class="lv-sum-parts">${c.parts.map(p => `<li><span>${esc(p.part.replace(/^./, x => x.toUpperCase()))}</span> <b>${fmt(p.tokens)}</b>${p.note ? `<small>${esc(p.note)}</small>` : ""}</li>`).join("")}
+          <li class="total"><span>Total</span> <b>${esc(c.text.replace(/ tokens in all$/, ""))}</b></li></ul>`;
+      }
+      return `<td>${body}${c.note ? `<p class="lv-faint">${md(c.note)}</p>` : ""}</td>`;
+    };
+    const rows = (s.rows || []).map(r => `<tr><th scope="row">${esc(r.label)}${r.note ? `<small>${esc(r.note)}</small>` : ""}</th>${cell(r.skillc)}${cell(r.alone)}</tr>`).join("");
+    const tone = s.wrong_block || s.miss ? "bad" : "";
     el.innerHTML = `<section class="lv-summary" aria-label="Summary">
-      <div class="lv-sum-row">
-        <div class="lv-sum-cell"><h4>Before execution</h4><p>${chip(s.verdict_before)}</p><p class="lv-faint">the check's verdict; the gate ${esc(s.gate === "blocked" ? "blocks" : "allows")}</p></div>
-        <div class="lv-sum-cell"><h4>After execution</h4><p>${chip(s.outcome_after, s.outcome_after === "achieved" ? "ok" : "bad")}</p><p class="lv-faint">what the verifier found in the file</p></div>
-        ${side("With skillc", s.skillc)}
-        ${side("Without skillc", s.alone)}
-      </div>
-      <p class="lv-sum-line">${md(s.line)} ${md(s.difference.text)}</p>
+      <p class="lv-sum-head ${tone}">${md(s.headline)}</p>
+      <div class="lv-sum-scroll"><table class="lv-sum-table">
+        <thead><tr><th scope="col"><span class="lv-sr">What</span></th><th scope="col">With skillc</th><th scope="col">Without skillc</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>
+      <p class="lv-sum-line">${md(s.tokens_line)}</p>
+      <p class="lv-sum-context">${md(s.context)}</p>
       ${s.stopped ? `<p class="lv-err">Stopped: ${esc(s.stopped)}.</p>` : ""}
       ${m.cleanup ? `<p class="lv-faint">${esc(m.cleanup.text)}</p>` : ""}
       <p class="lv-meta">${origin(s.origin)}</p></section>`;
   }
 
+  // "Run it yourself in two terminals": the commands for the chosen case, from the server.
+  function renderCli() {
+    const el = $("#lv-cli", S.root);
+    const cli = S.status && S.status.cli;
+    if (!cli) { el.innerHTML = ""; return; }
+    const block = lines => `<pre class="lv-pre lv-cli-pre">${esc(lines.join("\n"))}</pre>`;
+    const open = !!S.cliOpen;              // kept across renders and case changes
+    el.innerHTML = `
+      <details class="lv-box lv-cli"${open ? " open" : ""}><summary><b>Run it yourself in two terminals</b>
+        <span class="lv-faint">case ${esc(cli.case)}, in PowerShell</span></summary>
+        <p>In each terminal, allow model calls for that terminal only and go to the demo folder:</p>
+        ${block(cli.setup)}
+        <div class="lv-cli-two">
+          <div><p>Terminal 1, <b>with skillc</b>:</p>${block([cli.with])}</div>
+          <div><p>Terminal 2, <b>without skillc</b>:</p>${block([cli.without])}</div>
+        </div>
+        <p>Or with skillc in two typed steps: the model writes the pack, then the checker decides with no model (repeat it as often as you like):</p>
+        ${block(cli.steps)}
+        <p class="lv-faint">To rehearse without a model or Docker, replay the recorded run in each terminal (no variable needed):</p>
+        ${block(cli.rehearse)}
+      </details>`;
+    $("details", el).addEventListener("toggle", e => { S.cliOpen = e.currentTarget.open; });
+  }
+
   function render() {
     renderControls();
     renderPanel();
+    renderCli();
     if (S.view === "steps") renderLanes();
     renderSummary();
     S.root.dataset.mode = S.mode;
@@ -617,7 +732,7 @@
   function say(text) { const el = $("#lv-said", S.root); if (el) el.textContent = text; }
   function describe(e) {
     const lane = e.lane === "skillc" ? "With skillc" : e.lane === "alone" ? "Without skillc" : "";
-    const what = { pack: "a pack arrived", check: `the check says ${e.label}`, verdict: `verdict ${e.label}`,
+    const what = { pack: "a pack arrived", check: e.first ? `first verdict ${e.label}` : `the check says ${e.label}`, verdict: `verdict ${e.label}`,
                    gate: e.open ? "the gate allows" : "the gate blocks", tool: `tool call ${e.call}`,
                    final: "the agent's final message", verify: `the verifier: ${e.outcome}`,
                    summary: "the summary" }[e.k];
@@ -666,9 +781,43 @@
   }
 
   /* ---------- live ---------- */
+  const caseQuery = () => `?case=${encodeURIComponent(S.caseKey)}`;
   async function loadStatus() {
-    try { S.status = await getJSON("/api/live/status"); S.statusErr = ""; }
-    catch (e) { S.status = null; S.statusErr = `Could not ask the server: ${e.message}`; }
+    const key = S.caseKey;
+    let st = null, err = "";
+    try { st = await getJSON("/api/live/status" + caseQuery()); }
+    catch (e) { err = `Could not ask the server: ${e.message}`; }
+    if (key !== S.caseKey) return;            // the case changed meanwhile
+    S.status = st; S.statusErr = err;
+  }
+  async function loadRecorded() {
+    const key = S.caseKey;
+    const rec = await getJSON("/api/live/recorded" + caseQuery())
+      .catch(e => ({ available: false, why: `Could not load the recorded run: ${e.message}` }));
+    if (key === S.caseKey) S.recorded = rec;
+    return rec;
+  }
+
+  // Another case: its recorded run, its status, its case card; a live run's events stay with
+  // the case they belong to only while it runs (the chooser is disabled then).
+  async function setCase(key) {
+    if (key === S.caseKey || S.live.running || !CASES.some(c => c.key === key)) return;
+    pause();
+    clearTimeout(S.timer);
+    S.caseKey = key;
+    S.liveEvents = []; S.live.error = "";
+    S.recorded = null; S.status = null; S.windowsMsg = null;
+    S.events = []; S.idx = 0; S.done = false; S.playing = false;
+    S.model = emptyModel(); termsReset();
+    $("#lv-case", S.root).innerHTML = `<p class="lv-faint">Loading the case...</p>`;
+    render();
+    await Promise.all([loadRecorded(), loadStatus()]);
+    if (key !== S.caseKey) return;
+    renderCase((S.recorded && S.recorded.case) || (S.status && S.status.case) || null);
+    if (S.mode === "recorded" && S.recorded && S.recorded.available) {
+      resetReplay(); render();
+      if (REDUCED) showAll(); else play();
+    } else render();
   }
 
   function setMode(mode) {
@@ -690,13 +839,15 @@
     const st = S.status;
     if (!st || !st.ready) return;
     const exp = st.expected || {};
-    const tokens = exp.available ? `about ${fmt(exp.compaction.mean + exp.execution.mean)} tokens (the compaction about ${fmt(exp.compaction.mean)}, the agent's run about ${fmt(exp.execution.mean)}), taken from the ${exp.repeats} recorded runs of this case` : "an unknown number of tokens: the recorded usage files are not here";
+    const tokens = exp.available ? `about ${fmt(exp.compaction.mean + exp.execution.mean)} tokens (the compaction and check about ${fmt(exp.compaction.mean)}, the agent's run about ${fmt(exp.execution.mean)}), taken from the ${exp.repeats} recorded runs of this case` : "an unknown number of tokens: the recorded usage files of this case are not here";
+    const past = exp.available ? `<li>In those recorded runs the verdict was IMPOSSIBLE in ${exp.blocked} of ${exp.verdicts}, and the agent without skillc did not achieve the goal in ${exp.not_achieved} of ${exp.outcomes}. A live run can differ.</li>` : "";
     const d = $("#lv-dialog", S.root);
     d.innerHTML = `<div class="lv-scrim"></div>
       <div class="lv-confirm" role="dialog" aria-modal="true" aria-labelledby="lv-confirm-title">
-        <h3 id="lv-confirm-title">Start a live run?</h3>
+        <h3 id="lv-confirm-title">Start a live run of ${esc(S.caseKey)}?</h3>
         <ul>
-          <li>This makes real model calls with <b>claude-opus-5.5</b>, in both lanes.</li>
+          <li>This makes real model calls with <b>claude-opus-5.5</b>, in both lanes, on the case <b>${esc(S.caseKey)}</b>.</li>
+          ${past}
           <li>Expected use: ${esc(tokens)}. If the pack comes out ACHIEVABLE, the agent also runs in the skillc lane.</li>
           <li>The agent's code runs in a container on this computer: no network, a read-only system, no credentials.</li>
           <li>${plural(st.left, "live run")} left for this server start. You can stop the run at any time.</li>
@@ -720,7 +871,10 @@
     render();
     let r;
     try {
-      r = await postJSON("/api/live/run", { confirm: true });
+      const win = S.status && S.status.windows && S.status.windows.available && S.wantWindows;
+      S.windowsMsg = null;
+      r = await postJSON("/api/live/run", win ? { confirm: true, case: S.caseKey, windows: true }
+                                              : { confirm: true, case: S.caseKey });
     } catch (e) {
       S.live = { running: false, error: `Could not reach the server: ${e.message}`, stopping: false };
       await loadStatus(); render(); return;
@@ -771,11 +925,7 @@
     S.inited = true;
     skeleton();
     setView(S.view);
-    const [rec] = await Promise.all([
-      getJSON("/api/live/recorded").catch(e => ({ available: false, why: `Could not load the recorded run: ${e.message}` })),
-      loadStatus(),
-    ]);
-    S.recorded = rec;
+    const [rec] = await Promise.all([loadRecorded(), loadStatus()]);
     renderCase((rec && rec.case) || (S.status && S.status.case) || null);
     if (rec.available) {
       resetReplay();

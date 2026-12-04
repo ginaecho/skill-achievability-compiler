@@ -1347,7 +1347,9 @@ class Handler(BaseHTTPRequestHandler):
         paper = paper_view.route(path, self.path.partition("?")[2], LOCK)
         if paper is not None:
             return self._send(*paper)
-        live = live_view.route_get(path, LOCK, hosted=HOSTED)
+        if path == "/api/live/follow":
+            return self._live_follow()
+        live = live_view.route_get(self.path, LOCK, hosted=HOSTED)
         if live is not None:
             return self._send(*live)
         if path == "/api/real":
@@ -1385,6 +1387,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._real_run(body)
             if self.path == "/api/live/run":
                 return self._live_run(body)
+            if self.path == "/api/live/terminals":
+                try:
+                    return self._json(HTTPStatus.OK, live_view.terminals_request(
+                        body, port=self.server.server_address[1], hosted=HOSTED))
+                except live_view.Refused as e:
+                    return self._json(e.status, {"error": e.message})
             if self.path == "/api/live/stop":
                 stopping = live_view.stop_current()
                 return self._json(HTTPStatus.OK, {"stopping": stopping} if stopping else
@@ -1479,9 +1487,31 @@ class Handler(BaseHTTPRequestHandler):
         except live_view.Refused as e:
             return self._json(e.status, {"error": e.message, "missing": e.missing})
         try:
-            self._stream(live_view.job(run))
+            self._stream(live_view.job(run, self.server.server_address[1], hosted=HOSTED))
         finally:
             live_view.release(run)
+
+    def _live_follow(self) -> None:
+        """GET /api/live/follow?lane=skillc|alone: one lane of the current (or next) run or
+        server replay, from its start, as NDJSON; for the terminal windows. Local mode only."""
+        if HOSTED:
+            return self._json(HTTPStatus.FORBIDDEN, {"error": "not in the hosted demo"})
+        from urllib.parse import parse_qs
+        lanes = parse_qs(self.path.partition("?")[2], max_num_fields=4).get("lane") or []
+        if len(lanes) != 1 or lanes[0] not in live_view.LANES:
+            return self._json(HTTPStatus.BAD_REQUEST, {"error": "lane is skillc or alone"})
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        try:
+            for ev in live_view.HUB.follow(lanes[0]):
+                self.wfile.write((json.dumps(ev, ensure_ascii=False, default=str)
+                                  + "\n").encode("utf-8"))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass                           # the window was closed
 
     def _json(self, status, payload, headers: dict | None = None) -> None:
         self._send(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"),

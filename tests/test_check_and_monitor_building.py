@@ -155,9 +155,9 @@ def test_the_page_has_nine_tabs_and_links_the_act_files():
     sections = ["act-idea", "act-logic", "act-rules", "act-theorems", "act-building",
                 "act-cases", "act2", "act3", "act1"]
     # tabs 5 to 8 (Building, Real cases, Static check, Runtime monitor) are hidden for now:
-    # their buttons stay in the page with the `hidden` attribute, and "Your folders" shows as 5
-    hidden = {"act-building", "act-cases", "act2", "act3"}
-    shown = {"act1": 5}
+    # their buttons stay in the page with the `hidden` attribute, and so does "Your folders"; Live run shows as 5
+    hidden = {"act-building", "act-cases", "act2", "act3", "act1"}
+    shown = {}
     for i, (name, section) in enumerate(zip(tabs, sections), 1):
         if section in hidden:
             assert f'data-act="{i}" data-section="{section}" hidden><span class="n">{i}</span>{name}<' in page
@@ -170,7 +170,7 @@ def test_the_page_has_nine_tabs_and_links_the_act_files():
     assert '<script src="cases.js" defer></script>' in page
     assert '<script src="building.js" defer></script>' in page and 'href="building.css"' in page
     assert "window.SkillcCases) window.SkillcCases.show()" in page
-    assert "Keys: 1 to 6" in page and "deploying a digital twin service" in page
+    assert "Keys: 1 to 5" in page and "deploying a digital twin service" in page
     # the building is drawn from the server's data: no room of a bundled building is named
     js = (DEMO / "static" / "building.js").read_text(encoding="utf-8")
     for name in ("office_a", "vav_lab", "room111", "sp_meeting", "zone_library"):

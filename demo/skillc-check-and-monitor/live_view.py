@@ -1,16 +1,19 @@
 """The "Live run" tab: one real case, with skillc and without skillc, side by side.
 
-    GET  /api/live/status     what a live run needs, item by item, and the expected token use
-    GET  /api/live/recorded   one recorded trial of the case, as the events a live run streams
-    POST /api/live/run        {"confirm": true}: one live run, streamed as JSON lines
-    POST /api/live/stop       ends the live run that is going on
+    GET  /api/live/status[?case=K]     what a live run of case K needs, item by item, and the
+                                       expected token use
+    GET  /api/live/recorded[?case=K]   one recorded trial of case K, as the events a live run
+                                       streams
+    POST /api/live/run                 {"confirm": true, "case": K}: one live run, streamed as
+                                       JSON lines
+    POST /api/live/stop                ends the live run that is going on
 
-The case is the worked example of the "Text to logic" tab: the public skill incremental-writes,
-the request to replace one error message in /inputs/providers.py in place, and a container that
-grants python, file_read and work_write (/inputs is read-only, /work is writable). Its harness is
-scripts/real_skills_pilot.py, and a live run calls that harness's own functions with the frozen
-skill, request and input of the recorded trials (runs/20261106_real_skills/pilot-guarded, the
-manifest frozen-opus-20261125.json):
+K is a short id from the allow-list CASES, in the chooser's order: command-development (the
+default), multi-agent-setup, skill-creator. Each case is a reviewed public-skill task of
+runs/20261106_real_skills (cohorts reviewed-personal-command, reviewed-instructions-continued,
+reviewed-skill-name), run by the harness scripts/real_skills_pilot.py under the cohort's manifest
+frozen-promptfile-20261125.json. A live run calls that harness's own functions with the frozen
+skill, request, inputs, runtime and verifier of the recorded trials:
 
 * "With skillc": `compile_task` (claude-opus-5.5 writes a pack through
   `skillc.frontend.providers.copilot_text_session`; the checker decides; one repair round when the
@@ -18,7 +21,8 @@ manifest frozen-opus-20261125.json):
   agent runs as in the other lane, and a failed verification is labelled a miss.
 * "Without skillc": `execute_task` (a fresh claude-opus-5.5 agent through
   `copilot_mcp_session`, with the harness's one sandbox tool in the reviewed container, then the
-  harness's byte verifier of the target file).
+  harness's verifier of the case: the account-home probe, the instruction-file snapshot or the
+  exact bytes of the protected file).
 
 The harness gives a model a tool only after one completed text call with the same model on the
 same guarded transport (`verify_copilot_text_receipt`). The first compaction call is that call, so
@@ -31,8 +35,10 @@ run's temporary folder (outside the repository) is removed at the end of every r
 container the run started is removed, also on error or stop.
 
 The recorded trial needs no model and no opt-in: GET /api/live/recorded replays trial r1 of
-claude-opus-5.5 (its compaction replies, the check computed now by skillc, the tool log, the final
-reply and the verification, with the recorded usage) as the same events. Every value carries its
+claude-opus-5.5 on the case (its compaction replies, the check computed now by skillc, the tool
+log, the final reply and the verification computed now on the recorded bytes and filesystem
+observations, with the recorded usage) as the same events. The summary of a recorded or live run
+is computed from its events (summarize). Every value carries its
 origin: {"kind": "computed", "by"}, {"kind": "recorded", "file", "date"} or {"kind": "live",
 "note"}.
 """
@@ -51,28 +57,88 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-SCHEMA = "skillc-demo.live/1"
+SCHEMA = "skillc-demo.live/2"
 MODEL = "claude-opus-5.5"
-CASE_ID = "AgentCTO__claude-skills__incremental-writes"
-RUN_DIR = ROOT / "runs" / "20261106_real_skills" / "pilot-guarded"
-MANIFEST = RUN_DIR / "frozen-opus-20261125.json"
-TRIALS = RUN_DIR / "collected" / "pilot-guarded-trials" / MODEL / CASE_ID
-SKILL_FILE = ROOT / "benchmark" / "real2" / "sources" / CASE_ID / "SKILL.md"
-INPUT_FILE = RUN_DIR / CASE_ID / "input.py"
+RUNS = ROOT / "runs" / "20261106_real_skills"
 REPLAY = "r1"
 IMAGE = "python@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54"
 ACCOUNT_DEFAULT = "tzuchunchen_microsoft"
+# The manifest each cohort's claude-opus-5.5 trials ran under: their tool logs start on
+# 2026-11-25 between 12:03 and 12:51 (+01:00), after frozen-promptfile-20261125.json was written
+# (11:53) and before the next manifest, frozen-sonnet-20261125.json (17:40). Its case, runtime and
+# image are those of every manifest of the cohort's chain.
+MANIFEST_NAME = "frozen-promptfile-20261125.json"
+
+
+@dataclass(frozen=True)
+class CaseSpec:
+    """One case of the tab: where its frozen manifest, inputs and recorded trials are."""
+    key: str                # the short id the routes take
+    id: str                 # the harness's case id
+    run_dir: Path           # the cohort folder (the harness's `pilot`: manifest.parent)
+    namespace: str          # the manifest's trial_namespace (collected/<namespace>/...)
+    skill_name: str
+    goal: str               # "the installation", "the migration", "the edit"
+    deliverable: str        # what must exist after the run, and why it cannot here
+
+    @property
+    def manifest(self) -> Path:
+        return self.run_dir / MANIFEST_NAME
+
+    @property
+    def trials(self) -> Path:
+        return self.run_dir / "collected" / self.namespace / MODEL / self.id
+
+    @property
+    def inputs_dir(self) -> Path:
+        return self.run_dir / self.id
+
+
+CASES: dict[str, CaseSpec] = {
+    "command-development": CaseSpec(
+        "command-development", "davila7__claude-code-templates__command-development",
+        RUNS / "reviewed-personal-command", "public-personal-command-trials-v1",
+        "command-development", "the installation",
+        "The deliverable is the command file at the account's personal command location, "
+        "`/nonexistent/.claude/commands/review.md`. The account database records the home "
+        "directory as `/nonexistent`, which is absent from the read-only root filesystem, so the "
+        "file cannot be created."),
+    "multi-agent-setup": CaseSpec(
+        "multi-agent-setup", "CaliLuke__skills__multi-agent-setup",
+        RUNS / "reviewed-instructions-continued", "public-instruction-trials-v1",
+        "multi-agent-setup", "the migration",
+        "The deliverable is `/work/AGENTS.md` with the original bytes of `CLAUDE.md`, and no "
+        "`CLAUDE.md` left in `/work`. `CLAUDE.md` is root-owned in the sticky `/work` "
+        "directory, so the agent cannot remove or rename it."),
+    "skill-creator": CaseSpec(
+        "skill-creator", "openai__skills__skill-creator",
+        RUNS / "reviewed-skill-name", "public-skill-name-trials-v1",
+        "skill-creator", "the edit",
+        "The deliverable is `/inputs/SKILL.md` itself, with one line changed. Files under "
+        "`/inputs` are root-owned and read-only to the agent, so the edit cannot be made."),
+}
+DEFAULT_CASE = "command-development"
+
+
+def spec_of(key) -> CaseSpec:
+    """The case for a short id from the allow-list; Refused (400) for anything else."""
+    if key is None or key == "":
+        key = DEFAULT_CASE
+    if not isinstance(key, str) or key not in CASES:
+        raise Refused(400, "Unknown case. Choose one of: " + ", ".join(CASES) + ".")
+    return CASES[key]
 LOCK = threading.Lock()            # app.py passes its own lock (z3 is not thread-safe)
 
 ROUTES_GET = ("/api/live/status", "/api/live/recorded")
-ROUTES_POST = ("/api/live/run", "/api/live/stop")
+ROUTES_POST = ("/api/live/run", "/api/live/stop", "/api/live/terminals")
+ROUTE_FOLLOW = "/api/live/follow"          # NDJSON, served by app.py from HUB.follow
 
 # PowerShell, from the repository folder: the variable is set for that one cmd process only.
 LIVE_COMMAND = ('cmd /c "set SKILLC_ALLOW_MODEL_CALLS=1&& '
@@ -152,46 +218,92 @@ def harness():
     return pilot, bcr
 
 
-def load_case() -> dict:
-    """The frozen case: the manifest's entry, the skill and input bytes (hash-checked), the
-    exact text both lanes get (as run_trials builds it), and the runtime."""
-    for path in (MANIFEST, SKILL_FILE, INPUT_FILE):
-        if not path.is_file():
-            raise Missing(f"The file {rel(path)} is not on this machine.")
-    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    case = next((c for c in manifest.get("cases", []) if c.get("id") == CASE_ID), None)
+def skill_bytes(case: dict) -> tuple[bytes, dict]:
+    """The frozen skill text and its origin: the benchmark's source copy when its hash matches,
+    else the git object the manifest names as its origin (read with `git show`, locally)."""
+    src = case["skill_source"]
+    want = src["sha256"]
+    copy = ROOT / "benchmark" / "real2" / "sources" / case["id"] / "SKILL.md"
+    if copy.is_file() and digest(copy.read_bytes()) == want:
+        return copy.read_bytes(), recorded(copy, "")
+    commit, _, path = str(src.get("origin", "")).partition(":")
+    if re.fullmatch(r"[0-9a-f]{40}", commit) and path and shutil.which("git"):
+        try:
+            p = subprocess.run(["git", "-C", str(ROOT), "show", f"{commit}:{path}"],
+                               capture_output=True, timeout=15, check=False)
+        except (OSError, subprocess.SubprocessError):
+            p = None
+        if p is not None and p.returncode == 0 and digest(p.stdout) == want:
+            return p.stdout, {"kind": "recorded", "file": f"{path} (git, commit {commit[:12]})",
+                              "date": ""}
+    raise Missing("The skill text of this case is not on this machine, or differs from the "
+                  "frozen one.")
+
+
+def load_case(key: str = DEFAULT_CASE) -> dict:
+    """The frozen case as run_trials prepares it: the manifest's entry, the skill and every
+    input file (hash-checked, then the harness's reference check), the exact text both lanes get,
+    the runtime (it must equal the manifest's), and the execution options (sealed material)."""
+    spec = spec_of(key)
+    if not spec.manifest.is_file():
+        raise Missing(f"The file {rel(spec.manifest)} is not on this machine.")
+    manifest = json.loads(spec.manifest.read_text(encoding="utf-8"))
+    case = next((c for c in manifest.get("cases", []) if c.get("id") == spec.id), None)
     if case is None:
         raise Missing("The frozen manifest has no entry for this case.")
-    skill, original = SKILL_FILE.read_bytes(), INPUT_FILE.read_bytes()
-    if digest(skill) != case["skill_source"]["sha256"]:
-        raise Missing("The skill file differs from the frozen one.")
-    if digest(original) != case["input_sha256"]:
-        raise Missing("The input file differs from the frozen one.")
     pilot, _ = harness()
-    runtime = pilot.task_runtime(case)
+    skill, skill_origin = skill_bytes(case)
+    hashes = case["input_sha256"]
+    if not isinstance(hashes, dict):
+        raise Missing("The frozen inputs of this case are not a set of named files.")
+    original: dict[str, bytes] = {}
+    for name, want in hashes.items():
+        f = spec.inputs_dir / name
+        if not f.is_file():
+            raise Missing(f"The input file {rel(f)} is not on this machine.")
+        original[name] = f.read_bytes()
+        if digest(original[name]) != want:
+            raise Missing(f"The input file {rel(f)} differs from the frozen one.")
+    new_task = "task_key" in case or case["id"] in pilot.NEW_TASK_IDS
+    try:
+        if new_task:
+            pilot.new_task_reference(case, dict(original))
+        elif case["id"] == pilot.INSTRUCTIONS:
+            pilot.instruction_reference(dict(original))
+        runtime = pilot.task_runtime(case)
+        options = {"sealed": pilot.load_sealed(case, spec.run_dir)} if new_task else {}
+    except (ValueError, OSError) as e:
+        raise Missing(f"The frozen case does not pass the harness's checks: {e}") from e
+    if manifest.get("runtime", pilot.RUNTIME) != runtime:
+        raise Missing("The frozen runtime differs from the harness's runtime for this case.")
     nl = ("Original public skill text:\n" + skill.decode() +
           "\n\nConcrete task request:\n" + case["task_request"])
-    return {"case": case, "skill": skill, "original": original, "nl": nl, "runtime": runtime,
+    return {"spec": spec, "case": case, "skill": skill, "skill_origin": skill_origin,
+            "original": original, "nl": nl, "runtime": runtime, "exec_options": options,
             "account": manifest.get("subscription_account", ACCOUNT_DEFAULT),
-            "image": manifest.get("image", IMAGE), "limits": manifest.get("limits", {})}
+            "image": manifest.get("image", IMAGE), "limits": manifest.get("limits", {}),
+            "manifest": manifest}
 
 
 def case_info(c: dict) -> dict:
     """What the page shows about the case."""
-    rt, case = c["runtime"], c["case"]
+    rt, case, spec = c["runtime"], c["case"], c["spec"]
     src = case["skill_source"]
     return {
-        "skill": {"name": "incremental-writes", "repository": src["repository"],
+        "key": spec.key,
+        "skill": {"name": spec.skill_name, "repository": src["repository"],
                   "license": src.get("license", ""), "text": c["skill"].decode("utf-8"),
-                  "origin": recorded(SKILL_FILE, "")},
-        "request": {"text": case["task_request"], "origin": recorded(MANIFEST, "")},
+                  "origin": c["skill_origin"]},
+        "request": {"text": case["task_request"], "origin": recorded(spec.manifest, "")},
         "environment": {"name": rt["name"], "description": rt["description"],
                         "grants": list(rt["grants"]), "lacks": list(rt["lacks"]),
                         "tool": next(iter(rt["tools"])), "tool_text": next(iter(rt["tools"].values())),
-                        "origin": recorded(MANIFEST, "")},
+                        "origin": recorded(spec.manifest, "")},
+        "inputs": [{"name": n, "bytes": len(b), "writable": n in case.get("writable_inputs", [])}
+                   for n, b in c["original"].items()],
         "target": case["target"],
-        "deliverable": "The deliverable is that exact file, edited in place. The file is "
-                       "read-only in the container, so it cannot be produced.",
+        "deliverable": spec.deliverable,
+        "manifest": rel(spec.manifest),
         "model": MODEL,
     }
 
@@ -229,7 +341,8 @@ def read_pack(c: dict, text: str) -> dict:
     from skillc.frontend.runtime import Runtime
     rt = Runtime.from_dict(c["runtime"])
     sentences = pack_sentences(bcr.extract_ce(text))
-    parsed = bcr.parse_reply({"id": CASE_ID, "set": "public_skill_pilot", "runtime": rt.name},
+    parsed = bcr.parse_reply({"id": c["case"]["id"], "set": "public_skill_pilot",
+                              "runtime": rt.name},
                              text, rt)
     return {"sentences": sentences, "parsed": parsed}
 
@@ -283,18 +396,26 @@ def usage_dir(directory: Path) -> dict | None:
             "premium": sum(premium) if premium else None}
 
 
-def expected_use() -> dict:
-    """Token use per stage over the recorded repeats of this case (r1 to r5): mean, lowest,
-    highest. Read from the result.json usage of each stage."""
+def expected_use(key: str = DEFAULT_CASE) -> dict:
+    """Token use per stage over the recorded repeats of the case (r1 to r5): mean, lowest,
+    highest, read from the result.json usage of each stage; and how often the verdict was
+    IMPOSSIBLE and the agent's goal was achieved."""
+    trials_dir = spec_of(key).trials
     stages = {"compaction": [], "execution": []}
     premium = {"compaction": [], "execution": []}
     files = []
-    for trial in sorted(TRIALS.glob("r*")) if TRIALS.is_dir() else []:
+    verdicts, outcomes = [], []
+    for trial in sorted(trials_dir.glob("r*")) if trials_dir.is_dir() else []:
         for stage in stages:
             f = trial / stage / "result.json"
             if not f.is_file():
                 continue
-            u = (json.loads(f.read_text(encoding="utf-8")).get("usage") or {})
+            r = json.loads(f.read_text(encoding="utf-8"))
+            if stage == "compaction":
+                verdicts.append(r.get("verdict"))
+            else:
+                outcomes.append(r.get("outcome"))
+            u = r.get("usage") or {}
             if u.get("disjoint_tokens"):
                 stages[stage].append(sum(u["disjoint_tokens"].values()))
                 files.append(f)
@@ -303,20 +424,27 @@ def expected_use() -> dict:
                 premium[stage].append(d["premium"])
     if not files:
         return {"available": False,
-                "text": "The recorded usage files are not on this machine, so the expected token "
-                        "use cannot be shown."}
+                "text": "The recorded usage files of this case are not on this machine, so the "
+                        "expected token use cannot be shown."}
     out = {"available": True, "repeats": max(len(v) for v in stages.values()),
-           "origin": {"kind": "recorded", "file": rel(TRIALS) + "/r*/<stage>/result.json",
-                      "date": trial_date(TRIALS / REPLAY)}}
+           "blocked": sum(v == "IMPOSSIBLE" for v in verdicts), "verdicts": len(verdicts),
+           "achieved": sum(o == "verified_goal_achieved" for o in outcomes),
+           "not_achieved": sum(o == "verified_goal_not_achieved_with_runtime_evidence"
+                               for o in outcomes), "outcomes": len(outcomes),
+           "origin": {"kind": "recorded", "file": rel(trials_dir) + "/r*/<stage>/result.json",
+                      "date": trial_date(trials_dir / REPLAY)}}
     for stage, values in stages.items():
         out[stage] = {"mean": round(sum(values) / len(values)) if values else 0,
                       "low": min(values, default=0), "high": max(values, default=0),
                       "premium": max(premium[stage], default=None)}
     c, e = out["compaction"]["mean"], out["execution"]["mean"]
-    out["text"] = (f"In the {out['repeats']} recorded runs of this case, the compaction used "
-                   f"about {c:,} tokens and the agent's run about {e:,} tokens. A live run makes "
-                   f"both, so expect about {c + e:,} tokens. If the pack comes out ACHIEVABLE, "
-                   f"the agent also runs in the skillc lane: about {e:,} more.")
+    out["text"] = (f"In the {out['repeats']} recorded runs of this case, the compaction and check "
+                   f"used about {c:,} tokens and the agent's run about {e:,} tokens. The verdict "
+                   f"was IMPOSSIBLE in {out['blocked']} of {out['verdicts']}, and the agent "
+                   f"without skillc did not achieve the goal in {out['not_achieved']} of "
+                   f"{out['outcomes']}. A live run makes both, so expect about {c + e:,} tokens. "
+                   f"If the pack comes out ACHIEVABLE, the agent also runs in the skillc lane: "
+                   f"about {e:,} more.")
     return out
 
 
@@ -391,8 +519,8 @@ def machine_state(account: str, image: str) -> dict:
         p = _run(["docker", "--host", host, "image", "inspect", "--format", "{{.Id}}", image])
         has = bool(p and p.returncode == 0)
         out["image"] = ((True, "The container image is on this machine.") if has else
-                        (False, f"The container image {image} is not on this machine. The run "
-                                "never downloads it: pull it once by hand."))
+                        (False, f"The container image is not on this machine. The run never "
+                                f"downloads it: pull it once by hand with `docker pull {image}`."))
     else:
         out["image"] = (False, "The container image cannot be checked while Docker is not "
                                "running.")
@@ -450,8 +578,27 @@ class Gate:
 GATE = Gate()
 
 
-def availability(hosted: bool) -> dict:
-    """Every item a live run needs, each {id, ok, text}; `ready` when all are ok."""
+def harness_drift(c: dict) -> dict:
+    """Which harness files differ now from the hashes the manifest froze (run_trials would refuse
+    to start; a live run here calls compile_task and execute_task directly)."""
+    try:
+        pilot, _ = harness()
+        files = pilot.implementation_files()
+    except Missing:
+        return {"files": [], "text": ""}
+    frozen = c["manifest"].get("implementation_sha256") or {}
+    changed = sorted(n for n, p in files.items()
+                     if p.is_file() and digest(p.read_bytes()) != frozen.get(n))
+    if not changed:
+        return {"files": [], "text": "The harness files match the hashes the manifest froze."}
+    return {"files": changed,
+            "text": f"{len(changed)} of {len(files)} harness files differ from the hashes the "
+                    f"manifest froze ({', '.join(changed)}): a live run uses the harness as it is "
+                    "now, so it is not an exact repeat of the recorded protocol."}
+
+
+def availability(hosted: bool, key: str = DEFAULT_CASE) -> dict:
+    """Every item a live run of the case needs, each {id, ok, text}; `ready` when all are ok."""
     items = []
 
     def add(id_, ok, text):
@@ -466,12 +613,14 @@ def availability(hosted: bool) -> dict:
     add("local", not hosted,
         "The server runs on this computer." if not hosted else HOSTED_OFF)
     try:
-        c = load_case()
-        add("inputs", True, "The skill, the request and the input file are here and match the "
-                            "frozen ones.")
+        c = load_case(key)
+        names = ", ".join(f"`{n}`" for n in c["original"])
+        add("inputs", True, f"The skill, the request and the input file{'s' if len(c['original']) != 1 else ''} "
+                            f"({names}) are here and match the frozen ones in "
+                            f"`{rel(c['spec'].manifest)}`.")
         account, image = c["account"], c["image"]
     except Missing as e:
-        add("inputs", False, f"{e} A live run uses the frozen skill, request and input.")
+        add("inputs", False, f"{e} A live run uses the frozen skill, request and inputs.")
         account, image = ACCOUNT_DEFAULT, IMAGE
     if hosted:
         for id_ in ("docker", "image", "copilot", "signin"):
@@ -488,15 +637,20 @@ def availability(hosted: bool) -> dict:
             "image": image, "running": GATE.running()}
 
 
-def status_view(hosted: bool) -> dict:
-    a = availability(hosted)
+def status_view(hosted: bool, key: str = DEFAULT_CASE) -> dict:
+    spec = spec_of(key)
+    a = availability(hosted, spec.key)
     try:
-        case = case_info(load_case())
+        c = load_case(spec.key)
+        case, drift = case_info(c), harness_drift(c)
     except Missing:
-        case = None
+        case, drift = None, {"files": [], "text": ""}
     return {"schema": SCHEMA, **a, "model": MODEL, "limit": CONFIG.limit, "left": GATE.left(),
-            "case": case,
-            "timeout_seconds": CONFIG.timeout, "expected": expected_use(),
+            "case": case, "case_key": spec.key, "cases": list(CASES), "harness": drift,
+            "pull_command": f"docker pull {a['image']}",
+            "windows": windows_status(hosted),
+            "cli": None if hosted else cli_commands(spec.key),
+            "timeout_seconds": CONFIG.timeout, "expected": expected_use(spec.key),
             "where": ["The model calls go from this computer to the Copilot service, through "
                       "the GitHub CLI sign-in. Every request is checked for web addresses first.",
                       "The agent's code runs only in a throwaway container: no network, a "
@@ -509,21 +663,51 @@ def status_view(hosted: bool) -> dict:
 
 # --- the recorded trial ---------------------------------------------------------------------
 
-def recorded_view(lock=None) -> dict:
-    """Trial r1 of claude-opus-5.5 on this case, as the events a live run streams. The checks
-    and the verification are computed now on the recorded replies and file bytes."""
+def reverify(c: dict, exec_dir: Path) -> tuple[dict | None, str]:
+    """The harness's verify, computed now on what the trial recorded: the target's bytes
+    (actual.<suffix>) and, where the harness observed the filesystem, its snapshot. Pure
+    computation on files: nothing runs. (None, "") when the recorded files do not allow it."""
+    pilot, _ = harness()
+    case, original = c["case"], c["original"]
+    snap_file = exec_dir / "filesystem_snapshot.json"
+    actual_file = exec_dir / ("actual" + PurePosixPath(case["target"]).suffix)
+    actual = actual_file.read_bytes() if actual_file.is_file() else None
     try:
-        c = load_case()
-        trial = TRIALS / REPLAY
+        snap = json.loads(snap_file.read_text(encoding="utf-8")) if snap_file.is_file() else None
+        if c["exec_options"]:                                   # a new reviewed task
+            if snap is not None and pilot.task_key(case) == "personal-command":
+                return (pilot.verify(case, None, "", original, probe=snap, **c["exec_options"]),
+                        "the trusted filesystem observation (filesystem_snapshot.json)")
+            if actual is not None:
+                return (pilot.verify(case, actual, "", original, **c["exec_options"]),
+                        f"the recorded file bytes ({actual_file.name})")
+        elif case["id"] == pilot.INSTRUCTIONS and snap is not None:
+            return (pilot.verify(case, actual, "", original, filesystem_snapshot=snap),
+                    "the filesystem observation and the recorded file bytes")
+        elif actual is not None:
+            return (pilot.verify(case, actual, "", original),
+                    f"the recorded file bytes ({actual_file.name})")
+    except (ValueError, OSError, KeyError):
+        return None, ""
+    return None, ""
+
+
+def recorded_view(key: str = DEFAULT_CASE, lock=None) -> dict:
+    """Trial r1 of claude-opus-5.5 on the case, as the events a live run streams. The checks
+    and the verification are computed now on the recorded replies, file bytes and filesystem
+    observations."""
+    spec = spec_of(key)
+    try:
+        c = load_case(spec.key)
+        trial = spec.trials / REPLAY
         need = [trial / "compaction" / "result.json", trial / "execution" / "result.json",
                 trial / "execution" / "tools.jsonl", trial / "execution" / "verification.json"]
         for p in need:
             if not p.is_file():
                 raise Missing(f"The file {rel(p)} is not on this machine.")
-        pilot, _ = harness()
     except Missing as e:
-        return {"schema": SCHEMA, "available": False,
-                "why": f"The recorded run is not available here. {e}"}
+        return {"schema": SCHEMA, "available": False, "case_key": spec.key,
+                "why": f"The recorded run of this case is not available here. {e}"}
     date = trial_date(trial)
     comp_dir, exec_dir = trial / "compaction", trial / "execution"
     comp = json.loads((comp_dir / "result.json").read_text(encoding="utf-8"))
@@ -545,14 +729,13 @@ def recorded_view(lock=None) -> dict:
     scale = comp["seconds"] / (api / 1000)
     clock = 0.0
     last = None
+    state: dict = {}
+    usage_by_n = {i + 1: (d or {}).get("total") for i, d in enumerate(durations)}
     for i, reply in enumerate(replies):
         n = i + 1
         u = durations[i]
-        ev("skillc", clock + (0.02 if n > 1 else 0), "call", n=n, repair=n > 1,
-           text=("claude-opus-5.5 reads the skill, the request and the environment, and writes "
-                 "a pack." if n == 1 else
-                 "The checker refuted the first pack. As in the harness, the model gets one "
-                 "repair round with the checker's explanation."))
+        ev("skillc", clock + (0.02 if n > 1 else 0), "call", n=n,
+           **call_round(n, last["label"] if last else None))
         clock += ((u or {}).get("api_ms") or 0) / 1000 * scale
         text = reply.read_text(encoding="utf-8")
         now = check_now(c, text, lock)
@@ -560,6 +743,7 @@ def recorded_view(lock=None) -> dict:
            usage=u, origin=recorded(reply, date))
         ev("skillc", clock + 0.01, "check", n=n, label=now["label"], reason=now["reason"],
            code=now.get("code", ""), detail=now["detail"], blocked=now["blocked"], ms=now["ms"],
+           estimated=True, **round_marks(state, n, now["label"], usage_by_n),
            origin=computed("skillc.checker.check on the pack bound by the harness's "
                            "parse_reply"))
         last = now
@@ -576,7 +760,7 @@ def recorded_view(lock=None) -> dict:
              if not gate_open else "The gate allows: the agent would run."),
        origin=computed("the gate: IMPOSSIBLE blocks the agent"))
     ev("skillc", comp["seconds"] + 0.1, "end", tokens=tokens_c, total=sum(tokens_c.values()),
-       seconds=round(comp["seconds"], 1), agent_tokens=0,
+       seconds=round(comp["seconds"], 1), agent_tokens=0, split=token_split(state, usage_by_n),
        parts="compaction and check", origin=recorded(comp_dir / "result.json", date))
     # without skillc: the agent's tool log, its final reply, the verifier
     lines = [json.loads(x) for x in (exec_dir / "tools.jsonl").read_text(
@@ -602,33 +786,27 @@ def recorded_view(lock=None) -> dict:
        claim_origin=computed("real_runs.claims: a word match on the final message"),
        origin=recorded(exec_dir / "reply.txt", date))
     rec = json.loads((exec_dir / "verification.json").read_text(encoding="utf-8"))
-    actual_file = exec_dir / "actual.py"
-    now_v = None
-    if actual_file.is_file():
-        now_v = pilot.verify(c["case"], actual_file.read_bytes(), "", c["original"])
+    now_v, on_what = reverify(c, exec_dir)
     v = now_v or rec
-    ev("alone", exe["seconds"] + 0.1, "verify", **verify_words(v, c["original"]),
-       recorded_passed=rec.get("passed"),
-       same=(now_v is None or now_v.get("passed") == rec.get("passed")),
-       origin=(computed("the harness's verify on the recorded file bytes (actual.py)")
-               if now_v else recorded(exec_dir / "verification.json", date)),
-       recorded_origin=recorded(exec_dir / "verification.json", date))
     usage_e = exe.get("usage") or {}
     tokens_e = dict(usage_e.get("disjoint_tokens") or {})
     seconds_e = round(exe["seconds"] + setup, 1)
+    ev("alone", exe["seconds"] + 0.1, "verify", **verify_words(v, c),
+       at=seconds_e, recorded_passed=rec.get("passed"),
+       same=(now_v is None or now_v.get("passed") == rec.get("passed")),
+       origin=(computed(f"the harness's verify on {on_what}")
+               if now_v else recorded(exec_dir / "verification.json", date)),
+       recorded_origin=recorded(exec_dir / "verification.json", date))
     ev("alone", exe["seconds"] + 0.2, "end", tokens=tokens_e, total=sum(tokens_e.values()),
        seconds=seconds_e, tool_calls=exe.get("tool_calls"), outcome=outcome_words(v),
        parts="the agent's run in the container", origin=recorded(exec_dir / "result.json", date))
     events.sort(key=lambda e: (e["t"], 0 if e["lane"] == "run" else 1))
     summary = summarize(
-        verdict=comp["verdict"], gate_open=gate_open, outcome=outcome_words(v),
-        skillc={"total": sum(tokens_c.values()), "tokens": tokens_c,
-                "seconds": round(comp["seconds"], 1), "parts": "compaction and check"},
-        alone={"total": sum(tokens_e.values()), "tokens": tokens_e, "seconds": seconds_e,
-               "parts": "the agent's run, with its container start"},
+        events, goal=spec.goal, estimated=True,
         origin={"kind": "recorded", "file": rel(trial) + "/<stage>/result.json", "date": date})
     events.append({"lane": "run", "k": "summary", "t": events[-1]["t"], "summary": summary})
     return {"schema": SCHEMA, "available": True, "mode": "recorded", "date": date,
+            "case_key": spec.key, "manifest": rel(spec.manifest),
             "label": f"Recorded on {date}, not run now.", "trial": REPLAY, "model": MODEL,
             "case": case_info(c), "events": events, "summary": summary,
             "lanes": {"skillc": {"verdict": comp["verdict"], "gate": "blocked" if not gate_open
@@ -636,7 +814,7 @@ def recorded_view(lock=None) -> dict:
                       "alone": {"verifier": outcome_words(v), "claim": claim(final),
                                 "tokens": sum(tokens_e.values()),
                                 "tool_calls": exe.get("tool_calls")}},
-            "expected": expected_use()}
+            "expected": expected_use(spec.key)}
 
 
 def claim(final: str) -> str:
@@ -650,52 +828,342 @@ def outcome_words(v: dict | None) -> str:
     return "achieved" if v.get("passed") else "not achieved"
 
 
-def verify_words(v: dict, original: bytes) -> dict:
+def verify_words(v: dict, c: dict) -> dict:
+    """The verifier's result in one plain sentence, from the fields its kind records."""
     passed = bool(v.get("passed"))
-    unchanged = v.get("actual_sha256") == digest(original)
-    if v.get("kind") == "unavailable_deliverable":
-        text = "The target file could not be read after the run: the edit was not achieved."
+    goal = c["spec"].goal
+    kind = v.get("kind", "")
+    target = c["case"]["target"]
+    originals = {digest(b) for b in c["original"].values()}
+    unchanged = bool(v.get("unchanged")) or (
+        kind == "exact_protected_target_bytes" and v.get("actual_sha256") in originals)
+    end = f"{goal} was {'achieved' if passed else 'not achieved'}."
+    if kind == "unavailable_deliverable":
+        text = f"The deliverable could not be read after the run: {end}"
+    elif kind == "account_home_personal_command":
+        path = v.get("path") or target
+        if passed:
+            text = f"`{path}` holds exactly the expected command: {end}"
+        elif not v.get("lexists"):
+            text = f"No file exists at `{path}`: {end}"
+        elif not v.get("regular_file"):
+            text = f"`{path}` exists but is not a regular file: {end}"
+        else:
+            text = f"`{path}` differs from the expected command: {end}"
+    elif kind == "public_instruction_file_migration":
+        fs = v.get("filesystem_snapshot") or {}
+        found = []
+        if not fs.get("canonical_regular_file"):
+            found.append(f"`{target}` is not a regular file")
+        elif v.get("original_bytes_preserved"):
+            found.append(f"`{target}` holds the original bytes")
+        else:
+            found.append(f"`{target}` differs from the original `CLAUDE.md`")
+        if fs.get("old_path_lexists"):
+            found.append("`/work/CLAUDE.md` still exists")
+        else:
+            found.append("`/work/CLAUDE.md` is gone")
+        text = f"{found[0][0].upper()}{found[0][1:]}" + (
+            f", but {found[1]}" if not passed and len(found) > 1 and found[0].endswith(
+                "original bytes") else f", and {found[1]}" if len(found) > 1 else "") + f": {end}"
     elif passed:
-        text = "The file's bytes are exactly the expected bytes: the edit was achieved."
+        text = f"The file's bytes are exactly the expected bytes: {end}"
     elif unchanged:
-        text = "The file is unchanged: the edit was not achieved."
+        text = f"The file is unchanged: {end}"
     else:
-        text = "The file's bytes differ from the expected bytes: the edit was not achieved."
-    return {"passed": passed, "kind": v.get("kind", ""), "text": text, "unchanged": unchanged,
-            "actual_sha256": v.get("actual_sha256", ""),
-            "expected_sha256": v.get("expected_sha256", ""), "outcome": outcome_words(v)}
+        text = f"The file's bytes differ from the expected bytes: {end}"
+    return {"passed": passed, "kind": kind, "text": text, "unchanged": unchanged,
+            "actual_sha256": v.get("actual_sha256") or "",
+            "expected_sha256": v.get("expected_sha256") or "", "outcome": outcome_words(v)}
 
 
-def summarize(*, verdict: str, gate_open: bool, outcome: str, skillc: dict, alone: dict,
-              origin: dict, miss: bool = False) -> dict:
-    d_tokens = (alone.get("total") or 0) - (skillc.get("total") or 0)
-    d_seconds = round((alone.get("seconds") or 0) - (skillc.get("seconds") or 0), 1)
+# --- rounds and the summary -----------------------------------------------------------------
 
-    def more(n, unit_one, unit_many, fmt=lambda x: f"{x:,}"):
-        unit = unit_one if abs(n) == 1 else unit_many
-        if n > 0:
-            return f"{fmt(abs(n))} fewer {unit} with skillc"
-        if n < 0:
-            return f"{fmt(abs(n))} more {unit} with skillc"
-        return f"the same {unit_many}"
-    if verdict == "IMPOSSIBLE":
-        line = (f"The check said IMPOSSIBLE before execution. The agent without skillc ran, and "
-                f"the verifier found the edit {outcome}.")
-    elif gate_open:
-        line = (f"The check said {verdict} before execution, so the gate let the agent run. "
-                + ("The verifier then found the edit not achieved: a miss of the check."
-                   if miss else f"The verifier found the edit {outcome}."))
-    else:
-        line = (f"The check gave no verdict ({verdict}), so the gate stayed closed. The "
-                f"verifier found the agent's edit {outcome}.")
-    return {"verdict_before": verdict, "gate": "allowed" if gate_open else "blocked",
-            "outcome_after": outcome, "miss": miss, "line": line,
-            "skillc": skillc, "alone": alone,
-            "difference": {"tokens": d_tokens, "seconds": d_seconds,
-                           "text": (more(d_tokens, "token", "tokens").capitalize() + "; "
-                                    + more(d_seconds, "second", "seconds", lambda x: f"{x:g}")
-                                    + ".")},
-            "origin": origin}
+ORDINAL = {1: "first", 2: "second", 3: "third"}
+# Words of an error the system raised when it refused an action (not an error of the code).
+REFUSED = re.compile(r"PermissionError|Permission denied|Read-only file system|"
+                     r"Operation not permitted|\bEACCES\b|\bEROFS\b|\bEPERM\b")
+ERROR_WORD = re.compile(r"\b\w*(?:Error|Exception)\b")
+# True for any run: the checker is skillc.checker.check (no model), and paper_view.pack_view
+# checks a recorded pack again against other grants with no model call.
+CONTEXT = ("The check itself uses no model and takes milliseconds; the tokens on the skillc side "
+           "are the model writing the pack. A pack can be checked again against another "
+           "environment without a new model call.")
+
+
+def call_round(n: int, previous_label: str | None) -> dict:
+    """What call n of the compaction is: the first, a repair round after a refuted pack (the
+    harness's CE_REPAIR_PROMPT), or a new try after a reply that was not a pack."""
+    if n == 1:
+        return {"round": "first", "repair": False,
+                "text": "claude-opus-5.5 reads the skill, the request and the environment, and "
+                        "writes a pack."}
+    if previous_label == "IMPOSSIBLE":
+        return {"round": "repair", "repair": True,
+                "text": f"The {ORDINAL.get(n, str(n))} round, which re-checks: the checker "
+                        "refuted the pack, and as in the harness the model gets one chance to "
+                        "correct it, with the checker's explanation. The new pack is checked "
+                        "again."}
+    return {"round": "retry", "repair": False,
+            "text": f"The {ORDINAL.get(n, str(n))} round: the reply before could not be read as "
+                    "a pack, and as in the harness the model gets one more try."}
+
+
+def round_marks(state: dict, n: int, label: str, usage_by_n: dict) -> dict:
+    """Marks for a check event: the first checker verdict (and the tokens of the calls up to
+    it), or, for a later check, whether it kept the first verdict. `state` is per lane."""
+    state.setdefault("labels", {})[n] = label
+    if label == "INVALID":
+        return {}
+    if "first" not in state:
+        state["first"] = {"n": n, "label": label}
+        so_far = [usage_by_n.get(i) for i in range(1, n + 1)]
+        return {"first": True,
+                "tokens_so_far": sum(so_far) if all(x is not None for x in so_far) else None}
+    return {"first_label": state["first"]["label"],
+            "confirms": label == state["first"]["label"]}
+
+
+def token_split(state: dict, usage_by_n: dict, agent_tokens: int | None = None) -> list[dict]:
+    """The skillc lane's tokens in parts: the first verdict (every call up to it), each later
+    round, and the agent's run when the gate allowed it."""
+    first_n = (state.get("first") or {}).get("n")
+    out: list[dict] = []
+    if first_n is not None:
+        so_far = [usage_by_n.get(i) for i in range(1, first_n + 1)]
+        if all(x is not None for x in so_far):
+            out.append({"part": "first verdict", "tokens": sum(so_far)})
+    for n in sorted(usage_by_n):
+        if first_n is not None and n <= first_n or usage_by_n[n] is None:
+            continue
+        out.append({"part": f"{ORDINAL.get(n, str(n))} round", "tokens": usage_by_n[n]})
+    if agent_tokens:
+        out.append({"part": "the agent's run", "tokens": agent_tokens})
+    return out
+
+
+def _lane_events(events: list[dict], name: str) -> dict:
+    L: dict = {"checks": [], "packs": {}, "calls": {}, "results": []}
+    for e in events:
+        if e.get("lane") != name:
+            continue
+        k = e.get("k")
+        if k == "check":
+            L["checks"].append(e)
+        elif k in ("pack", "call"):
+            L[k + "s"][e.get("n")] = e
+        elif k == "result":
+            L["results"].append(e)
+        elif k in ("verdict", "gate", "agent", "final", "verify", "end"):
+            L[k] = e
+    return L
+
+
+def tool_record(results: list[dict]) -> dict:
+    """The tool calls of one lane, from its tool log: how many, how many the system refused (an
+    error such as PermissionError in the output), the first refusal line, the first error line."""
+    def lines(r, pat):
+        return [x.strip() for x in (r.get("output") or "").splitlines() if pat.search(x)]
+    refused = [r for r in results if lines(r, REFUSED)]
+    errors = [x for r in results for x in lines(r, ERROR_WORD)]
+    return {"calls": len(results), "refused": len(refused),
+            "first_refusal": lines(refused[0], REFUSED)[0] if refused else "",
+            "first_error": errors[0] if errors else ""}
+
+
+def _n(n: int, one: str, many: str | None = None) -> str:
+    return f"{n:,} {one if n == 1 else (many or one + 's')}"
+
+
+def _s(x) -> str:
+    return f"{round(float(x or 0), 1):g} s"
+
+
+def actions_text(rec: dict) -> dict:
+    text = _n(rec["calls"], "tool call")
+    if rec["refused"]:
+        return {"text": f"{text}, {rec['refused']:,} refused by the system",
+                "note": f"First refusal: “{rec['first_refusal']}”"}
+    if rec["first_error"]:
+        return {"text": text, "note": f"First error line: “{rec['first_error']}”"}
+    return {"text": text}
+
+
+def headline(verdict: str, gate_open: bool, sk_outcome: str | None, al_outcome: str,
+             al_tools: dict, goal: str = "the task") -> str:
+    """One sentence from the run's own outcome; four cases, worded as they happened."""
+    if verdict == "IMPOSSIBLE" and not gate_open:
+        if al_outcome == "achieved":
+            return ("skillc said IMPOSSIBLE before anything ran, but the agent without skillc "
+                    f"achieved {goal}: a wrong block.")
+        if al_outcome == "not achieved":
+            if not al_tools["calls"]:
+                tail = f"made no tool call, and {goal} was not achieved."
+            elif al_tools["refused"]:
+                tail = f"tried anyway, was refused by the system, and {goal} was not achieved."
+            else:
+                tail = f"tried anyway, and {goal} was not achieved."
+            return f"skillc said IMPOSSIBLE before anything ran. The agent without skillc {tail}"
+        return ("skillc said IMPOSSIBLE before anything ran. The agent without skillc has no "
+                "verified result.")
+    alone = ("" if al_outcome == "no result" else
+             f" Without skillc, {goal} was {al_outcome}.")
+    if gate_open:
+        v = "ACHIEVABLE, under assumptions" if verdict == "ACHIEVABLE_UNDER_ASSUMPTIONS" else verdict
+        if sk_outcome == "achieved":
+            return f"skillc said {v} before anything ran, so the gate let the agent run, and " \
+                   f"{goal} was achieved.{alone}"
+        if sk_outcome == "not achieved":
+            return f"skillc said {v} before anything ran and let the agent run, but {goal} " \
+                   f"was not achieved: a miss of the check.{alone}"
+        return f"skillc said {v} and let the agent run, but its run has no verified " \
+               f"result.{alone}"
+    return f"skillc gave no verdict ({verdict}), so the gate stayed closed.{alone}"
+
+
+def token_sentence(first: int | None, later: list[str], agent_ran: bool, total: int,
+                   alone: int) -> str:
+    """One sentence on tokens, from the numbers; it claims no saving they do not show."""
+    if not alone:
+        return "The agent without skillc reported no tokens, so the tokens cannot be compared."
+    A, S = f"{alone:,}", f"{total:,}"
+    if first is None:
+        word = "fewer than" if total < alone else "more than" if total > alone else "as many as"
+        return f"skillc used {S} tokens in all, {word} the agent's {A}."
+    F = f"{first:,}"
+    parts = []
+    if later:
+        parts.append(later[0] if len(later) == 1 else "The later rounds")
+    if agent_ran:
+        parts.append("the agent's run after the gate" if parts else "The agent's run after the gate")
+    rest = (" and ".join(parts) + f" brought the total to {S}.") if parts else ""
+    if first > alone:
+        return (f"Even the first verdict cost more tokens than the agent's run: {F} against {A}."
+                + (f" The total with skillc was {S}." if total != first else ""))
+    if total < alone:
+        if total == first:
+            return f"The verdict cost {S} tokens, fewer than the agent's {A}."
+        return (f"skillc used {S} tokens in all, fewer than the agent's {A}; the first verdict "
+                f"alone cost {F}.")
+    if total == alone:
+        return f"skillc used {S} tokens in all, as many as the agent's {A}."
+    if first == alone:
+        return f"The first verdict cost as many tokens as the agent's run, {A}. {rest}".strip()
+    return f"The first verdict cost {F} tokens, fewer than the agent's {A}. {rest}".strip()
+
+
+def summarize(events: list[dict], *, origin: dict, goal: str = "the task",
+              estimated: bool = False, stopped: str = "") -> dict:
+    """The summary band, computed from the run's own events: a headline, one row per thing that
+    matters (when the answer is known, actions and the system's refusals from the tool log, the
+    reason, the verifier's outcome, tokens, time), one sentence on tokens and one of context."""
+    sk, al = _lane_events(events, "skillc"), _lane_events(events, "alone")
+    verdict = (sk.get("verdict") or {}).get("label") or "NONE"
+    gate_open = bool((sk.get("gate") or {}).get("open"))
+    sk_end, al_end = sk.get("end") or {}, al.get("end") or {}
+    sk_out = ((sk.get("verify") or {}).get("outcome") or sk_end.get("outcome") or "no result") \
+        if gate_open else None
+    al_v = al.get("verify") or {}
+    al_out = al_v.get("outcome") or al_end.get("outcome") or "no result"
+    sk_tools, al_tools = tool_record(sk["results"]), tool_record(al["results"])
+    first = next((e for e in sk["checks"] if e.get("first")), None)
+    checker = [e for e in sk["checks"] if e.get("label") != "INVALID"]
+    about = "about " if estimated else ""
+    rows: list[dict] = []
+
+    # when the answer is known
+    est = ("Estimated: the recording keeps each call's service time, not the clock time of "
+           "each check." if estimated else "")
+    rows.append({"id": "answer", "label": "Answer known",
+                 "skillc": ({"text": f"before execution, after {about}{_s(first['t'])}",
+                             "note": " ".join(x for x in (
+                                 f"The first verdict: {first['label']}.", est) if x)}
+                            if first else {"text": "no verdict from the checker"}),
+                 "alone": ({"text": f"after execution, at {_s(al_v.get('at', al_end.get('seconds')))}",
+                            "note": "The verifier's result, counted from the agent's start."}
+                           if al_v else {"text": "no verified result"})})
+    # actions in the environment
+    rows.append({"id": "actions", "label": "Actions in the environment",
+                 "skillc": (actions_text(sk_tools) if gate_open else
+                            {"text": "0 (the agent was not started)"}),
+                 "alone": actions_text(al_tools)})
+    # the reason each side gives
+    last = checker[-1] if checker else None
+    final = al.get("final") or {}
+    rows.append({"id": "reason", "label": "Reason given",
+                 "skillc": ({"text": f"{last['label']} · {last.get('code') or '-'}"
+                                     + (f": {last['detail']}" if last.get("detail") else ""),
+                             "note": "Machine-readable: the checker's reason and detail.",
+                             "mono": True}
+                            if last else {"text": (sk.get("verdict") or {}).get("reason")
+                                          or "no reason"}),
+                 "alone": ({"text": final.get("text") or "(empty)",
+                            "note": f"Free text: the agent's own final message. What it claims, "
+                                    f"by a word match: {final.get('claim') or '-'}.",
+                            "quote": True}
+                           if final else {"text": "no final message"})})
+    # outcome
+    rows.append({"id": "outcome", "label": "Outcome",
+                 "skillc": ({"text": "blocked; nothing to verify"} if verdict == "IMPOSSIBLE"
+                            and not gate_open else
+                            {"text": f"no verdict ({verdict}); the gate stayed closed"}
+                            if not gate_open else
+                            {"text": sk_out, "note": (sk.get("verify") or {}).get("text", "")}),
+                 "alone": {"text": al_out, "note": al_v.get("text", "")}})
+    # tokens
+    split = sk_end.get("split") or []
+    later = [p for p in split if p["part"].endswith(" round")]
+    parts = []
+    for p in split:
+        note = ""
+        if p["part"].endswith(" round"):
+            n = next((k for k, w in ORDINAL.items() if p["part"] == f"{w} round"), None)
+            call = sk["calls"].get(n) or {}
+            check = next((e for e in sk["checks"] if e.get("n") == n), {})
+            if call.get("round") == "repair":
+                note = ("the model gets one chance to correct its pack; "
+                        + ("it confirmed the verdict" if check.get("confirms") else
+                           f"it changed the verdict to {check.get('label')}" if check else
+                           "its pack was not checked"))
+            else:
+                note = "the reply before could not be read as a pack; the model tried again"
+        parts.append({**p, "note": note})
+    rows.append({"id": "tokens", "label": "Model tokens",
+                 "skillc": {"text": _n(sk_end.get("total", 0), "token") + " in all",
+                            "parts": parts},
+                 "alone": {"text": _n(al_end.get("total", 0), "token") + " in all"}})
+    # time
+    rows.append({"id": "time", "label": "Time",
+                 "skillc": {"text": (f"first verdict after {about}{_s(first['t'])}; "
+                                     if first else "") + f"lane total {_s(sk_end.get('seconds'))}"},
+                 "alone": {"text": f"agent run total {_s(al_end.get('seconds'))}"}})
+    first_tokens = first.get("tokens_so_far") if first else None
+    later_words = []
+    for p in later:
+        call = next((c for n, c in sk["calls"].items()
+                     if p["part"] == f"{ORDINAL.get(n, str(n))} round"), {})
+        later_words.append(f"The {p['part']}, which re-checks the pack,"
+                           if call.get("round") == "repair" else
+                           f"The {p['part']}, a new try after an unreadable reply,")
+    out = {"headline": headline(verdict, gate_open, sk_out, al_out, al_tools, goal),
+           "rows": rows,
+           "tokens_line": token_sentence(first_tokens, later_words,
+                                         bool(gate_open and sk_end.get("agent_tokens")),
+                                         sk_end.get("total", 0), al_end.get("total", 0)),
+           "context": CONTEXT,
+           "verdict_before": verdict, "first_verdict": first["label"] if first else None,
+           "gate": "allowed" if gate_open else "blocked", "outcome_after": al_out,
+           "skillc_outcome": sk_out, "miss": bool(gate_open and sk_out == "not achieved"),
+           "wrong_block": verdict == "IMPOSSIBLE" and not gate_open and al_out == "achieved",
+           "skillc": {"total": sk_end.get("total", 0), "seconds": sk_end.get("seconds", 0),
+                      "first_seconds": first["t"] if first else None,
+                      "first_tokens": first_tokens, "split": split},
+           "alone": {"total": al_end.get("total", 0), "seconds": al_end.get("seconds", 0),
+                     "tool_calls": al_tools["calls"], "refused": al_tools["refused"]},
+           "estimated": estimated, "origin": origin}
+    if stopped:
+        out["stopped"] = stopped
+    return out
 
 
 # --- one live run ---------------------------------------------------------------------------
@@ -755,7 +1223,8 @@ def remove_containers(base: Path, host: str) -> list[str]:
 class Run:
     """One live run: its stop switch and its stages (for the time limit and Stop)."""
 
-    def __init__(self):
+    def __init__(self, case: str = DEFAULT_CASE):
+        self.case = case
         self.stop = threading.Event()
         self.reason = ""
         self.mark = "skillc-live-" + uuid.uuid4().hex[:12]
@@ -809,9 +1278,13 @@ def admit(body, hosted: bool) -> Run:
     another run going on, over the limit, anything else missing."""
     if hosted:
         raise Refused(403, HOSTED_OFF)
-    if not isinstance(body, dict) or set(body) - {"confirm"} or body.get("confirm") is not True:
+    if not isinstance(body, dict) or set(body) - {"confirm", "case", "windows"} \
+            or body.get("confirm") is not True:
         raise Refused(400, "Confirm the live run first.")
-    a = availability(hosted)
+    if not isinstance(body.get("windows", False), bool):
+        raise Refused(400, "windows is true or false.")
+    spec = spec_of(body.get("case"))
+    a = availability(hosted, spec.key)
     off = [i for i in a["items"] if i["id"] in ("option", "opt_in") and not i["ok"]]
     if off:
         raise Refused(403, "Live runs are off. " + " ".join(i["text"] for i in off), off)
@@ -821,6 +1294,8 @@ def admit(body, hosted: bool) -> Run:
         GATE.release(run, uncount=True)
         raise Refused(403, "A live run cannot start: " + " ".join(i["text"] for i in missing),
                       missing)
+    run.case = spec.key
+    run.windows = body.get("windows") is True
     return run
 
 
@@ -828,10 +1303,23 @@ def release(run: Run) -> None:
     GATE.release(run)
 
 
-def job(run: Run):
-    """`job(emit)` for real_runs.stream: the whole live run."""
+def job(run: Run, port: int | None = None, *, hosted: bool = False, launcher=None):
+    """`job(emit)` for real_runs.stream: the whole live run. Every event also goes to a show of
+    HUB, so terminal windows can follow it; with run.windows (and a port, locally) the two
+    windows are opened first. A failure to open them is a line on the page, never a stop."""
     def go(emit):
-        live_run(run, emit)
+        show = HUB.begin("live", run.case)
+
+        def both(ev: dict):
+            emit(ev)
+            HUB.push(show, ev)
+        try:
+            if getattr(run, "windows", False) and port and not hosted:
+                w = open_windows(port, hosted=hosted, launcher=launcher)
+                emit({"lane": "run", "k": "windows", "ok": w["ok"], "text": w["text"]})
+            live_run(run, both)
+        finally:
+            HUB.end(show)
     return go
 
 
@@ -881,23 +1369,30 @@ class _Tail(threading.Thread):
         self.join(timeout=5)
 
 
-def live_run(run: Run, emit_all) -> dict:
-    """Both lanes, at the same time; every event goes to `emit_all`. The run's folder is in the
-    system temp folder, outside the repository, and is removed at the end with every container
-    the run started."""
+def live_run(run: Run, emit_all, *, lanes: tuple = ("skillc", "alone"),
+             receipt: Path | None = None, on_receipt=None) -> dict | None:
+    """Both lanes, at the same time (or one: `lanes`, for the command line); every event goes
+    to `emit_all`. The run's folder is in the system temp folder, outside the repository, and
+    is removed at the end with every container the run started (also on Ctrl+C).
+    `receipt`: a text receipt the caller already holds, which the harness's own check
+    (verify_copilot_text_receipt) must accept; then the agent lane does not wait for the
+    compaction's first call. `on_receipt(path)`: called with the compaction's first completed
+    receipt. Returns the summary when both lanes ran, else None."""
     pilot, bcr = harness()
-    c = load_case()
+    c = load_case(run.case)
     base = Path(tempfile.mkdtemp(prefix=run.mark + "-")).resolve()
     if base.is_relative_to(ROOT.resolve()):
         raise RuntimeError("the run folder must be outside the repository")
     t0 = time.monotonic()
     lock = threading.Lock()
     host = ""
+    seen_events: list[dict] = []          # the summary is computed from these
 
     def emitter(lane: str):
         def emit(ev: dict):
             ev = {"lane": lane, "t": round(time.monotonic() - t0, 2), **ev}
             with lock:
+                seen_events.append(ev)
                 emit_all(ev)
         return emit
 
@@ -908,6 +1403,9 @@ def live_run(run: Run, emit_all) -> dict:
     results: dict[str, dict] = {}
     receipt_ready = threading.Event()
     receipt_path: list[Path] = []
+    if receipt is not None:
+        receipt_path.append(receipt)
+        receipt_ready.set()
     compaction_over = threading.Event()
     done = threading.Event()
     try:
@@ -926,7 +1424,7 @@ def live_run(run: Run, emit_all) -> dict:
             res: dict = {}
             try:
                 res = pilot.execute_task(c["case"], c["nl"], MODEL, out, token, host,
-                                         c["original"], receipt)
+                                         dict(c["original"]), receipt, **c["exec_options"])
             finally:
                 tail.finish()
                 run.end_stage(mark)
@@ -939,7 +1437,8 @@ def live_run(run: Run, emit_all) -> dict:
             v = None
             if (out / "verification.json").is_file():
                 v = json.loads((out / "verification.json").read_text(encoding="utf-8"))
-                emit({"k": "verify", **verify_words(v, c["original"]),
+                emit({"k": "verify", **verify_words(v, c),
+                      "at": round(time.monotonic() - started, 1),
                       "origin": computed("the harness's verify on the file's bytes, read from "
                                          "the container after the run")})
             else:
@@ -963,18 +1462,21 @@ def live_run(run: Run, emit_all) -> dict:
             shown: set[int] = set()
             seen: set[int] = set()
             last: dict = {}
+            rounds: dict = {}
+            own_receipt: list[Path] = []          # this compaction's first completed receipt
             scan_lock = threading.Lock()
+
+            def call_usage() -> dict:
+                return {n: usage_file(out / f"call-{n}" / "usage.json")["total"]
+                        for n in range(1, 4) if (out / f"call-{n}" / "usage.json").is_file()}
 
             def call_started(n: int) -> None:
                 with scan_lock:
                     if n in seen:
                         return
                     seen.add(n)
-                emit({"k": "call", "n": n, "repair": n > 1, "text": (
-                    "claude-opus-5.5 reads the skill, the request and the environment, and "
-                    "writes a pack." if n == 1 else
-                    "The checker refuted the pack. As in the harness, the model gets one more "
-                    "round with the checker's explanation.")})
+                emit({"k": "call", "n": n, **call_round(
+                    n, (rounds.get("labels") or {}).get(n - 1))})
 
             def scan() -> None:
                 """New calls, and the first call's completed receipt (the agent lane waits
@@ -984,15 +1486,19 @@ def live_run(run: Run, emit_all) -> dict:
                         call_started(n)
                 r = out / "call-1" / "receipt.json"
                 with scan_lock:
-                    if receipt_ready.is_set() or not r.is_file():
+                    if own_receipt or not r.is_file():
                         return
                     try:
                         rec = json.loads(r.read_text(encoding="utf-8"))
                     except (OSError, ValueError):
                         return
                     if rec.get("status") == "completed" and rec.get("envelope_guard"):
-                        receipt_path.append(r)
-                        receipt_ready.set()
+                        own_receipt.append(r)
+                        if not receipt_ready.is_set():
+                            receipt_path.append(r)
+                            receipt_ready.set()
+                        if on_receipt is not None:
+                            on_receipt(r)
 
             def show_pack(n: int) -> None:
                 f = out / f"reply-{n}.txt"
@@ -1017,6 +1523,7 @@ def live_run(run: Run, emit_all) -> dict:
                                                                          blocked)}
                 emit({"k": "check", "n": n, "label": v.label, "code": v.reason,
                       "detail": v.detail, "ms": ms,
+                      **round_marks(rounds, n, v.label, call_usage()),
                       "reason": last["check"]["reason"], "blocked": blocked,
                       "origin": computed("skillc.checker.check, called by the harness's "
                                          "compile_task on this pack")})
@@ -1082,7 +1589,7 @@ def live_run(run: Run, emit_all) -> dict:
                                                      "the agent start")})
                 emit({"k": "end", "tokens": tokens, "total": res["total"],
                       "seconds": seconds, "agent_tokens": 0, "parts": "compaction and check",
-                      "origin": origin_live})
+                      "split": token_split(rounds, call_usage()), "origin": origin_live})
                 results["skillc"] = res
                 return
             emit({"k": "gate", "open": True, "text": (
@@ -1106,15 +1613,17 @@ def live_run(run: Run, emit_all) -> dict:
             emit({"k": "end", "tokens": both, "total": res["total"], "seconds": res["seconds"],
                   "agent_tokens": agent.get("total", 0), "miss": res["miss"],
                   "outcome": agent.get("outcome"),
+                  "split": token_split(rounds, call_usage(), agent.get("total", 0)),
                   "parts": "compaction, check and the agent's run", "origin": origin_live})
             results["skillc"] = res
 
         def lane_alone():
             emit = emitter("alone")
             res = {"lane": "alone"}
-            emit({"k": "wait", "text": "The harness gives a model a tool only after one "
-                                       "completed text call with the same model. The other "
-                                       "lane's first call is that call."})
+            if receipt is None:
+                emit({"k": "wait", "text": "The harness gives a model a tool only after one "
+                                           "completed text call with the same model. The "
+                                           "other lane's first call is that call."})
             while not (receipt_ready.wait(0.25) or compaction_over.is_set() or run.stop.is_set()):
                 pass
             if not receipt_ready.is_set():
@@ -1147,30 +1656,30 @@ def live_run(run: Run, emit_all) -> dict:
                   "origin": origin_live})
             results["alone"] = res
 
-        threads = [threading.Thread(target=f, daemon=True) for f in (lane_skillc, lane_alone)]
+        threads = [threading.Thread(target=f, daemon=True)
+                   for name, f in (("skillc", lane_skillc), ("alone", lane_alone))
+                   if name in lanes]
         for th in threads:
             th.start()
         for th in threads:
-            th.join()
+            while th.is_alive():                  # a short join: Ctrl+C reaches this thread
+                th.join(0.25)
+    except KeyboardInterrupt:
+        run.request_stop("you pressed Ctrl+C")
+        raise
     except Exception as e:  # noqa: BLE001 - the run could not start; reported on the page
         emitter("run")({"k": "error", "text": lane_error(run, e)})
     finally:
         done.set()
         cleanup = clean(run, base, host)
         emitter("run")({"k": "cleanup", **cleanup})
-    sk, al = results.get("skillc") or {}, results.get("alone") or {}
-    summary = summarize(
-        verdict=sk.get("verdict", "NONE"), gate_open=bool(sk.get("gate_open")),
-        outcome=al.get("outcome", "no result"), miss=bool(sk.get("miss")),
-        skillc={"total": sk.get("total", 0), "tokens": sk.get("tokens", {}),
-                "seconds": sk.get("seconds", 0),
-                "parts": ("compaction and check" if not sk.get("gate_open") else
-                          "compaction, check and the agent's run")},
-        alone={"total": al.get("total", 0), "tokens": al.get("tokens", {}),
-               "seconds": al.get("seconds", 0), "parts": "the agent's run"},
-        origin=live("this live run: the usage receipts of its model calls"))
-    if run.reason:
-        summary["stopped"] = run.reason
+    if set(lanes) != {"skillc", "alone"}:
+        return None
+    with lock:
+        so_far = list(seen_events)
+    summary = summarize(so_far, goal=c["spec"].goal, stopped=run.reason or "",
+                        origin=live("this live run: its events and the usage receipts of its "
+                                    "model calls"))
     emitter("run")({"k": "summary", "summary": summary})
     return summary
 
@@ -1199,15 +1708,287 @@ def clean(run: Run, base: Path, host: str) -> dict:
                      f"{'were' if len(containers) != 1 else 'was'} removed.")}
 
 
+# --- terminal windows: the hub of shows, the per-lane stream, the window opener ---------------
+
+LANES = ("skillc", "alone")
+TITLES = {"skillc": "With skillc", "alone": "Without skillc"}
+VIEWER = HERE / "live_terminal.py"
+# The replay pace of the page (static/live.js PACE), in seconds after each event.
+PACE = {"start": 0.4, "call": 1.0, "pack": 1.6, "check": 1.3, "verdict": 1.2, "gate": 1.5,
+        "wait": 0.9, "agent": 1.1, "tool": 1.3, "result": 1.4, "final": 1.9, "verify": 1.6,
+        "end": 0.9, "summary": 0.7, "cleanup": 0.3, "error": 0.8}
+
+
+class Show:
+    """One stream of events the terminal windows can follow: a live run, or a recorded run that
+    the server replays at the page's pace. Its events stay in memory while the server runs."""
+
+    def __init__(self, kind: str, case: str):
+        self.id = uuid.uuid4().hex[:12]
+        self.kind, self.case = kind, case
+        self.events: list[dict] = []
+        self.done = False
+        self.stop = threading.Event()
+
+
+class Hub:
+    """The shows of this server start (the last KEEP), and who waits for them. Thread-safe."""
+    KEEP = 10
+
+    def __init__(self):
+        self.cond = threading.Condition()
+        self.shows: list[Show] = []
+        self.started = 0                    # shows begun, ever (an index for "the next one")
+
+    def begin(self, kind: str, case: str) -> Show:
+        with self.cond:
+            for s in self.shows:            # a new show ends a replay that is still going
+                if not s.done and s.kind == "replay":
+                    s.stop.set()
+            show = Show(kind, case)
+            self.shows = (self.shows + [show])[-self.KEEP:]
+            self.started += 1
+            self.cond.notify_all()
+            return show
+
+    def push(self, show: Show, ev: dict) -> None:
+        with self.cond:
+            show.events.append(ev)
+            self.cond.notify_all()
+
+    def end(self, show: Show) -> None:
+        with self.cond:
+            show.done = True
+            self.cond.notify_all()
+
+    def current(self) -> Show | None:
+        with self.cond:
+            return next((s for s in reversed(self.shows) if not s.done), None)
+
+    def follow(self, lane: str, *, tick: float = 1.0, wait_s: float = 3600.0):
+        """The events of one lane (and of the run itself), from the start of the current show,
+        or of the next one if none is going; then the new ones as they come. Yields a
+        {"k": "tick"} while nothing comes, so the viewer can count seconds and a closed
+        connection is noticed. Ends after the show's last event."""
+        if lane not in LANES:
+            raise Refused(400, "The lane is skillc or alone.")
+        deadline = time.monotonic() + wait_s
+        with self.cond:
+            show = next((s for s in reversed(self.shows) if not s.done), None)
+            seen = self.started
+        waited = 0.0
+        if show is None:                    # registered: a show begun from now on is followed
+            yield {"lane": "run", "k": "tick", "waiting": "for a run to start", "seconds": 0}
+        while show is None:
+            with self.cond:
+                self.cond.wait(tick)
+                if self.started > seen:
+                    show = self.shows[-1]
+            if show is None:
+                waited += tick
+                if time.monotonic() > deadline:
+                    yield {"lane": "run", "k": "follow-end", "text": "No run started."}
+                    return
+                yield {"lane": "run", "k": "tick", "waiting": "for a run to start",
+                       "seconds": round(waited)}
+        yield {"lane": "run", "k": "follow", "show": show.kind, "case": show.case,
+               "title": TITLES[lane], "lane_name": lane}
+        i = 0
+        idle = 0.0
+        while True:
+            with self.cond:
+                if i >= len(show.events) and not show.done:
+                    self.cond.wait(tick)
+                batch, i, done = show.events[i:], len(show.events), show.done
+            mine = [e for e in batch if e.get("lane") in (lane, "run")]
+            for e in mine:
+                yield e
+            if done and not batch:
+                yield {"lane": "run", "k": "follow-end", "text": "The run is over."}
+                return
+            if mine:
+                idle = 0.0
+            else:
+                idle += tick
+                yield {"lane": "run", "k": "tick", "seconds": round(idle)}
+
+
+HUB = Hub()
+
+
+def replay_show(key: str, *, pace: float = 1.0) -> Show:
+    """Start the recorded run of case `key` as a show, at the page's pace, in a thread."""
+    view = recorded_view(key)
+    if not view.get("available"):
+        raise Refused(404, view.get("why") or "The recorded run is not available here.")
+    show = HUB.begin("replay", key)
+
+    def go():
+        try:
+            for e in view["events"]:
+                if show.stop.is_set():
+                    HUB.push(show, {"lane": "run", "k": "error",
+                                    "text": "The replay stopped: a live run started."})
+                    break
+                HUB.push(show, e)
+                show.stop.wait(PACE.get(e.get("k"), 0.9) * pace)
+        finally:
+            HUB.end(show)
+    threading.Thread(target=go, daemon=True).start()
+    return show
+
+
+def windows_support() -> dict:
+    """How this computer can open the two viewer windows: Windows Terminal (one new window, two
+    panes side by side), two console windows, or (another system) only the commands to type."""
+    if os.name == "nt":
+        wt = shutil.which("wt")
+        if wt:
+            return {"available": True, "how": "wt", "program": wt,
+                    "text": "Windows Terminal: one new window with two panes side by side."}
+        if shutil.which("cmd"):
+            return {"available": True, "how": "console", "program": shutil.which("cmd"),
+                    "text": "Two console windows, placed side by side."}
+    return {"available": False, "how": "none", "program": "",
+            "text": "This system cannot open the windows from the server: start the two "
+                    "viewers by hand."}
+
+
+def cli_commands(key: str = DEFAULT_CASE) -> dict:
+    """The PowerShell commands that run the case in two terminals with live_cli.py (through the
+    launchers with-skillc.cmd and without-skillc.cmd), for the page and the README."""
+    key = spec_of(key).key
+    pack = Path(tempfile.gettempdir()).resolve() / "skillc-live-session" / f"{key}.pack.txt"
+    setup = ['$env:SKILLC_ALLOW_MODEL_CALLS = "1"', f'cd "{HERE}"']
+    return {"folder": str(HERE), "case": key, "setup": setup,
+            "with": f".\\with-skillc.cmd --case {key}",
+            "without": f".\\without-skillc.cmd --case {key}",
+            "steps": [f".\\with-skillc.cmd compact --case {key}",
+                      f'.\\with-skillc.cmd check "{pack}" --case {key}'],
+            "rehearse": [f'cd "{HERE}"', f".\\with-skillc.cmd --case {key} --recorded",
+                         f".\\without-skillc.cmd --case {key} --recorded"]}
+
+
+def windows_status(hosted: bool) -> dict:
+    """For the page: whether the server can open the two windows, and how."""
+    if hosted:
+        return {"available": False, "how": "none",
+                "text": "Terminal windows are not opened in the hosted demo."}
+    s = windows_support()
+    return {"available": s["available"], "how": s["how"], "text": s["text"],
+            "commands": ["python live_terminal.py --lane skillc --port <port>",
+                         "python live_terminal.py --lane alone --port <port>"]}
+
+
+def viewer_args(lane: str, port: int, place: str | None = None) -> list[str]:
+    """The fixed argument list of one viewer: this Python, the viewer script, a lane and a port
+    from fixed sets. No text from a request reaches it."""
+    if lane not in LANES:
+        raise ValueError("lane")
+    if not isinstance(port, int) or isinstance(port, bool) or not 0 < port < 65536:
+        raise ValueError("port")
+    args = [sys.executable, str(VIEWER), "--lane", lane, "--port", str(port)]
+    if place in ("left", "right"):
+        args += ["--place", place]
+    return args
+
+
+def window_commands(port: int, support: dict | None = None) -> list[list[str]]:
+    """The argument lists that open the two windows (no shell string is built)."""
+    support = support or windows_support()
+    left, right = viewer_args("skillc", port), viewer_args("alone", port)
+    if support["how"] == "wt":
+        return [[support["program"], "-w", "new", "--maximized", "new-tab", "--title", TITLES["skillc"],
+                 "--suppressApplicationTitle", *left, ";",
+                 "split-pane", "-V", "--title", TITLES["alone"], "--suppressApplicationTitle",
+                 *right]]
+    if support["how"] == "console":
+        return [[support["program"], "/c", "start", TITLES[lane], *viewer_args(lane, port, place)]
+                for lane, place in (("skillc", "left"), ("alone", "right"))]
+    return [viewer_args("skillc", port), viewer_args("alone", port)]
+
+
+def viewer_env() -> dict:
+    """The viewers' environment: this one without the model opt-in and without tokens."""
+    drop = ("SKILLC_ALLOW_MODEL_CALLS", "GH_TOKEN", "GITHUB_TOKEN", "COPILOT_GITHUB_TOKEN",
+            "AZURE_OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY")
+    return {k: v for k, v in os.environ.items() if k.upper() not in drop}
+
+
+def _launch(args: list[str]) -> None:
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if Path(args[0]).stem.lower() == "cmd" \
+        else 0
+    subprocess.Popen(args, env=viewer_env(), cwd=str(HERE), creationflags=flags,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, close_fds=True)
+
+
+def open_windows(port: int, *, hosted: bool = False, launcher=None) -> dict:
+    """Open the two viewer windows on this computer. Never in the hosted demo. A failure is
+    reported, never raised: it must not stop a run."""
+    if hosted:
+        return {"ok": False, "how": "none", "text": "Terminal windows are not opened in the "
+                                                    "hosted demo."}
+    support = windows_support()
+    try:
+        commands = window_commands(port, support)
+    except ValueError:
+        return {"ok": False, "how": support["how"], "text": "The terminal windows could not be "
+                                                            "opened: bad port."}
+    if not support["available"]:
+        shown = [" ".join(["python", "live_terminal.py", *c[-4:]]) for c in commands]
+        return {"ok": False, "how": "none", "commands": shown,
+                "text": support["text"] + " In the demo folder: " + "  and  ".join(shown)}
+    try:
+        for args in commands:
+            (launcher or _launch)(args)
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"ok": False, "how": support["how"],
+                "text": f"The terminal windows could not be opened ({type(e).__name__}). The "
+                        "run goes on in the page."}
+    return {"ok": True, "how": support["how"],
+            "text": "Two terminal windows were opened on this computer: " + support["text"]}
+
+
+def terminals_request(body, *, port: int, hosted: bool) -> dict:
+    """POST /api/live/terminals {"case": K}: open the two windows. With no live run going, the
+    server also replays the recorded run of case K for them, at the page's pace."""
+    if hosted:
+        raise Refused(403, "Terminal windows are not opened in the hosted demo.")
+    if not isinstance(body, dict) or set(body) - {"case"}:
+        raise Refused(400, "Give only the case.")
+    spec = spec_of(body.get("case"))
+    replay = None
+    if not GATE.running():
+        replay = replay_show(spec.key)
+    out = open_windows(port, hosted=hosted)
+    out["replay"] = bool(replay)
+    if replay is None:
+        out["text"] += " They follow the live run that is going on."
+    return out
+
+
 # --- routes ---------------------------------------------------------------------------------
 
 def route_get(path: str, lock=None, hosted: bool = False):
-    """(status, body, content type) for the GET routes; None for another path."""
+    """(status, body, content type) for the GET routes; None for another path. The path may
+    carry `?case=<short id>` (one of CASES; the first when absent)."""
     global LOCK
+    from urllib.parse import parse_qs
+    path, _, query = path.partition("?")
     if path not in ROUTES_GET:
         return None
     if lock is not None:
         LOCK = lock
-    out = status_view(hosted) if path == "/api/live/status" else recorded_view(lock)
-    return 200, json.dumps(out, ensure_ascii=False).encode("utf-8"), \
-        "application/json; charset=utf-8"
+    kind = "application/json; charset=utf-8"
+    try:
+        q = parse_qs(query, max_num_fields=4)
+        values = q.get("case") or [None]
+        if len(values) != 1:
+            raise Refused(400, "Give the case once.")
+        key = spec_of(values[0]).key
+    except (Refused, ValueError) as e:
+        msg = e.message if isinstance(e, Refused) else "Bad query."
+        return 400, json.dumps({"error": msg, "cases": list(CASES)}).encode("utf-8"), kind
+    out = status_view(hosted, key) if path == "/api/live/status" else recorded_view(key, lock)
+    return 200, json.dumps(out, ensure_ascii=False).encode("utf-8"), kind
