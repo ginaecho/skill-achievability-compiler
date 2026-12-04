@@ -379,9 +379,9 @@ def token_figure(rows, stats):
                     "unreachable-task executions (thousands)", fontsize=8.5)
     left.set_title("(a) Unreachable tasks: tokens avoided", fontsize=10, loc="left")
     net = (stats["tp_exec"] - stats["tp_gate"]) / k
-    left.text(.5, -.22, f"Compaction of the {stats['n_tp']} blocked trials: "
-              f"{stats['tp_gate'] / k:,.0f}k tokens\nso the correct blocks save a net "
-              f"{net:,.0f}k tokens ({net * k / stats['tp_exec']:.0%})", transform=left.transAxes,
+    left.text(.5, -.22, f"avoided {saved:,.1f}k $-$ compaction of the {stats['n_tp']} "
+              f"blocked trials {stats['tp_gate'] / k:,.1f}k\n= net saving {net:,.1f}k tokens",
+              transform=left.transAxes,
               ha="center", va="top", fontsize=8, color="#444444")
     left.spines[["top", "right"]].set_visible(False)
 
