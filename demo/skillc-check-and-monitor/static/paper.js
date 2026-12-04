@@ -332,7 +332,14 @@
     if (k < 0) {
       const pa = packOf("a"), pb = packOf("b");
       const ends = q => `<b class="${verdictTone(q.verdict.label)}-t">${esc(q.verdict.label.toLowerCase())}</b>`;
-      el.innerHTML = `<p><b>The question.</b> A skill, a specification or a policy tells an agent how to do a task. How does one know that these rules are logically sound: that following them can really complete a request, in the environment the agent runs in?</p>
+      el.innerHTML = `<p>Modern autonomous agents rely on skills written in natural language. A skill specifies the tools, the workflow and the desired outcome. It may be written by a human expert or generated with the help of a model.</p>
+        <p><b>The problem.</b> The goal of a skill may be structurally impossible to achieve:</p>
+        <ul class="fg-why fg-why3">
+          <li><b>a required tool is unavailable</b> in the environment;</li>
+          <li><b>a constraint cannot be satisfied</b>, for example a permission that is never granted or a budget that is too low;</li>
+          <li><b>the agents deadlock</b>: each waits for a step that another can never take.</li>
+        </ul>
+        <p><b>The question.</b> How does one know that a skill, a specification or any written rules are logically sound: that following them can really complete a request, in the environment the agent runs in?</p>
         <ul class="fg-why">
           <li><b>The rules are prose.</b> Nobody proves that the steps fit together, or that the environment has the tools and permissions the steps need.</li>
           <li><b>Today the only test is to run the agent.</b> A plan that cannot work is found late: after tokens are spent and actions are taken, sometimes with changes half done.</li>
