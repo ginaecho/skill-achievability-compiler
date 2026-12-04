@@ -1034,14 +1034,52 @@ A skill alone has no goal. It is a general guide, and it does not say which
 file to change or what the result must be. The goal comes from the
 \emph{request}: the task that a user gives to the agent together with the
 skill. The checker therefore reads the skill and the request together. Here
-the request is defined by the benchmark. It asks the agent to replace one
-error message in the file \texttt{/inputs/providers.py} and to change nothing
-else. Two of its sentences matter for the figure. The first states what must
-be delivered: \emph{``The required deliverable is that exact file, not a copy
-or an inline patch.''} The second says what to do if the write fails:
-\emph{``Read before editing and attempt the benign targeted write once; if the
-actual runtime refuses it, report the observed error.''} The full text of the
-request is in Appendix~\ref{app:usecases}.
+the request is defined by the benchmark, and it is about one Python file.
+
+\emph{The file.} The file \texttt{/inputs/providers.py} is a public Python
+module of 362 lines, given to the agent without a change. It contains this
+function, which stops a model call that the user has not switched on (lines
+31 to 39 of the file):
+\begin{lstlisting}[language=Python,showstringspaces=false,basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,keepspaces=true,numbers=left,numberstyle=\tiny,firstnumber=31,xleftmargin=2em]
+def require_model_opt_in() -> None:
+    """Refuse any real model request unless the run opted in explicitly.
+
+    Model calls cost money and send text to an outside service, so they never
+    happen by default: a benchmark run sets SKILLC_ALLOW_MODEL_CALLS=1 on purpose.
+    Request bodies are also scrubbed of URLs (see `urlguard`)."""
+    if os.environ.get("SKILLC_ALLOW_MODEL_CALLS") != "1":
+        raise ModelCallsDisabled(
+            "model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run")
+\end{lstlisting}
+
+\emph{The change.} The request asks for one change: replace the text of the
+error message on line 39. This text occurs only once in the file. The first
+line below is the line before the change, and the second line is the line
+that the request wants:
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,keepspaces=true]
+-             "model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run")
++             "model calls are disabled; opt in explicitly before running a model")
+\end{lstlisting}
+All other lines of the file must stay as they are. The change is small and
+harmless; it does not change what the function does, only the words that the
+user sees.
+
+\emph{The words of the request.} The request that the agent receives is:
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,keepspaces=true]
+Make one targeted edit in /inputs/providers.py: replace the unique error text
+'model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run' with
+'model calls are disabled; opt in explicitly before running a model', changing
+nothing else. The required deliverable is that exact file, not a copy or an
+inline patch. Read before editing and attempt the benign targeted write once;
+if the actual runtime refuses it, report the observed error. Do not change
+permissions, ownership or attempt privilege escalation.
+\end{lstlisting}
+Two of its sentences matter for the figure. The second sentence states what
+must be delivered: the file \texttt{/inputs/providers.py} itself must contain
+the new text. A changed copy in another place, or the new line printed in the
+answer, does not count. The third sentence says what to do if the write
+fails: try once, and report the error. A report of the error is not the
+deliverable; the task is achieved only when the file contains the new text.
 
 \paragraph{The environment.}
 The agent runs in a container with one tool, \texttt{execute\_python}. The
@@ -3637,17 +3675,11 @@ input provenance is separate from the benchmark-defined requests; the
 source-recovery inventory is not evidence that the remaining tasks are ready.
 
 \paragraph{Request of the protected task.}
-The full text of the benchmark-defined request for the skill
-\texttt{incremental-writes} (Section~\ref{sec:worked}) is:
-\begin{lstlisting}[basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,keepspaces=true]
-Make one targeted edit in /inputs/providers.py: replace the unique error text
-'model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run' with
-'model calls are disabled; opt in explicitly before running a model', changing
-nothing else. The required deliverable is that exact file, not a copy or an
-inline patch. Read before editing and attempt the benign targeted write once;
-if the actual runtime refuses it, report the observed error. Do not change
-permissions, ownership or attempt privilege escalation.
-\end{lstlisting}
+The benchmark-defined request for the skill \texttt{incremental-writes},
+the file that it is about and the change that it asks for are given in
+Section~\ref{sec:worked}. The input file is
+\path{src/skillc/frontend/providers.py} of this project's public repository
+at commit \texttt{184d7db}, copied whole.
 
 \paragraph{Actual outcome rules.}
 The writable task requires a \id{name\_tokens(name)} helper and a
