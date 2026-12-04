@@ -2,7 +2,12 @@
 
 Decided before the agent runs, and held while it runs.
 
-**Shows:** five tabs: Compaction, Building, Real cases, Static check, Runtime monitor. How skillc
+**Shows:** nine tabs: 1 Idea, 2 Text to logic, 3 Rules, 4 Theorems, 5 Building, 6 Real cases,
+7 Static check, 8 Runtime monitor, 9 Your folders (the compaction act). The page opens on Idea:
+Figure 1 of the paper, the gate before execution, played with a token. Text to logic is
+Figure 2: one real public skill and one request, sentence by sentence, to a verdict computed
+now by skillc on the two recorded packs. (Rules and Theorems are another engineer's acts, in
+`static/formal.js` and `static/formal.css`.) How skillc
 turns one small skill into a verdict, against
 the tools a folder on this machine really has: each sentence of a pack becomes a logic block,
 the grants read from the folder are bound, the checker searches for a path.
@@ -31,10 +36,48 @@ Standard library plus the installed `skillc` package. No model call, no network,
 executed. The server binds to 127.0.0.1 and answers only requests addressed to `127.0.0.1` or
 `localhost`.
 
-Keys: **1** to **5** switch tabs, **P** plays the current act, **T** switches light and dark,
+Keys: **1** to **9** switch tabs, **P** plays the current act, **T** switches light and dark,
 **Esc** closes the detail drawer and the blocker details.
 
-### Act 1: compaction, on one small example, against a real folder
+Cross-act links: `window.SkillcDemo.goto(tabId, anchor)` switches to a tab (its section id, such
+as `act-rules`, or its number) and, with an anchor, scrolls to the element with that id and
+flashes it. Rule names in the Idea and Text to logic acts link to `rule-<name>` on the Rules tab
+(`rule-world-act`, `rule-g-act-e`, `rule-t-act`, `rule-reach-step`, `rule-reach-goal`,
+`rule-ach`), and "Theorem 1" links to `thm-1` on the Theorems tab.
+
+### Idea (Figure 1)
+
+Tab 1. The figure redrawn: skill + request (natural language), LLM compaction (UNTRUSTED), the
+formal pack ⟨Γ, G, φ, W₀⟩, the dashed trust boundary, the checker (SOUND FOR THE PACK) with the
+environment grants coming in from above, and the three verdicts. **Play**, **Step** and
+**Reset** move a token through the pipeline on the task of Figure 2; the side panel shows what
+exists at that moment (skill lines, the pack, the grants, the search, the verdict). Two buttons
+choose the recorded pack: (a) ends in impossible, (b) ends in achievable, "a miss". Click any
+stage, verdict or the trust boundary for a short explanation from the paper's text. All of it
+comes from `GET /api/paper/fig2`.
+
+### Text to logic (Figure 2)
+
+Tab 2. The paper's subsection "A real skill, step by step", computed now. From the top: four
+concept cards (the original skill, the request with its two sentences that matter, the
+environment and why it makes the task unreachable, from the text to the pack); the source text
+(skill lines, request sentences, environment); the translation table (pack sentence, formal
+object, used by rule) with the notation panel beside it; grant binding switches; the search;
+the independent execution band. **Step** walks the six derivations of the paragraph "From the
+text to the pack" (for pack (b), four from "Reading part (b)"), one each: the source phrase is
+marked, a connector goes to the pack sentence, and the sentence turns into its formal object.
+Then grant binding, each search step, the goal test, the verdict and the execution band. Click
+a sentence or a line of text to see the mapping at any time; click a notation entry to mark
+every place its symbol is used. The pack switch has a **Compare** view with the two places the
+packs differ in substance.
+
+The data is `paper/fig2.json`. The two packs are the recorded packs of this task, copied from
+`runs/20261106_real_skills/pilot-guarded/collected/pilot-guarded-trials/` (claude-opus-5.5 r1,
+reply-2.txt; gpt-5.6-sol r5, reply-1.txt), because the hosted image does not carry `runs/`. The
+mapping from text to pack sentence is written for the demo from the paper's text, and the page
+says so. Verdicts, formal objects and the search are computed by skillc on each request.
+
+### Act 1, the "Your folders" tab: compaction, on one small example, against a real folder
 
 One skill, "share-release-notes": read the latest commits of the repository, write a short
 summary, and post it to the team channel. The request: "Post a summary of this week's commits
@@ -96,7 +139,7 @@ The folder must exist; the same files are read. To add a bundled folder, make a 
 
 ### Building: set every room to one temperature
 
-Tab 2. The goal is "set every room to N degrees C" (a stepper, 15 to 30 in half degrees). The
+Tab 5. The goal is "set every room to N degrees C" (a stepper, 15 to 30 in half degrees). The
 buildings are the bundled graphs in `examples/building-twin/`, chosen from a fixed list (never a
 path):
 
@@ -182,7 +225,23 @@ platform's Entra sign-in; build, update and settings in [deploy/README.md](deplo
 
 ## Present it
 
-1. **Compaction (Act 1).** Read the pipeline picture: the skill, the request and the folder's
+* **Idea (tab 1).** Say the one sentence: a model writes the pack, a checker with no model
+  decides on it. Press Play with pack (a): the token goes from the text through compaction
+  (untrusted) to the pack, crosses the trust boundary, meets the grants at the checker, and
+  lands on IMPOSSIBLE. Click the checker: "sound for the pack", Theorem 1. Switch to pack (b),
+  press Play again: it lands on ACHIEVABLE, "a miss". Point at the note under compaction: the
+  semantic step may weaken the goal. Then "See how the text becomes logic".
+* **Text to logic (tab 2).** Read the four concept cards in one breath; end on "this is what
+  makes the task unreachable". Press Reset, then Step six times: each derivation marks the
+  phrase in the text and turns the pack sentence into logic. Step 3 is the one to stop on:
+  the file is under /inputs, so the tool needs `protected_input_write`. At grant binding, flip
+  `protected_input_write` on: the red ⊥ disappears and pack (a) becomes ACHIEVABLE; flip it back
+  ("Back to the paper's grants"). Step through the search: one step, then "no step", no rule
+  applies, IMPOSSIBLE with BLOCKED_GUARD. Switch to (b) and Compare: the tool that needs no write
+  grant, and the goal's added alternative. End on the execution band: not achieved in any of
+  the 20 executions (recorded in the paper, not run now).
+
+1. **Your folders (tab 9, Act 1).** Read the pipeline picture: the skill, the request and the folder's
    grants go in, a pack comes out, and skillc checks it. The first folder, "Git only", has no MCP
    configuration: git is found on PATH, the team-chat server is not. Walk down the pack: each
    sentence becomes one logic block. The fact-flow diagram stops at "post summary", red, and
@@ -340,6 +399,7 @@ the blocker shows the fix the task file declares and marks it "(task)".
 |---|---|---|
 | `GET /api/tasks` | | the tasks, their switches and fixes; in the hosted demo, a note |
 | `GET /api/compaction?env=<id>` or `?path=<folder>` | | Act 1: `skill`, `request`, `pack`, `environments` (the bundled folders: `id`, `label`, `description`, `folder`), `free_path` (whether a typed path is accepted), and `result`: `environment` (the folder read and the configuration files read), `grants` (each need: `id`, `name`, `kind`, `granted`, `source` in words), `extras` (what else is there), `granted`, the verdict, reason, checker detail, skillc's reason lines, witness, one logic block per pack sentence, the step-by-step walk, `ms`. No parameter: the first bundled folder. 400 for an unknown id or a path that is not a folder; 403 for a path in the hosted demo |
+| `GET /api/paper/fig2?grants=<a,b,...>` | | Idea and Text to logic: the skill lines, request sentences and environment (quoted from the paper), the four concepts, and per recorded pack its sentences (each with its formal object, the rules that use it, its sources in the text, whether the figure shows it), the derivations, the verdict (label, reason, checker detail, witness, the monitor's words), the search (each step's world state, guard conjunct by conjunct, new world state; the goal test) and the figure's result; plus the notation, the rules and the execution band. `grants` is a comma-separated list of `python`, `file_read`, `work_write`, `protected_input_write` (default: the paper's three); any other name is 400 |
 | `POST /api/check` | `{"task", "switches": {...}, "refresh": false}` | verdict (`ACHIEVABLE`, `ACHIEVABLE_UNDER_ASSUMPTIONS` or `IMPOSSIBLE`), per-condition status, plan, plan as Controlled English, blockers (root causes first) with fixes and the resolving switch, assumptions, the route graph, the environment cards, the unguarded replay, `ms` |
 | `POST /api/monitor` | `{"task": "building-twin"}` | `left` and `right` line lists (`k`, `text`, `t`, `ms`), every decision, and the summary |
 | `GET /api/real` | | whether real runs are on, why not, the engines and their models |
@@ -350,7 +410,10 @@ the blocker shows the fix the task file declares and marks it "(task)".
 ## Files
 
 * `app.py`: the server and every engine call.
-* `static/index.html`: the page. Inline CSS, JavaScript and SVG; it loads nothing else.
+* `static/index.html`: the page. Inline CSS, JavaScript and SVG, plus the act files in `static/`
+  (`building.*`, `cases.*`, `paper.*`, `formal.*`); it loads nothing from elsewhere.
+* `paper_view.py`, `paper/fig2.json`, `static/paper.js`, `static/paper.css`: the Idea and Text to
+  logic acts (Figures 1 and 2 of the paper).
 * `compaction/share-release-notes.json`: Act 1's example: skill, request, how each need is read,
   the bundled folders, the runtime's tools and the pack (no verdict).
 * `environments/`: the three folders Act 1 reads (`no-mcp`, `team-chat`, `files-and-issues`).

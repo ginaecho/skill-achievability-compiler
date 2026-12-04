@@ -2,12 +2,15 @@
 
 Decided before the agent runs, and held while it runs.
 
-One page, five tabs: Compaction, Building, Real cases, Static check, Runtime monitor. The
-Building act (a building graph drawn as a map, and skillc working out room by room whether every
-room can be set to one temperature) lives in building_view.py and static/building.js; the Real
-cases act registers its own routes under /api/cases. The three acts below are in this file:
+One page, nine tabs: Idea, Text to logic, Rules, Theorems, Building, Real cases, Static check,
+Runtime monitor, Your folders. Idea and Text to logic (Figures 1 and 2 of the paper, the two
+recorded packs parsed and checked now) live in paper_view.py (GET /api/paper/fig2) and
+static/paper.js; Rules and Theorems are drawn by static/formal.js. The Building act (a building
+graph drawn as a map, and skillc working out room by room whether every room can be set to one
+temperature) lives in building_view.py and static/building.js; the Real cases act registers its
+own routes under /api/cases. The three acts below are in this file:
 
-1. **Compaction.** One small fixed example (post a summary of the latest commits to the team
+1. **Compaction** (the "Your folders" tab). One small fixed example (post a summary of the latest commits to the team
    channel): a skill, a request and the pack written from them, checked against a folder on
    this machine. The grants are read there: programs found on PATH and the MCP servers named
    in the folder's own MCP configuration (names only; nothing is started). skillc parses each
@@ -73,6 +76,7 @@ from skillc.tokens import RuntimeModel, estimate_tokens  # noqa: E402
 sys.path.insert(0, str(HERE))
 import building_view  # noqa: E402
 import cases_view  # noqa: E402
+import paper_view  # noqa: E402
 import real_runs  # noqa: E402
 
 TASKS_DIR = HERE / "tasks"
@@ -1337,6 +1341,9 @@ class Handler(BaseHTTPRequestHandler):
         if cases is not None:
             status, ctype, body = cases
             return self._send(status, body=body, ctype=ctype)
+        paper = paper_view.route(path, self.path.partition("?")[2], LOCK)
+        if paper is not None:
+            return self._send(*paper)
         if path == "/api/real":
             return self._json(HTTPStatus.OK, real_status())
         if path == "/api/tasks":

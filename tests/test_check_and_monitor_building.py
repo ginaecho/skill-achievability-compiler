@@ -148,18 +148,20 @@ def test_local_host_check_applies(local):
     assert status == 403 and out["error"] == "answers 127.0.0.1 only"
 
 
-def test_the_page_has_five_tabs_and_links_the_act_files():
+def test_the_page_has_nine_tabs_and_links_the_act_files():
     page = (DEMO / "static" / "index.html").read_text(encoding="utf-8")
-    tabs = ["Compaction", "Building", "Real cases", "Static check", "Runtime monitor"]
-    for i, (name, section) in enumerate(zip(tabs, ["act1", "act-building", "act-cases", "act2",
-                                                   "act3"]), 1):
+    tabs = ["Idea", "Text to logic", "Rules", "Theorems", "Building", "Real cases",
+            "Static check", "Runtime monitor", "Your folders"]
+    sections = ["act-idea", "act-logic", "act-rules", "act-theorems", "act-building",
+                "act-cases", "act2", "act3", "act1"]
+    for i, (name, section) in enumerate(zip(tabs, sections), 1):
         assert f'data-act="{i}" data-section="{section}"><span class="n">{i}</span>{name}<' in page
         assert f'id="{section}"' in page
     assert '<div id="cases-root"></div>' in page and 'href="cases.css"' in page
     assert '<script src="cases.js" defer></script>' in page
     assert '<script src="building.js" defer></script>' in page and 'href="building.css"' in page
     assert "window.SkillcCases) window.SkillcCases.show()" in page
-    assert "Keys: 1 to 5" in page and "deploying a digital twin service" in page
+    assert "Keys: 1 to 9" in page and "deploying a digital twin service" in page
     # the building is drawn from the server's data: no room of a bundled building is named
     js = (DEMO / "static" / "building.js").read_text(encoding="utf-8")
     for name in ("office_a", "vav_lab", "room111", "sp_meeting", "zone_library"):
