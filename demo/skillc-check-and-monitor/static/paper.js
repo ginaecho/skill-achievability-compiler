@@ -874,6 +874,18 @@
     const r = p.recorded;
     if (g.is_recorded) h += `<p class="fg-figcmp ${r.same_verdict ? "ok" : "warn"}">Recorded verdict: <b>${esc(r.verdict)}</b>. ${r.same_verdict ? "The same verdict as computed now." : "Differs from what is computed now."}</p>`;
     else h += `<p class="fg-figcmp warn">The environment differs from the recorded one, so this is not the recorded result. The recorded verdict: <b>${esc(r.verdict)}</b>.</p>`;
+    const re = x.reality;
+    if (re && g.is_recorded && L.pack !== "compare") {
+      h = `<div class="fg-vs"><div class="fg-vs-c"><h4>skillc, before anything runs</h4>${h}</div>
+        <div class="fg-vs-c fg-vs-real"><h4>In reality, without skillc: it got stuck at the same step</h4>
+          <p>${esc(re.runs)}</p>
+          <p class="muted">${esc(re.agent)}</p>
+          <ol class="fg-real-steps">${re.steps.map(t => `<li>${esc(t)}</li>`).join("")}</ol>
+          <p class="fg-real-err"><span class="muted">The system answered:</span> <code>${esc(re.error)}</code></p>
+          <p class="fg-real-say"><span class="muted">The agent's own words:</span> “${esc(re.words)}”</p>
+          <p class="fg-real-ver"><span class="muted">The verifier, which uses no model:</span> <b>${esc(re.verifier)}</b> Goal not achieved.</p>
+          <p class="fg-real-why"><b>Why both agree.</b> ${esc(re.why)}</p></div></div>`;
+    }
     return h;
   }
   function renderSearch() {

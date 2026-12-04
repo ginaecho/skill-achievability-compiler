@@ -292,7 +292,17 @@ def test_the_execution_counts_equal_the_recorded_files(case):
     for v in found:
         models[Path(v).parents[3].name] = models.get(Path(v).parents[3].name, 0) + 1
         passed += bool(json.loads(Path(v).read_text(encoding="utf-8")).get("passed"))
-    assert d["execution"] == {"total": len(found), "achieved": passed, "models": models}
+    counts = {k: v for k, v in d["execution"].items() if k != "reality"}
+    assert counts == {"total": len(found), "achieved": passed, "models": models}
+    # what really happened without skillc: the quoted error and words are in the recorded files
+    real = d["execution"]["reality"]
+    runs = {str(Path(v).parent) for v in found}
+    tools = "".join(Path(r, "tools.jsonl").read_text(encoding="utf-8") for r in runs
+                    if Path(r, "tools.jsonl").exists())
+    replies = "".join(Path(r, "reply.txt").read_text(encoding="utf-8") for r in runs
+                      if Path(r, "reply.txt").exists())
+    assert real["error"].split("] ", 1)[-1] in tools
+    assert real["words"] in replies
 
 
 def test_the_input_file_marks_what_the_request_refers_to(local):
