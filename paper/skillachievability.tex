@@ -2591,10 +2591,40 @@ $\mathit{abs}(C,A)$ for ``$A$ represents $C$'' and require:
 When $\mathit{abs}$ is the graph of a function the two conditions reduce to
 the familiar functional form, mechanized as the special case
 \id{refutation\_sound\_fun\_is\_rel}.\egc
+These definitions set up two systems. The \emph{concrete} system is the real
+one: a concrete configuration $C$ is a protocol state together with an exact
+world state, with a definite value for every number, such as
+$\mathit{fare}=420$. The \emph{abstract} system is what the checker explores:
+an abstract configuration $A$ keeps the protocol state and the facts, but it
+replaces the exact numbers by a condition on them, such as
+$\mathit{fare}\ge 300$. One abstract configuration therefore stands for many
+concrete ones. $\mathit{abs}(C,A)$ reads \emph{$A$ represents $C$}. The arrow
+with a hat, $\hat\reach$, is one step of the abstract system, that is, one
+step of the checker's search; $\hat\goal(A)$ says that the checker counts $A$
+as a goal state. The two requirements then read as follows.
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item \textsc{step-sim}: every real step can be followed by the search. If the
+real system goes from $C$ to $C'$, and $A$ represents $C$, then the search has
+a step from $A$ to some $A'$ that represents $C'$.
+\item \textsc{goal-sim}: the search does not overlook a goal. If the goal
+holds in $C$, and $A$ represents $C$, then the checker counts $A$ as a goal
+state.
+\end{itemize}
+The results below rest on these two requirements.
 \begin{lemma}[Transport]\label{lem:transport}
 If $C_0\reachs C$ \bgc and $\mathit{abs}(C_0,A_0)$, then there is an $A$ with
 $A_0\,\hat\reach^{*}\,A$ and $\mathit{abs}(C,A)$\egc.
 \end{lemma}
+\noindent The lemma says: \emph{the search can follow every real run, however
+long it is}. If the real system can go from $C_0$ to $C$ in some number of
+steps, and the search starts at an $A_0$ that represents $C_0$, then the
+search can reach some $A$ that represents $C$. \textsc{step-sim} says this for
+one step; the lemma repeats it along the whole run. The name \emph{transport}
+means that a real run is carried over to the abstract system.
+\emph{Example:} the real run is
+$\mathsf{search}\cdot\mathsf{hold}\cdot\mathsf{pay}$ with
+$\mathit{fare}=420$. The search has a path with the same three tools, through
+abstract states that say $\mathit{fare}\ge 300$.
 \begin{proof}
 By induction on the reflexive-transitive closure. The empty run is reflexivity
 \bgc with $A=A_0$\egc.
@@ -2655,6 +2685,22 @@ If the abstract system has no reachable goal state from
 reaches $\gphi$. Hence an \emph{impossible} verdict is never wrong relative to
 the pack, provided \textsc{step-sim} and \textsc{goal-sim} hold.
 \end{theorem}
+\noindent The theorem says: \emph{if the checker's search finds no goal
+state, then no real run of the pack reaches the goal}. This is why a verdict
+of \emph{impossible} can be trusted. The reason is the lemma above: if some
+real run reached the goal, the search could follow that run and would arrive
+at an abstract state that represents its end; by \textsc{goal-sim}, the
+checker would count that state as a goal state. So a search that finds no
+goal state proves that there is no such real run. Two limits are part of the
+statement. \emph{Relative to the pack}: the theorem is about the runs that
+the pack describes; it does not say that the pack describes the skill
+correctly. \emph{Provided the two requirements hold}:
+Lemma~\ref{lem:inst} below shows that they hold for the checker's
+abstraction. \emph{Example:} in environment $A$ of
+Section~\ref{sec:overview} there is no $\mathsf{email}$ tool. The search
+visits every state that the three tools can produce and finds none with
+$\mathsf{confirmation\_sent}$. The theorem then says that no real run with
+these three tools sends the confirmation.
 \begin{proof}
 We prove the contrapositive: if \emph{some} declared run reaches the goal, then
 the abstract system reaches an abstract goal state. Suppose
@@ -2687,6 +2733,29 @@ $\hat\goal(G,\langle B,\psi\rangle)$ hold when $\goal$ holds at control $G$ and
 $\psi\wedge\gphi$ is satisfiable under $B$. Then \textsc{step-sim} and
 \textsc{goal-sim} hold, and the widening $\psi\mapsto\top$ preserves both.
 \end{lemma}
+\noindent The lemma says: \emph{the abstraction that the checker really uses
+meets the two requirements}, so Theorem~\ref{thm:ref} applies to it. It
+describes that abstraction in three parts.
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item \emph{What an abstract state is.} The facts $B$ are kept exactly. The
+numbers $N$ are replaced by a formula $\psi$, the \emph{accumulated
+constraint}: everything that the search knows about the numbers so far. The
+abstract state represents every real state whose numbers satisfy $\psi$
+($N\vDash\psi$). For example, $\psi$ can be
+$\mathit{fare}\ge 300\wedge\mathit{budget}=500$.
+\item \emph{What an abstract step is.} The facts change as in the real step.
+The formula $\psi$ is replaced by the \emph{strongest postcondition}: the
+most exact formula that is true of the numbers after the step, given that
+$\psi$ was true before.
+\item \emph{What an abstract goal state is.} A state where the goal can still
+be true: $\psi\wedge\gphi$ is satisfiable.
+\end{itemize}
+\emph{Widening} $\psi\mapsto\top$ means that the search forgets everything it
+knows about the numbers and continues with $\top$, \emph{anything is
+possible}. The search does this on a loop of the protocol, so that it does
+not run for ever. The lemma says that this is still safe: a state with $\top$
+represents more real states, never fewer, so the search can still follow
+every real run.
 \begin{proof}
 \textsc{goal-sim}: if $\langle B,N\rangle\vDash\gphi$ and $N\vDash\psi$, then
 $N$ itself witnesses satisfiability of $\psi\wedge\gphi$ under $B$.
@@ -2715,6 +2784,18 @@ If a \emph{coarser} over-approximation (more edges) cannot reach the goal, neith
 can any finer system. Hence coarsening $\alpha$ to tolerate more detail never
 produces a false refutation.
 \end{theorem}
+\noindent The theorem says: \emph{looking at less detail never produces a
+wrong \emph{impossible}}. A \emph{coarser} system tells fewer things apart, so
+it allows more steps than a \emph{finer} system. If even the coarser system
+cannot reach the goal, the finer one, which has fewer steps, cannot reach it
+either. So the abstraction $\alpha$ can be made coarser, to tolerate more
+variation in the messages, and every \emph{impossible} verdict stays correct.
+The cost is on the other side: a coarser system may answer \emph{achievable}
+more often (Proposition~\ref{prop:inc}). \emph{Example:} a fine $\alpha$
+keeps the labels $\mathsf{booked\_economy}$ and $\mathsf{booked\_business}$
+apart; a coarse $\alpha$ gives both the label $\mathsf{booked}$. If no run
+reaches the goal when both count as $\mathsf{booked}$, then no run reaches it
+when they are kept apart.
 \begin{proof}
 Let $\reach_{\mathrm{fine}}$ and $\reach_{\mathrm{coarse}}$ be the two abstract
 step relations, with the coarsening an \emph{over}-approximation: every fine step
@@ -2733,6 +2814,15 @@ is preserved. Mechanized as \id{tolerance\_sound}, axiom-free.
 If $\Gamma\subseteq\Gamma'$ and $\Gamma$ reaches $\gphi$, then $\Gamma'$ reaches
 $\gphi$. Granting tools never makes an achievable goal impossible.
 \end{theorem}
+\noindent The theorem says: \emph{more tools never hurt}. $\Gamma\subseteq
+\Gamma'$ reads: $\Gamma'$ has every tool of $\Gamma$, with the same guard and
+effect, and possibly more tools. If the goal is achievable with $\Gamma$, the
+run that reaches it uses only tools of $\Gamma$, and all of them are also in
+$\Gamma'$. So the same run reaches the goal with $\Gamma'$. \emph{Example:}
+the goal $\mathsf{booked}$ is achievable with
+$\{\mathsf{search},\mathsf{filter},\mathsf{book}\}$. It stays achievable when
+$\mathsf{email}$ is added. The theorem does not say the reverse: removing a
+tool can make a goal impossible.
 \begin{proof}
 Enlarging the capability context only \emph{adds} guarded effects: since
 $\Gamma\subseteq\Gamma'$, every capability firing available under $\Gamma$ is
@@ -2846,6 +2936,22 @@ If $G\vdash(\MM;W)$, then $\prt G=\prt\MM$.
 Both follow by induction on the transition or typing derivation, respectively;
 they are the capability-membership and participant invariants used in the
 interleaving cases below.
+\noindent Lemma~\ref{lem:res-cap} says: \emph{a protocol only makes steps
+that it contains}. $\cp G$ is the set of all steps that are written
+somewhere in $G$. If $G$ makes the step $\Lambda$, then $\Lambda$ is one of
+them. \emph{Example:} $G=\mathsf{search}@\mathsf{booker}.\
+\mathsf{log}@\mathsf{auditor}.\ \End$ has
+$\cp G=\{\mathsf{search}@\mathsf{booker},\mathsf{log}@\mathsf{auditor}\}$.
+Its possible steps are these two and no other.
+
+\noindent Lemma~\ref{lem:parts} says: \emph{the roles that the protocol still
+mentions are exactly the roles that are still running}. If the session $\MM$
+follows the protocol $G$, then $\prt G$, the roles named in $G$, and
+$\prt\MM$, the roles of $\MM$ that still have something to do, are the same
+set. \emph{Example:} if $G$ names the planner and the booker, then exactly
+these two roles are still active in the session. There is no third role that
+the protocol has forgotten, and no role of the protocol that is missing in
+the session.
 \begin{theorem}[Subject reduction]\label{thm:sr}
 If $G\vdash(\MM;W)$ and $(\MM,W)\xrightarrow{\ \Lambda\ }(\MM',W')$, then
 $(G,W)\reach_{\!\Lambda}(G',W')$ for some $G'$ with $G'\vdash(\MM';W')$.
@@ -2855,6 +2961,29 @@ If $G\vdash(\MM;W)$ and $(G,W)\reach_{\!\Lambda}(G',W')$, then
 $(\MM,W)\xrightarrow{\ \Lambda\ }(\MM',W')$ for some $\MM'$ \bmr and $W'$ \emr with
 $G'\vdash(\MM';W')$.
 \end{theorem}
+\noindent These two theorems say that a session that follows a protocol moves
+\emph{together} with it, in both directions.
+
+\noindent Theorem~\ref{thm:sr} (subject reduction) says: \emph{the session
+never does anything that the protocol does not allow}. Suppose that the
+session $\MM$ follows the protocol $G$, and that the session makes a step
+$\Lambda$ and becomes $\MM'$. Then the protocol can make the same step
+$\Lambda$ and becomes some $G'$, and the new session $\MM'$ follows the new
+protocol $G'$. So the property \emph{follows the protocol} is kept after
+every step, and therefore during the whole run. \emph{Example:} the protocol
+says that the booker searches and then books. If the booker's process makes
+the step $\mathsf{search}@\mathsf{booker}$, the protocol makes the same step,
+and what is left of the process, the booking, follows what is left of the
+protocol.
+
+\noindent Theorem~\ref{thm:sf} (session fidelity) is the other direction:
+\emph{the session can do everything that the protocol prescribes}. Suppose
+that the session $\MM$ follows the protocol $G$, and that the protocol can
+make a step $\Lambda$. Then the session can make this step too, and
+afterwards it still follows the protocol. So a session that follows a
+protocol does not get stuck while the protocol still has a step to make. This
+excludes the deadlock of Section~\ref{sec:introduction}, where the planner
+and the worker each wait for a message from the other.
 We prove both by induction on the typing derivation $G\vdash(\MM;W)$, with a
 case analysis on the transition; the one auxiliary fact used throughout is that
 typing respects pointwise-equal sessions (\id{ctypes\_ext}), which lets the
@@ -2978,6 +3107,18 @@ witnessing abstract path can be spurious when $\alpha$ collapses a distinction
 that mattered. The system is \emph{sound for \ding{55} and incomplete for
 \ding{51}}.
 \end{proposition}
+\noindent The proposition says: \emph{a verdict of \emph{achievable} can be
+wrong}. The checker answers \emph{achievable} when its search finds a path to
+the goal. This path is a path of the abstract system. Because the abstract
+system ignores some detail, the path may use a step that no real execution
+can make; such a path is called \emph{spurious}. The last sentence states the
+two sides: \ding{55} (\emph{impossible}) is \emph{sound}, that is, never
+wrong for the pack; \ding{51} (\emph{achievable}) is \emph{incomplete}, that
+is, it does not promise that a real run succeeds. \emph{Example:} the pack
+says that $\mathsf{search}$ returns a fare of at least 300, and the search
+finds a path with a fare of 420 and a budget of 500. In the real run the only
+fare on sale is 800, and the payment fails. The checker answered
+\emph{achievable}, and no real run reaches the goal.
 This is the price of decidable, tolerant over-approximation; tightening $\alpha$
 trades tolerance for precision. The residue is confined to two edges, motivating
 the layered architecture:
@@ -3000,6 +3141,28 @@ $\Gamma;G\achinit\gphi$ its \textsc{impossible} answer is sound
 (Theorem~\ref{thm:ref} with Lemma~\ref{lem:inst}) and its \textsc{achievable}
 answer may be spurious (Proposition~\ref{prop:inc}).
 \end{theorem}\egc
+\noindent The theorem says: \emph{under four conditions the search always
+stops, and it stops with an answer}. The conditions are:
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item \emph{finitely many roles, static topology}: the set of roles is fixed
+before the run, and no role is added during it;
+\item \emph{regular global types}: a protocol may loop, but it has only
+finitely many different parts;
+\item \emph{decidable state logic}: every question about a formula has an
+answer that a program can compute (Section~\ref{sec:state-logic});
+\item \emph{$\mathcal L$-definable effects}: the effect of every tool can be
+written in that logic.
+\end{itemize}
+\emph{Widened} names the step that makes the search stop: when the search
+comes back to a part of the protocol that it has already visited, it forgets
+what it knows about the numbers (Lemma~\ref{lem:inst}). After that there are
+only finitely many different states to visit, so the search ends. The theorem
+then repeats what each answer is worth: \emph{impossible} is sound
+(Theorem~\ref{thm:ref}), and \emph{achievable} can be spurious
+(Proposition~\ref{prop:inc}). \emph{Example:} a protocol that books again and
+again in a loop, and lowers the budget each time, has infinitely many
+different values of the budget. Without widening the search would never end.
+With widening it visits the loop once more with \emph{any budget} and stops.
 \begin{proof}
 The pack-level achievability judgment $\Gamma;G\achinit\gphi$
 (Section~\ref{sec:semantics}) is an existential reachability query over
@@ -3059,6 +3222,19 @@ With an unbounded role population and dynamic channels, achievability in $G^+$
 is undecidable\bgc\ --- and no widening restores termination, since the
 reachable control space itself becomes infinite\egc.
 \end{proposition}
+\noindent The proposition says: \emph{if a protocol may add new roles while
+it runs, without a bound on their number, then no program can decide
+achievability for every pack}. \emph{Undecidable} means exactly this: every
+program that tries either gives a wrong answer for some pack or does not stop
+for some pack. $G^+$ is the grammar of global types with one more form,
+$\mathsf{add}\ \mathsf r.\,G$: \emph{add a new role $\mathsf r$, then
+continue as $G$}. The last clause says that widening does not help here.
+Widening forgets numbers, but the problem is now the unbounded number of
+roles, and that cannot be forgotten. This is the limit of
+Theorem~\ref{thm:dec}: its first condition, a fixed set of roles, cannot be
+dropped. \emph{Example:} a planner that starts a new helper agent for every
+task that it finds, with no limit on the number of tasks, is outside the
+fragment. For such a pack the implementation answers \textsc{Unknown}.
 \begin{proof}[Proof sketch]
 By reduction from the control-state reachability problem for communicating
 finite-state machines (CFSMs), which is undecidable~\cite{bz}. Fix a CFSM instance:
@@ -3120,6 +3296,23 @@ intent fidelity & top edge, synthesis & one human checkpoint\\
 \bottomrule
 \end{tabular}
 \end{center}
+\noindent The corollary says: \emph{the question ``will the goal be
+achieved?'' is four separate questions, and each one is answered in a
+different place}. One row of the table is one question.
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item \emph{Goal achievability}: can the goal be reached at all? The checker
+of this paper answers it before execution, without a model.
+\item \emph{Per-step safety}: is every single step allowed? This is a
+different question, because it is about \emph{all} steps ($\Box$) and not
+about \emph{some} run ($\Diamond$). It is future work.
+\item \emph{Payload faithfulness}: does a tool really do what the pack says?
+Only a check at run time can answer this. It is future work.
+\item \emph{Intent fidelity}: does the pack say what the user meant? No
+program can answer this; a person reviews the pack once.
+\end{itemize}
+\emph{Disjoint substrates} means that the four questions are handled by
+different mechanisms that do not overlap. So a verdict of the checker answers
+the first question only.
 
 \subsection{Verifiable feedback beyond a scalar reward}
 The verdict is a heterogeneous verification signal rather than a scalar score.
