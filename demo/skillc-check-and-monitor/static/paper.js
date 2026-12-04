@@ -184,15 +184,6 @@
     ideaRoot.innerHTML = `
     <div class="fg-idea">
       <div class="card fg-bar">
-        <div class="fg-ctl" role="group" aria-label="Play the pipeline">
-          <button class="btn small" type="button" data-i="play">${icon("g-play", 15)}<span>Play</span></button>
-          <button class="btn small ghost" type="button" data-i="step">Step</button>
-          <button class="btn small ghost" type="button" data-i="reset">Reset</button>
-        </div>
-        <div class="seg small" role="group" aria-label="Which recorded pack flows through">
-          <button type="button" data-scn="a" aria-pressed="true">Pack (a)</button>
-          <button type="button" data-scn="b" aria-pressed="false">Pack (b)</button>
-        </div>
         <button class="btn small" type="button" data-goto="act-logic">See how the text becomes logic →</button>
       </div>
       <div class="fg-idea-main">
@@ -201,7 +192,7 @@
           <p class="fg-hint">Press a block to open its explanation.</p>
           <div class="fg-explain" id="fg-explain" aria-live="polite"></div>
         </div>
-        <aside class="card fg-side" aria-live="polite"><h2>What exists at this moment</h2><div id="fg-side"></div></aside>
+        <aside class="card fg-side" aria-live="polite"><h2>Why a gate before execution</h2><div id="fg-side"></div></aside>
       </div>
     </div>`;
     ideaRoot.addEventListener("click", ev => {
@@ -341,8 +332,13 @@
     if (k < 0) {
       const pa = packOf("a"), pb = packOf("b");
       const ends = q => `<b class="${verdictTone(q.verdict.label)}-t">${esc(q.verdict.label.toLowerCase())}</b>`;
-      el.innerHTML = `<p class="muted">Press Play or Step. A token carries one task through the pipeline: the skill <code>${esc(d.skill.name)}</code> and a request to ${esc(d.summary)}.</p>
-        <p class="muted">Pack (a) ends in ${ends(pa)}.${pb ? ` Pack (b) ends in ${ends(pb)}${pb.verdict.label === "ACHIEVABLE" ? ": a miss" : ""}.` : ""}</p>`;
+      el.innerHTML = `<p><b>The question.</b> A skill, a specification or a policy tells an agent how to do a task. How does one know that these rules are logically sound: that following them can really complete a request, in the environment the agent runs in?</p>
+        <ul class="fg-why">
+          <li><b>The rules are prose.</b> Nobody proves that the steps fit together, or that the environment has the tools and permissions the steps need.</li>
+          <li><b>Today the only test is to run the agent.</b> A plan that cannot work is found late: after tokens are spent and actions are taken, sometimes with changes half done.</li>
+          <li><b>skillc asks before anything runs.</b> A model rewrites the text as a small formal pack. A checker with no model decides whether the goal can be reached with the tools and permissions that exist.</li>
+          <li><b>The answer is backed by proofs.</b> When the checker says impossible, that is proved correct for the pack. The model's translation is the untrusted part, so the pack is shown and can be inspected.</li>
+        </ul>`;
       return;
     }
     const st = STAGES[k];
@@ -1135,7 +1131,7 @@
     else { if (!L.built) buildLogic(); else requestAnimationFrame(drawLinks); }
   }
   function togglePlay(which) {
-    if (which === "idea") { if (I.built) playIdea(); }
+    if (which === "idea") { /* the idea tab has no play control */ }
     else if (L.built) playLogic();
   }
   window.SkillcPaper = {show, togglePlay};
