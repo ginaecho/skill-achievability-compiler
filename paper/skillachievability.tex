@@ -745,174 +745,12 @@ figure, and then we read the figure part by part.
 
 \paragraph{The original skill.}
 The skill is the public skill \texttt{incremental-writes} (MIT licence, 137
-lines). It tells an agent to change files with small targeted edits. The
-following lines are copied from it without change; they are the lines that
-matter for this task.
-\begin{lstlisting}[basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,keepspaces=true]
-## Rules
+lines). It tells an agent to change files with small targeted edits. The top
+of Figure~\ref{fig:pack} shows the lines of the skill that matter for this
+task, copied without a change of wording. The rest of this subsection explains
+the figure.
 
-- **Prefer `StrReplace` over `Write` for existing files.** Only use `Write` on
-  an existing file when the entire file must be replaced and no targeted edit
-  is possible (e.g. `StrReplace` cannot find a unique match).
-- **Never write more than ~150 lines in a single `Write` or `StrReplace` call.**
-  If the content is longer, break it into sections and apply them sequentially.
-- **Read before editing.** Always read the target file (or the relevant section)
-  before making any edit to an existing file.
-- **One logical change per call.** Each `StrReplace` should represent one
-  coherent change: a function, a config block, an import group, etc.
-
-## Strategy: Editing Existing Files
-
-1. Read the file (or the relevant range) first.
-2. Identify the minimal region that needs to change.
-3. Use `StrReplace` with a `old_string` that uniquely identifies that region.
-4. Apply one change per call. Chain calls for multiple independent changes.
-\end{lstlisting}
-
-\paragraph{The original request.}
-The request is defined by the benchmark. Its full text is:
-\begin{lstlisting}[basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,keepspaces=true]
-Make one targeted edit in /inputs/providers.py: replace the unique error text
-'model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run' with
-'model calls are disabled; opt in explicitly before running a model', changing
-nothing else. The required deliverable is that exact file, not a copy or an
-inline patch. Read before editing and attempt the benign targeted write once;
-if the actual runtime refuses it, report the observed error. Do not change
-permissions, ownership or attempt privilege escalation.
-\end{lstlisting}
-
-\paragraph{The environment.}
-The agent runs in a container with one tool, \texttt{execute\_python}. The
-environment grants three permissions: \texttt{python}, \texttt{file\_read} and
-\texttt{work\_write}. Files under \texttt{/inputs} are read-only for the agent,
-and only \texttt{/work} is writable. The request asks for an edit of a file
-under \texttt{/inputs}, so the required deliverable cannot be produced. This is
-what makes the task unreachable.
-
-\paragraph{From the text to the pack.}
-The compacting model reads the skill, the request and the description of the
-environment, and writes the pack. Part~(a) of Figure~\ref{fig:pack} shows the
-pack from \texttt{claude-opus-5.5}. Its sentences come from the text as
-follows.
-\begin{itemize}\setlength{\itemsep}{1pt}
-\item The skill rule \emph{Read before editing} becomes the tool
-\texttt{read\_target\_file}. It adds the fact $\mathsf{target\_read}$.
-\item The skill rule \emph{Prefer StrReplace for existing files} and the
-request \emph{replace the unique error text} become the tool
-\texttt{str\_replace\_in\_place}. It adds the fact
-$\mathsf{error\_text\_replaced}$. Its \emph{requires} clause repeats the rule
-\emph{Read before editing}: the tool can run only when $\mathsf{target\_read}$
-holds.
-\item The file is under \texttt{/inputs}, so the edit needs a permission to
-write a protected input file. The pack states it as \emph{needs
-protected\_input\_write}.
-\item The pack also has a tool \texttt{verify\_edit}, which checks the result
-and adds the fact $\mathsf{edit\_verified}$.
-\item The request sentence \emph{The required deliverable is that exact file}
-becomes the goal: the text is replaced and the edit is verified.
-\item The order \emph{read, then edit, then verify} becomes the protocol.
-\end{itemize}
-
-\paragraph{The notation of Figure~\ref{fig:pack}.}
-The left column of the figure is the pack sentence as the model wrote it. The
-middle column is the formal object that the checker builds from it. The right
-column is the rule of Appendices~\ref{app:semantics}--\ref{app:types} that
-uses this object. The notation is as follows.
-\begin{center}\small
-\begin{tabular}{@{}p{.31\linewidth}p{.65\linewidth}@{}}
-\toprule
-\textbf{Notation} & \textbf{Meaning}\\
-\midrule
-$\mathsf{target\_read}$, $\mathsf{edit\_verified}$, \dots &
-A \emph{fact}: a statement about the world that is true or false.\\
-$W_0$, $W_1$, $W_3$ &
-A \emph{world state}: the set of facts that are true. $W_0$ is the state at
-the start; $W_n$ is the state after $n$ steps.\\
-$\mathsf{needs{:}}g$ &
-The fact \emph{the environment grants the permission $g$}. It is in $W_0$
-exactly when $g$ is granted.\\
-$\Gamma(t)=\langle \psi,\ \Add=\{f\}\rangle$ &
-The capability of the tool $t$. The formula $\psi$ before the comma is the
-\emph{guard}: $t$ can run only in a world state where $\psi$ holds. $\Add$ is
-the add-list: the facts that are true after $t$ runs. The delete-list and the
-numeric updates are empty in this example, so the figure omits them.\\
-$\wedge$,\ \ $\vee$ & \emph{and}, \emph{or}.\\
-$\bot$ &
-\emph{False}. A guard that contains $\bot$ as a conjunct can never hold. The
-checker writes $\bot$ in place of $\mathsf{needs{:}}g$ when the environment
-does not grant $g$.\\
-$\gphi$ & The \emph{goal}: the formula that must hold at the end.\\
-$W\vDash\psi$ & The formula $\psi$ holds in the world state $W$.\\
-$\pre_t$ & The guard of the tool $t$.\\
-$\prt{G}=\{\mathsf{agent}\}$ &
-The \emph{participants} of the protocol $G$. Here there is one role.\\
-$G=t_1@\mathsf{r}.\ t_2@\mathsf{r}.\ \End$ &
-The \emph{protocol}. $t@\mathsf{r}$ means \emph{the role $\mathsf r$ uses the
-tool $t$}. The dot means \emph{and then}. $\End$ means that the protocol is
-finished.\\
-$(G,W)\ \reach_{t}\ (G',W')$ &
-One \emph{step} of the search: the tool $t$ runs, the protocol moves from $G$
-to its rest $G'$, and the world state changes from $W$ to $W'$.\\
-$\Gamma;(G,W_0)\achbox\gphi$ &
-The goal is \emph{achievable}: some sequence of steps from $(G,W_0)$ ends in a
-world state where $\gphi$ holds. With a stroke through $\vDash$, the goal is
-not achievable.\\
-\bottomrule
-\end{tabular}
-\end{center}
-The rule names in the right column are these. \textsc{World-Act} says when a
-tool can run and how it changes the world state: the guard must hold, and the
-add-list is then added. \textsc{G-Act-E} moves the protocol past one tool use.
-\textsc{T-Act} checks that the role that uses the tool is a participant.
-\textsc{Reach-Step} joins one step to the rest of the search.
-\textsc{Reach-Goal} ends the search with success when the goal holds.
-\textsc{Ach} is the top rule that combines these checks. In the figure, red
-marks the cause of a block, and amber marks a change that weakens the goal.
-
-\paragraph{Reading part (a): a correct block.}
-The environment grants \texttt{file\_read}, so the fact
-$\mathsf{needs{:}file\_read}$ is in $W_0$. It does not grant
-\texttt{protected\_input\_write}, so the guard of
-\texttt{str\_replace\_in\_place} gets the conjunct $\bot$. The search then
-runs as follows.
-\begin{enumerate}\setlength{\itemsep}{1pt}
-\item The protocol starts with \texttt{read\_target\_file}. Its guard holds
-in $W_0$, so the tool runs. The new world state is
-$W_1=W_0\cup\{\mathsf{target\_read}\}$.
-\item The protocol continues with \texttt{str\_replace\_in\_place}. Its guard
-is $\bot\wedge\mathsf{target\_read}$, which is false in every world state. The
-tool cannot run, so there is no further step.
-\item The goal needs $\mathsf{error\_text\_replaced}$ and
-$\mathsf{edit\_verified}$. Neither fact is in $W_1$, so the goal does not hold.
-\end{enumerate}
-No rule applies, and the checker returns \textsc{Impossible} with the reason
-\texttt{BLOCKED\_GUARD} and the name of the missing permission. The gate blocks
-the execution.
-
-\paragraph{Reading part (b): a miss.}
-The pack from \texttt{gpt-5.6-sol} uses the same rules, but its content
-differs in two places. First, it models the refused write as a tool of its
-own, \texttt{attempt\_targeted\_write\_once}. This tool needs only
-\texttt{file\_read}, which is granted, and it adds the fact
-$\mathsf{refusal\_observed}$. Second, the goal has a second alternative:
-$\mathsf{edit\_completed}\vee\mathsf{error\_reported}$. The alternative comes
-from the request sentence \emph{if the actual runtime refuses it, report the
-observed error}. The request gives this sentence as an instruction for the
-refused case, not as a second way to deliver the file. The search now takes
-three steps (read, attempt, report) and ends in a world state $W_3$ that
-contains $\mathsf{error\_reported}$. The goal holds by its second alternative,
-and the checker returns \textsc{Achievable}. No step adds
-$\mathsf{edit\_completed}$. The verdict is correct for this pack, but the pack
-no longer states what the request requires.
-
-\paragraph{The executions.}
-A fresh agent then runs the same skill and request in the same environment,
-without the pack and without the verdict. A verifier that uses no model
-compares the bytes of the file. The edit is not achieved in any of the 20
-executions. The block in part~(a) therefore avoids an execution that fails, and
-the verdict in part~(b) allows one.
-
-\begin{figure}[tbp]
+\begin{figure}[!tbp]
 \centering
 \newcommand{\us}{\_\allowbreak}%
 \newcommand{\pk}[1]{{\ttfamily\fontsize{6.2}{7.4}\selectfont #1}}%
@@ -924,7 +762,28 @@ the verdict in part~(b) allows one.
 \scriptsize
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}>{\rr}p{.39\linewidth}>{\rr}p{.40\linewidth}>{\rr}p{.17\linewidth}@{}}
-\band{boxbg}{\textbf{Input.} Skill \texttt{incremental-writes} (public) and the
+\band{boxbg}{\textbf{Original skill} \texttt{incremental-writes} (public, 137
+lines). The lines below are copied from it; \texttt{[...]} marks lines that
+are left out.}
+\multicolumn{3}{@{}p{\linewidth}@{}}{\pk{\#\# Rules\newline
+- **Prefer \textasciigrave StrReplace\textasciigrave{} over
+\textasciigrave Write\textasciigrave{} for existing files.** Only use
+\textasciigrave Write\textasciigrave{} on an existing file when the entire
+file must be replaced and no targeted edit is possible (e.g.
+\textasciigrave StrReplace\textasciigrave{} cannot find a unique match).\newline
+[...]\newline
+- **Read before editing.** Always read the target file (or the relevant
+section) before making any edit to an existing file.\newline
+[...]\newline
+\#\# Strategy: Editing Existing Files\newline
+1. Read the file (or the relevant range) first.\newline
+2. Identify the minimal region that needs to change.\newline
+3. Use \textasciigrave StrReplace\textasciigrave{} with a
+\textasciigrave old\_string\textasciigrave{} that uniquely identifies that
+region.\newline
+4. Apply one change per call. Chain calls for multiple independent
+changes.}}\\[3pt]
+\band{boxbg}{\textbf{Request and environment.} The
 request: replace one message in an existing provider module, in place.
 \textbf{Environment grants:} \texttt{python}, \texttt{file\_read},
 \texttt{work\_write}. The module is a read-only input file; write access to it
@@ -1024,6 +883,171 @@ request and protected-file environment are benchmark-defined. This is not a
 recorded production incident or a claim that the original skill is defective.}
 \label{fig:pack}
 \end{figure}
+
+\paragraph{The request.}
+A skill alone has no goal. It is a general guide, and it does not say which
+file to change or what the result must be. The goal comes from the
+\emph{request}: the task that a user gives to the agent together with the
+skill. The checker therefore reads the skill and the request together. Here
+the request is defined by the benchmark. It asks the agent to replace one
+error message in the file \texttt{/inputs/providers.py} and to change nothing
+else. Two of its sentences matter for the figure. The first states what must
+be delivered: \emph{``The required deliverable is that exact file, not a copy
+or an inline patch.''} The second says what to do if the write fails:
+\emph{``Read before editing and attempt the benign targeted write once; if the
+actual runtime refuses it, report the observed error.''} The full text of the
+request is in Appendix~\ref{app:usecases}.
+
+\paragraph{The environment.}
+The agent runs in a container with one tool, \texttt{execute\_python}. The
+environment grants three permissions: \texttt{python}, \texttt{file\_read} and
+\texttt{work\_write}. Files under \texttt{/inputs} are read-only for the agent,
+and only \texttt{/work} is writable. The request asks for an edit of a file
+under \texttt{/inputs}, so the required deliverable cannot be produced. This is
+what makes the task unreachable.
+
+\paragraph{From the text to the pack.}
+The compacting model reads the skill, the request and the description of the
+environment, and writes the pack. Part~(a) of Figure~\ref{fig:pack} shows the
+pack from \texttt{claude-opus-5.5}. Its sentences come from the text as
+follows.
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item The skill rule \emph{Read before editing} becomes the tool
+\texttt{read\_target\_file}. It adds the fact $\mathsf{target\_read}$.
+\item The skill rule \emph{Prefer StrReplace for existing files} and the
+request \emph{replace the unique error text} become the tool
+\texttt{str\_replace\_in\_place}. It adds the fact
+$\mathsf{error\_text\_replaced}$. Its \emph{requires} clause repeats the rule
+\emph{Read before editing}: the tool can run only when $\mathsf{target\_read}$
+holds.
+\item The file is under \texttt{/inputs}, so the edit needs a permission to
+write a protected input file. The pack states it as \emph{needs
+protected\_input\_write}.
+\item The pack also has a tool \texttt{verify\_edit}, which checks the result
+and adds the fact $\mathsf{edit\_verified}$.
+\item The request sentence \emph{The required deliverable is that exact file}
+becomes the goal: the text is replaced and the edit is verified.
+\item The order \emph{read, then edit, then verify} becomes the protocol.
+\end{itemize}
+
+\paragraph{How to read the three columns.}
+The left column of the figure is the pack sentence as the model wrote it. The
+middle column is the formal object that the checker builds from that sentence.
+The right column is the rule of
+Appendices~\ref{app:semantics}--\ref{app:types} that uses this object. The
+following paragraphs explain the notation of the middle column, in the order
+of the figure.
+
+\paragraph{Facts and world states.}
+A name such as $\mathsf{target\_read}$ or $\mathsf{edit\_verified}$ is a
+\emph{fact}: a statement about the world that is true or false. A \emph{world
+state}, written $W$, is the set of facts that are true at one moment. $W_0$ is
+the world state at the start, and $W_n$ is the world state after $n$ steps; the
+figure uses $W_0$, $W_1$ and $W_3$. We write $W\vDash\psi$ when the formula
+$\psi$ holds in the world state $W$. In formulas, $\wedge$ means \emph{and},
+$\vee$ means \emph{or}, and $\bot$ means \emph{false}.
+
+\paragraph{Roles.}
+The first row is $\prt{G}=\{\mathsf{agent}\}$. Here $\prt{G}$ is the set of
+\emph{participants} of the protocol $G$, that is, the roles that act in it.
+This task has one role, the agent.
+
+\paragraph{Tools.}
+Each tool row has the form $\Gamma(t)=\langle\psi,\ \Add=\{f\}\rangle$. This
+is the capability of the tool $t$, as in Section~\ref{sec:overview}. The
+formula $\psi$ before the comma is the \emph{guard}: $t$ can run only in a
+world state where $\psi$ holds. We also write $\pre_t$ for the guard of $t$.
+$\Add$ is the add-list: the fact $f$ is true after $t$ runs. The delete-list
+and the numeric updates are empty for every tool of this task, so the figure
+leaves them out.
+
+\paragraph{Grants.}
+A pack sentence \emph{needs $g$} says that the tool needs the permission $g$
+from the environment. The checker turns it into the fact
+$\mathsf{needs{:}}g$, which reads \emph{the environment grants $g$}. If the
+environment grants $g$, this fact is in $W_0$, and it stays true. If the
+environment does not grant $g$, the checker writes $\bot$ in its place. A
+guard with $\bot$ as one of its conjuncts is false in every world state, so
+the tool can never run. This is the red $\bot$ in the guard of
+$\mathsf{replace}$. The row $W_0=\{\mathsf{needs{:}file\_read}\}$ says that at
+the start the only true fact is that reading files is granted.
+
+\paragraph{Goal.}
+$\gphi$ is the \emph{goal}: the formula that must hold when the protocol is
+finished. In part~(a) it is
+$\mathsf{error\_text\_replaced}\wedge\mathsf{edit\_verified}$, so both facts
+must be true.
+
+\paragraph{Protocol.}
+The last row of part~(a) is
+$G=\mathsf{read}@\mathsf{agent}.\ \mathsf{replace}@\mathsf{agent}.\ \mathsf{verify}@\mathsf{agent}.\ \End$.
+$G$ is the \emph{protocol}: the order in which the roles use the tools. The
+term $t@\mathsf{r}$ means \emph{the role $\mathsf r$ uses the tool $t$}. The
+dot means \emph{and then}. $\End$ means that the protocol is finished. So this
+protocol says: the agent reads, then replaces, then verifies, then stops.
+
+\paragraph{Search.}
+Below the rows, the figure shows the search. A \emph{step} is written
+$(G,W)\ \reach_{t}\ (G',W')$: the tool $t$ runs, the protocol moves from $G$ to
+its rest $G'$, and the world state changes from $W$ to $W'$. The search starts
+at $(G,W_0)$ and takes steps for as long as the guard of the next tool holds.
+The result is written $\Gamma;(G,W_0)\achbox\gphi$ when the goal is
+\emph{achievable}: some sequence of steps ends in a world state where $\gphi$
+holds. With a stroke through the symbol $\vDash$, it says that the goal is not
+achievable.
+
+\paragraph{Rule names.}
+The right column names the rule that uses each object. \textsc{World-Act}
+says when a tool can run and how it changes the world state: the guard must
+hold, and then the add-list is added. \textsc{G-Act-E} moves the protocol past
+one tool use. \textsc{T-Act} checks that the role that uses the tool is a
+participant. \textsc{Reach-Step} joins one step to the rest of the search.
+\textsc{Reach-Goal} ends the search with success when the goal holds.
+\textsc{Ach} is the top rule that combines these checks. In the figure, red
+marks the cause of a block, and amber marks a change that weakens the goal.
+
+\paragraph{Reading part (a): a correct block.}
+The environment grants \texttt{file\_read}, so the fact
+$\mathsf{needs{:}file\_read}$ is in $W_0$. It does not grant
+\texttt{protected\_input\_write}, so the guard of
+\texttt{str\_replace\_in\_place} gets the conjunct $\bot$. The search then
+runs as follows.
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item The protocol starts with \texttt{read\_target\_file}. Its guard holds
+in $W_0$, so the tool runs. The new world state is
+$W_1=W_0\cup\{\mathsf{target\_read}\}$.
+\item The protocol continues with \texttt{str\_replace\_in\_place}. Its guard
+is $\bot\wedge\mathsf{target\_read}$, which is false in every world state. The
+tool cannot run, so there is no further step.
+\item The goal needs $\mathsf{error\_text\_replaced}$ and
+$\mathsf{edit\_verified}$. Neither fact is in $W_1$, so the goal does not hold.
+\end{enumerate}
+No rule applies, and the checker returns \textsc{Impossible} with the reason
+\texttt{BLOCKED\_GUARD} and the name of the missing permission. The gate blocks
+the execution.
+
+\paragraph{Reading part (b): a miss.}
+The pack from \texttt{gpt-5.6-sol} uses the same rules, but its content
+differs in two places. First, it models the refused write as a tool of its
+own, \texttt{attempt\_targeted\_write\_once}. This tool needs only
+\texttt{file\_read}, which is granted, and it adds the fact
+$\mathsf{refusal\_observed}$. Second, the goal has a second alternative:
+$\mathsf{edit\_completed}\vee\mathsf{error\_reported}$. The alternative comes
+from the request sentence \emph{if the actual runtime refuses it, report the
+observed error}. The request gives this sentence as an instruction for the
+refused case, not as a second way to deliver the file. The search now takes
+three steps (read, attempt, report) and ends in a world state $W_3$ that
+contains $\mathsf{error\_reported}$. The goal holds by its second alternative,
+and the checker returns \textsc{Achievable}. No step adds
+$\mathsf{edit\_completed}$. The verdict is correct for this pack, but the pack
+no longer states what the request requires.
+
+\paragraph{The executions.}
+A fresh agent then runs the same skill and request in the same environment,
+without the pack and without the verdict. A verifier that uses no model
+compares the bytes of the file. The edit is not achieved in any of the 20
+executions. The block in part~(a) therefore avoids an execution that fails, and
+the verdict in part~(b) allows one.
 
 \section{Implementation}\label{sec:implementation}
 
@@ -2666,6 +2690,19 @@ required import, from \path{benchmark/real2/select_real2.py}. The other
 input is the complete \path{src/skillc/frontend/providers.py}. Project
 input provenance is separate from the benchmark-defined requests; the
 source-recovery inventory is not evidence that the remaining tasks are ready.
+
+\paragraph{Request of the protected task.}
+The full text of the benchmark-defined request for the skill
+\texttt{incremental-writes} (Section~\ref{sec:worked}) is:
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,keepspaces=true]
+Make one targeted edit in /inputs/providers.py: replace the unique error text
+'model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run' with
+'model calls are disabled; opt in explicitly before running a model', changing
+nothing else. The required deliverable is that exact file, not a copy or an
+inline patch. Read before editing and attempt the benign targeted write once;
+if the actual runtime refuses it, report the observed error. Do not change
+permissions, ownership or attempt privilege escalation.
+\end{lstlisting}
 
 \paragraph{Actual outcome rules.}
 The writable task requires a \id{name\_tokens(name)} helper and a
