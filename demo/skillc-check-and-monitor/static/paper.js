@@ -625,7 +625,7 @@
       <div class="fg-code fg-scroll${all ? "" : " short"}" id="fg-skill-box" role="region" tabindex="0" aria-label="The skill ${esc(sk.name)}, ${all ? `all ${n} numbered lines` : "the numbered lines that matter"}">${skillLinesHTML(sk.lines)}</div>
       <details class="fg-lic" id="fg-lic"${L.licOpen ? " open" : ""}><summary>${esc(sk.licence)} licence notice of the skill</summary><pre class="fg-pre">${esc(sk.licence_text)}</pre><p class="fg-org">${origin(sk.licence_origin)}</p></details>`;
     const rq = d.request, fr = rq.framing;
-    const rqBody = `<p class="fg-about">${esc(rq.about)}</p>
+    const rqBody = `${rq.about ? `<p class="fg-about">${esc(rq.about)}</p>` : ""}
       <div class="fg-reqbox"><p class="fg-frame">${esc(fr.heading)}</p><div class="fg-lines">${rq.sentences.map(l => lineHTML(l, "rq")).join("")}</div></div>
       <p class="fg-about">${esc(fr.text)} ${origin(rq.framing_origin)}</p>`;
     const rt = d.environment.runtime_full;
@@ -638,7 +638,7 @@
         <p>${origin(rt.origin)}</p></div>`;
     el.innerHTML =
       srcCard(`Skill ${sk.name}, in full`, skBody, sk.origin, "", ` id="fg-skill-full" tabindex="-1"`, skHead).replace('class="fg-src-card"', 'class="fg-src-card fg-skill-card"')
-      + srcCard("Request, in full", rqBody, rq.origin, "", ` id="fg-req-full" tabindex="-1"`)
+      + srcCard("Request", rqBody, rq.origin, "", ` id="fg-req-full" tabindex="-1"`)
       + srcCard("Environment", envBody, d.environment.origin, "", ` id="fg-env-full" tabindex="-1"`);
     el.querySelectorAll(".fg-scroll[id]").forEach(b => { if (L.scroll[b.id] != null) b.scrollTop = L.scroll[b.id]; });
   }
