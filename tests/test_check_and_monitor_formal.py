@@ -79,6 +79,36 @@ def test_all_fourteen_results_are_present_with_their_names_in_appendix_order(js)
     assert positions == sorted(positions)
 
 
+def test_the_setup_has_two_examples_of_three_steps(js):
+    assert 'label: "Achievable"' in js
+    assert 'label: "Impossible, rejected by the checker"' in js
+    assert "const N = 3;" in js and "`Step ${f} of ${N}`" in js
+    assert js.count('tools: ["search", "hold", "pay"]') == 2
+    assert "blockedAt: 3" in js and "samples: [300, 420, 800]" in js
+    assert '"REJECTED"' in js and '"IMPOSSIBLE"' in js
+    assert "Frame " not in js
+
+
+def _visuals_keys(js):
+    block = js[js.index("const VISUALS = {"):js.index("the API */")]
+    return set(re.findall(r"^    (\w+): \(\) =>", block, re.M))
+
+
+@pytest.mark.parametrize("rid", RESULT_IDS)
+def test_every_result_has_its_own_visual(js, rid):
+    block = js[js.index(f'id: "{rid}", short:'):]
+    block = block[:block.index("formal: [")]
+    m = re.search(r'visual: "(\w+)"', block)
+    assert m, rid
+    assert m.group(1) != "setupLink", rid
+    assert m.group(1) in _visuals_keys(js), (rid, m.group(1))
+
+
+def test_the_visuals_are_distinct(js):
+    keys = re.findall(r'id: "(?:thm|lem|prop|cor)-\d", short:[^\n]*\n(?:(?!      formal: \[).*\n)*?      visual: "(\w+)"', js)
+    assert len(keys) == 14 and len(set(keys)) == 14
+
+
 def test_the_six_figure_2_rules_have_instances(js):
     for rid in RULE_IDS:
         block = js[js.index(f'id: "{rid}"'):]

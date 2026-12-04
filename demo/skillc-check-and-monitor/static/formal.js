@@ -698,7 +698,7 @@
         "Step-sim covers one step; this lemma extends it to a whole run of any length.",
         "Example: the real run is search, hold, pay with fare 420. The checker has a path with the same three steps, through states that say fare ≥ 300.",
       ],
-      visual: "setupLink",
+      visual: "lem1",
       formal: [
         R`If $C_0 ↝^* C$ and $\it{abs}(C_0,A_0)$, then there is an $A$ with $A_0\,\hat{↝}^*\,A$ and $\it{abs}(C,A)$.`,
         {note: R`Proof by induction on the run; each step uses step-sim. Mechanized in Coq as {{reach_abs_rel}}, parameterized by step-sim ({{reach_abs}} is the functional special case).`},
@@ -711,6 +711,7 @@
         "If system 2 can make every step that system 1 can make, then system 2 can reach every state that system 1 can reach.",
         "It is a helper, used in Theorems 2 and 3.",
       ],
+      visual: "lem2",
       formal: [
         R`Let system 2 extend system 1, that is, $x ↝_1 y$ implies $x ↝_2 y$ for all states $x$ and $y$. Then every state that system 1 can reach from a state $s$, system 2 can also reach from $s$: $s ↝^*_1 w$ implies $s ↝^*_2 w$.`,
         {note: R`Mechanized in Coq as {{reach_mono}}.`},
@@ -742,6 +743,7 @@
         "In a loop it forgets the formula (\"any value is possible\") so that the search ends. This is called widening.",
         "Forgetting is safe: it makes the checker consider more real states, never fewer.",
       ],
+      visual: "lem3",
       formal: [
         R`Let $\it{abs}$ relate $(G,⟨B,N⟩)$ to $(G,⟨B,ψ⟩)$ for every accumulated constraint $ψ ∈ ℒ$ with $N ⊨ ψ$. Let an abstract step apply the same $\it{Add}/\it{Del}$ update to $B$ and replace $ψ$ by the strongest postcondition of the numeric effect, and let $\hat{\rm{goal}}(G,⟨B,ψ⟩)$ hold when $\rm{goal}$ holds at control $G$ and $ψ ∧ \gphi$ is satisfiable under $B$. Then step-sim and goal-sim hold, and the widening $ψ ↦ ⊤$ preserves both.`,
         {note: R`Mechanized as {{SymbolicInstance.symbolic_refutation_sound}} (with {{SymbolicInstance.step_sim}} and {{goal_sim}}, for every widening policy) for a *shallow embedding* of the state logic. By hand only: that the checker's QF-LIA formulas denote those predicates, that Z3 answers correctly (a timeout counts as satisfiable, which can only prevent a refutation), and that loop pruning loses no goal state.`},
@@ -756,6 +758,7 @@
         "So the checker can ignore detail and every \"impossible\" verdict stays correct.",
         "Example: treat \"booked economy\" and \"booked business\" both as \"booked\". If the goal is unreachable this way, it is unreachable when they are kept apart.",
       ],
+      visual: "thm2",
       formal: [
         R`If a *coarser* over-approximation (more edges) cannot reach the goal, neither can any finer system. Hence coarsening $α$ to tolerate more detail never produces a false refutation.`,
         {note: R`Proof: every fine step is a coarse step, so by Lemma 2 a fine run to the goal is a coarse run to the goal. Mechanized as {{tolerance_sound}}, without axioms.`},
@@ -782,6 +785,7 @@
         "Every step a protocol makes is a step written somewhere in that protocol.",
         "Example: a protocol with \"booker searches\" and \"auditor logs\" can only make these two steps.",
       ],
+      visual: "lem4",
       formal: [
         R`If $(G,W) ↝_Λ (G',W')$, then $Λ ∈ \k{cap}(G)$.`,
         {note: R`By induction on the transition derivation.`},
@@ -794,6 +798,7 @@
         "If a session follows a protocol, the roles named in the protocol are exactly the roles still active in the session.",
         "No role is missing and no extra role exists.",
       ],
+      visual: "lem5",
       formal: [
         R`If $G ⊢ (𝕄;W)$, then $\k{prt}(G) = \k{prt}(𝕄)$.`,
         {note: R`By induction on the typing derivation. Lemmas 4 and 5 are the capability-membership and participant invariants used in the interleaving cases of Theorems 4 and 5.`},
@@ -807,6 +812,7 @@
         "So \"follows the protocol\" holds for the whole run, not only at the start.",
         "Example: the protocol says search, then book. After the booker searches, what remains (book) still matches what remains of the protocol.",
       ],
+      visual: "thm4",
       formal: [
         R`If $G ⊢ (𝕄;W)$ and $(𝕄,W)\ \xto{Λ}\ (𝕄',W')$, then $(G,W) ↝_Λ (G',W')$ for some $G'$ with $G' ⊢ (𝕄';W')$.`,
         {note: R`Assumption of this section: when actions by different participants change the world, their effects commute (communication needs no such condition). Mechanized without axioms for the single-label communication fragment in {{DirectTypingSR.v}} ({{subject_reduction}}); the head-move case for actions in {{DirectTyping.v}}. Participant side conditions, labelled action interleaving and multi-branch choice are not yet mechanized.`},
@@ -819,6 +825,7 @@
         "This is the other direction: if the protocol has a next step, the session can make it.",
         "So a session that follows the protocol does not get stuck, for example two agents each waiting for the other's message.",
       ],
+      visual: "thm5",
       formal: [
         R`If $G ⊢ (𝕄;W)$ and $(G,W) ↝_Λ (G',W')$, then $(𝕄,W)\ \xto{Λ}\ (𝕄',W')$ for some $𝕄'$ and $W'$ with $G' ⊢ (𝕄';W')$.`,
         {note: R`Same commuting-effects assumption as Theorem 4. Mechanized for the single-label communication fragment in {{DirectTypingSR.v}} ({{session_fidelity}}). {{HandoffInstance}} proves that the deadlocking planner/worker handoff is stuck and that no non-trivial global type can type it.`},
@@ -866,6 +873,7 @@
         "Widening does not help, because the problem is the number of roles, not the numbers.",
         "Example: a planner that starts a new helper for every task it finds. For such a pack skillc answers \"unknown\".",
       ],
+      visual: "prop2",
       formal: [
         R`Consider the extension $G^+$ of the grammar with $\k{add}\ \r{r}.\,G$, which creates (adds) a new participant during execution: the new participant runs a declared finite behaviour template and brings one fresh numeric variable, initialized by the step that adds it. With an unbounded role population and dynamic channels, achievability in $G^+$ is undecidable, and no widening restores termination, since the reachable control space itself becomes infinite.`,
         {note: R`Proof sketch: a reduction from control-state reachability of communicating finite-state machines; each message in a channel becomes a new participant. The implementation answers Unknown for a pack outside the static-topology fragment, unless an independent capability or establisher refutation has already proved it impossible.`},
@@ -1474,68 +1482,136 @@
     return out;
   }
 
-  /* --------------------------------------------------------------- the setup picture */
-  const SETUP_FRAMES = [
-    {real: {facts: [], nums: "budget = 500"}, abs: {facts: [], nums: "budget = 500"},
-      say: "Start. The checker's state A₀ represents the real state C₀: abs(C₀, A₀)."},
-    {tool: "search", real: {facts: [], nums: "fare = 420, budget = 500"}, abs: {facts: [], nums: "fare ≥ 300, budget = 500", many: ["fare = 300", "301", "…", "420", "…", "800", "…"], pick: 3},
-      say: "Step-sim: the real agent runs search and gets fare = 420. The checker has the matching step search. Its state only says fare ≥ 300, so it stands for many real states, the real one among them."},
-    {tool: "hold", real: {facts: ["held"], nums: "fare = 420, budget = 500"}, abs: {facts: ["held"], nums: "fare ≥ 300, budget = 500", many: ["fare = 300", "…", "420", "…", "800", "…"], pick: 2},
-      say: "Step-sim again: hold on both sides. The fact held is kept exactly; only the numbers are abstract."},
-    {tool: "pay", real: {facts: ["held", "booked"], nums: "fare = 420, budget = 80"}, abs: {facts: ["held", "booked"], nums: "300 ≤ fare ≤ 500, budget = 500 − fare", many: ["fare = 300", "…", "420", "…", "500"], pick: 2},
-      say: "pay needs held ∧ fare ≤ budget. Real: 420 ≤ 500 holds. Checker: fare ≥ 300 and fare ≤ 500 can hold together, so the matching step exists. Three real steps, three matching checker steps: this is Lemma 1 (Transport)."},
-    {goal: true,
-      say: "Goal-sim: the goal booked holds in the real state C₃, so the checker counts A₃ as a goal state. Turned around: if the checker finds no goal state, no real run reaches the goal (Theorem 1)."},
-  ];
+  /* --------------------------------------------------------------- the setup picture
+     Two examples of the same task. Each takes exactly three presses of Step from the start. */
+  const SETUP_EXAMPLES = {
+    ok: {
+      label: "Achievable",
+      blurb: "Budget 500. The real run search, hold, pay with fare = 420, and the checker's matching path through states that say fare ≥ 300.",
+      tools: ["search", "hold", "pay"],
+      real: [
+        {facts: [], nums: "budget = 500"},
+        {facts: [], nums: "fare = 420, budget = 500"},
+        {facts: ["held"], nums: "fare = 420, budget = 500"},
+        {facts: ["held", "booked"], nums: "fare = 420, budget = 80"},
+      ],
+      abs: [
+        {facts: [], nums: "budget = 500"},
+        {facts: [], nums: "fare ≥ 300, budget = 500", many: ["300", "…", "420", "…", "800", "…"], pick: 2},
+        {facts: ["held"], nums: "fare ≥ 300, budget = 500", many: ["300", "…", "420", "…", "800", "…"], pick: 2},
+        {facts: ["held", "booked"], nums: "300 ≤ fare ≤ 500, budget = 500 − fare", many: ["300", "…", "420", "…", "500"], pick: 2},
+      ],
+      say: [
+        "Start. The checker's state A₀ represents the real state C₀. Press Step three times.",
+        "Step-sim: the real agent runs search and gets fare = 420. The checker has the matching step search. Its state only says fare ≥ 300, so it stands for many real states, the real one among them.",
+        "Step-sim again: hold on both sides. The fact held is kept exactly; only the numbers are abstract.",
+        "pay needs held ∧ fare ≤ budget: 420 ≤ 500 holds, and the checker's fare ≥ 300 ∧ fare ≤ 500 can hold, so both sides pay. Goal-sim: booked holds in C₃, and the checker counts A₃ as a goal state.",
+      ],
+    },
+    bad: {
+      label: "Impossible, rejected by the checker",
+      blurb: "The same task with budget 200, while every fare is at least 300. The checker explores everything and rejects the goal.",
+      tools: ["search", "hold", "pay"],
+      blockedAt: 3,
+      real: [
+        {facts: [], nums: "budget = 200"},
+        {facts: [], nums: "fare = 420, budget = 200"},
+        {facts: ["held"], nums: "fare = 420, budget = 200"},
+      ],
+      abs: [
+        {facts: [], nums: "budget = 200"},
+        {facts: [], nums: "fare ≥ 300, budget = 200", many: ["300", "…", "420", "…", "800", "…"], pick: 2},
+        {facts: ["held"], nums: "fare ≥ 300, budget = 200", many: ["300", "…", "420", "…", "800", "…"], pick: 2},
+      ],
+      blockedReal: "420 ≤ 200 is false",
+      blockedAbs: "fare ≥ 300 ∧ fare ≤ 200 is unsatisfiable",
+      samples: [300, 420, 800],
+      say: [
+        "Start, with budget = 200. Press Step three times.",
+        "search on both sides: the real fare is 420; the checker only knows fare ≥ 300.",
+        "hold on both sides. The fact held is kept exactly.",
+        "pay needs held ∧ fare ≤ budget. For every real fare (at least 300) it is false; in the checker's state, fare ≥ 300 ∧ fare ≤ 200 is unsatisfiable, so neither side has a pay step. The checker has explored every state, found no goal state, and answers IMPOSSIBLE. By Theorem 1, no real run reaches booked.",
+      ],
+    },
+  };
   function setupAnimation() {
-    let f = 0;
+    let f = 0, ex = "ok";
+    const N = 3;
     const grid = el("div", {class: "fm-sim", role: "img", "aria-label": "The real run and the checker's path, side by side"});
     const cap = el("p", {class: "fm-simcap", "aria-live": "polite"});
-    const prog = el("span", {class: "fm-faint"});
+    const blurb = el("p", {class: "fm-secblurb"});
+    const prog = el("span", {class: "fm-faint fm-simprog"});
     const back = el("button", {type: "button", class: "fm-btn ghost small", text: "◂ Back"});
     const step = el("button", {type: "button", class: "fm-btn small", text: "Step ▸"});
     const again = el("button", {type: "button", class: "fm-btn ghost small", text: "Restart"});
+    const exBtns = Object.entries(SETUP_EXAMPLES).map(([k, e]) =>
+      el("button", {type: "button", "aria-pressed": String(k === ex), "data-example": k, text: e.label, onclick: () => { ex = k; f = 0; draw(); }}));
     function stateBox(side, i, s, goal) {
       const name = (side === "real" ? "C" : "A") + "₀₁₂₃"[i];
       return el("div", {class: "fm-simst " + side + (goal ? " goal" : "")},
-        el("div", {class: "fm-simst-h"}, el("b", {text: name}), goal ? el("span", {class: "fm-goalbadge", text: side === "real" ? "goal holds ✓" : "counted as goal ✓"}) : null),
+        el("div", {class: "fm-simst-h"}, el("b", {text: name}), goal ? el("span", {class: "fm-goalbadge", text: side === "real" ? "goal booked holds ✓" : "counted as goal ✓"}) : null),
         el("div", {class: "fm-simfacts"}, s.facts.length ? s.facts.map(x => el("span", {class: "fm-fact", text: x})) : el("span", {class: "fm-faint", text: "no facts yet"})),
         el("div", {class: "fm-simnums", text: s.nums}),
-        side === "abs" && s.many ? el("div", {class: "fm-many"}, el("span", {class: "fm-faint", text: "stands for real states with "}),
+        side === "abs" && s.many ? el("div", {class: "fm-many", title: "One checker state stands for many real states"},
+          el("span", {class: "fm-faint", text: "stands for fare ="}),
           s.many.map((m, k) => el("span", {class: "fm-ghost" + (k === s.pick ? " real" : ""), text: m}))) : null);
     }
     function draw() {
+      const E = SETUP_EXAMPLES[ex];
+      exBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.example === ex)));
+      blurb.textContent = E.blurb;
+      grid.className = "fm-sim ex-" + ex;
       grid.replaceChildren(
         el("div", {class: "fm-simhead real", text: "The real system: the agent as it runs"}),
         el("div", {class: "fm-simhead mid", text: ""}),
         el("div", {class: "fm-simhead abs", text: "The checker's system: what the search explores"}));
-      const last = Math.min(f, 3), goal = f >= 4;
-      for (let i = 0; i <= last; i++) {
-        const fr = SETUP_FRAMES[i];
-        const cur = i === last && !goal ? " cur" : "";
-        if (i > 0) {
+      for (let i = 0; i <= f; i++) {
+        const cur = i === f ? " cur" : "";
+        const blocked = E.blockedAt === i;
+        if (i > 0 && !blocked) {
           grid.append(
-            el("div", {class: "fm-simstep real" + cur}, el("span", {class: "fm-arrow", text: "↓"}), " ", el("code", {text: fr.tool})),
+            el("div", {class: "fm-simstep real" + cur}, el("span", {class: "fm-arrow", text: "↓"}), " ", el("code", {text: E.tools[i - 1]})),
             el("div", {class: "fm-simstep mid" + cur, text: "matching step"}),
-            el("div", {class: "fm-simstep abs" + cur}, el("span", {class: "fm-arrow", text: "↓"}), " ", el("code", {text: fr.tool})));
+            el("div", {class: "fm-simstep abs" + cur}, el("span", {class: "fm-arrow", text: "↓"}), " ", el("code", {text: E.tools[i - 1]})));
         }
+        if (blocked) {
+          grid.append(
+            el("div", {class: "fm-simstep real no" + cur}, el("span", {class: "fm-arrow", text: "✗"}), " ", el("code", {text: E.tools[i - 1]}), el("small", {text: " " + E.blockedReal})),
+            el("div", {class: "fm-simstep mid" + cur, text: "no step on either side"}),
+            el("div", {class: "fm-simstep abs no" + cur}, el("span", {class: "fm-arrow", text: "✗"}), " ", el("code", {text: E.tools[i - 1]}), el("small", {text: " " + E.blockedAbs})));
+          grid.append(
+            el("div", {class: "fm-simrow" + cur}, el("div", {class: "fm-simst real fm-noreach"},
+              el("div", {class: "fm-simst-h"}, el("b", {text: "every real run"})),
+              el("ul", {class: "fm-samples"}, E.samples.map(v => el("li", null,
+                el("span", {class: "fm-st", "aria-hidden": "true", text: "✗"}), ` fare = ${v}: pay blocked (${v} > 200), no run reaches booked`))))),
+            el("div", {class: "fm-simabs" + cur}, el("span", {text: "Theorem 1"})),
+            el("div", {class: "fm-simrow" + cur}, el("div", {class: "fm-simst abs fm-rejected"},
+              el("div", {class: "fm-stamp", text: "REJECTED"}),
+              el("b", {text: "Searched every state: no goal state"}),
+              el("span", {text: "The checker answers IMPOSSIBLE."}))),
+            el("div", {class: "fm-simverdict"}, el("strong", {text: "IMPOSSIBLE"}),
+              " The checker found no goal state; by Theorem 1, no real run reaches booked, whatever the fare."));
+          continue;
+        }
+        const goal = !E.blockedAt && i === N && f === N;
         grid.append(
-          el("div", {class: "fm-simrow" + cur}, stateBox("real", i, fr.real, goal && i === 3)),
+          el("div", {class: "fm-simrow" + cur}, stateBox("real", i, E.real[i], goal)),
           el("div", {class: "fm-simabs" + cur}, el("span", {text: "represents"})),
-          el("div", {class: "fm-simrow" + cur}, stateBox("abs", i, fr.abs, goal && i === 3)));
+          el("div", {class: "fm-simrow" + cur}, stateBox("abs", i, E.abs[i], goal)));
       }
-      cap.textContent = SETUP_FRAMES[f].say;
-      prog.textContent = `Frame ${f + 1} of ${SETUP_FRAMES.length}`;
+      cap.textContent = E.say[f];
+      prog.textContent = `Step ${f} of ${N}`;
       back.disabled = f === 0;
-      step.disabled = f === SETUP_FRAMES.length - 1;
+      step.disabled = f === N;
     }
     back.addEventListener("click", () => { if (f > 0) { f--; draw(); } });
-    step.addEventListener("click", () => { if (f < SETUP_FRAMES.length - 1) { f++; draw(); if (step.disabled) again.focus(); } });
+    step.addEventListener("click", () => { if (f < N) { f++; draw(); if (step.disabled) again.focus(); } });
     again.addEventListener("click", () => { f = 0; draw(); step.focus(); });
     draw();
     return el("section", {class: "fm-sec", id: "thm-setup", "aria-labelledby": "thm-setup-h"},
       el("h2", {id: "thm-setup-h", text: "The setup: two systems, step-sim and goal-sim"}),
-      P("The real run search, hold, pay with fare = 420, and the checker's matching path. Press Step to move both sides.", "fm-secblurb"),
+      el("div", {class: "fm-seg fm-exsw", role: "group", "aria-label": "Example"}, exBtns),
+      blurb,
       el("div", {class: "fm-simctl"}, back, step, again, prog),
       cap, el("div", {class: "fm-simwrap"}, grid));
   }
@@ -1611,7 +1687,9 @@
     return {svg: svgEl, select};
   }
 
-  /* ------------------------------------------------------------- the small visuals */
+  /* ------------------------------------------------------------- the small visuals
+     One picture per result. Stepped pictures move only when Step is pressed, so they are
+     static under reduced motion as well. */
   function chain(label, items, tone) {
     const row = el("div", {class: "fm-chain" + (tone ? " " + tone : "")});
     items.forEach((it, i) => {
@@ -1621,24 +1699,249 @@
     });
     return el("div", {class: "fm-chainrow"}, el("div", {class: "fm-clabel", text: label}), row);
   }
+  /* a picture with Step / Reset buttons; draw(k) returns the content of step k (0..n) */
+  function stepper(label, n, draw, say) {
+    let k = 0;
+    const area = el("div", {class: "fm-stp-area"});
+    const cap = el("p", {class: "fm-stp-say", "aria-live": "polite"});
+    const cnt = el("span", {class: "fm-faint fm-small"});
+    const stepB = el("button", {type: "button", class: "fm-btn small", text: "Step ▸"});
+    const resetB = el("button", {type: "button", class: "fm-btn ghost small", text: "Reset"});
+    function upd() {
+      area.replaceChildren(draw(k));
+      cap.textContent = say ? say[k] : "";
+      cnt.textContent = `Step ${k} of ${n}`;
+      stepB.disabled = k === n; resetB.disabled = k === 0;
+    }
+    stepB.addEventListener("click", () => { if (k < n) { k++; upd(); if (k === n) resetB.focus(); } });
+    resetB.addEventListener("click", () => { k = 0; upd(); stepB.focus(); });
+    upd();
+    return el("div", {class: "fm-vis fm-stp"},
+      el("div", {class: "fm-stp-h"}, el("span", {class: "fm-clabel", text: label}), stepB, resetB, cnt), area, cap);
+  }
+  /* small SVG helpers */
+  function svgBox(w, h, label) {
+    const s = sv("svg", {viewBox: `0 0 ${w} ${h}`, class: "fm-vsvg", role: "img", "aria-label": label});
+    const id = nextId("vm");
+    s.appendChild(sv("defs", null, sv("marker", {id, viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse"},
+      sv("path", {d: "M0,0 L10,5 L0,10 z", class: "fm-vmk"}))));
+    s.fmArrow = id;
+    return s;
+  }
+  function vEdge(s, a, b, r, cls) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+    return sv("line", {x1: a[0] + dx / L * r, y1: a[1] + dy / L * r, x2: b[0] - dx / L * (r + 2), y2: b[1] - dy / L * (r + 2),
+      class: "fm-ve " + (cls || ""), "marker-end": `url(#${s.fmArrow})`});
+  }
+  const vText = (x, y, t, cls, anchor) => sv("text", {x, y, class: "fm-vt " + (cls || ""), "text-anchor": anchor || "middle", text: t});
+  const tag = (t, cls) => el("span", {class: "fm-vtag " + (cls || ""), text: t});
+
   const VISUALS = {
     setupLink: () => el("p", {class: "fm-vis-link"}, el("button", {type: "button", class: "fm-link", text: "Play it in the setup picture ↑",
       onclick: () => { const t = doc.getElementById("thm-setup"); if (t) t.scrollIntoView({behavior: REDUCED ? "auto" : "smooth", block: "start"}); }})),
-    thm1: () => el("div", {class: "fm-vis"},
-      chain("Tools search, filter, book; goal: booked and confirmation sent", [
-        {t: "search", st: "ok"}, {t: "filter", st: "ok"}, {t: "book", st: "ok", sub: "booked"},
-        {t: "confirmation sent?", st: "bad", sub: "no tool adds it"}]),
-      el("p", {class: "fm-faint fm-small", text: "The search visits every state the three tools can produce and finds none with the confirmation sent: no real run with these tools sends it."})),
-    thm3: () => el("div", {class: "fm-vis"},
-      chain("Tools: search, hold, pay", [{t: "search", st: "ok"}, {t: "hold", st: "ok"}, {t: "pay", st: "ok"}, {t: "booked ✓", st: "goal"}]),
-      chain("Tools: search, hold, pay + email", [{t: "search", st: "ok"}, {t: "hold", st: "ok"}, {t: "pay", st: "ok"}, {t: "booked ✓", st: "goal"}, {t: "email", st: "unused", sub: "added, not needed", via: " "}]),
-      chain("Not claimed: remove pay", [{t: "search", st: "ok"}, {t: "hold", st: "ok"}, {t: "pay", st: "bad", sub: "no such tool"}, {t: "booked", st: "faint"}], "faint")),
-    thm6: () => el("div", {class: "fm-vis"},
-      chain("Without widening", [{t: "budget = 500"}, {t: "budget = 380", via: "book"}, {t: "budget = 260", via: "book"}, {t: "budget = 140", via: "book"}, {t: "…", sub: "never ends", st: "bad", via: "book"}]),
-      chain("With widening", [{t: "budget = 500"}, {t: "any budget", via: "book", st: "accent", sub: "the formula is forgotten"}, {t: "any budget", via: "book", st: "ok", sub: "seen before: stop ■"}])),
+
+    /* Lemma 1: a real run of three steps, the checker path built under it one step at a time */
+    lem1: () => stepper("A real run, and the checker's path built under it", 3, k => {
+      const tools = ["search", "hold", "pay"];
+      const real = ["budget = 500", "fare = 420", "fare = 420, held", "booked"];
+      const abs = ["budget = 500", "fare ≥ 300", "fare ≥ 300, held", "booked"];
+      const g = el("div", {class: "fm-l1"});
+      const cell = (row, col, node) => { node.style.gridRow = row; node.style.gridColumn = col; g.appendChild(node); };
+      for (let i = 0; i < 4; i++) {
+        cell(1, 2 * i + 1, el("div", {class: "fm-l1box real"}, el("b", {text: "C" + "₀₁₂₃"[i]}), el("small", {text: real[i]})));
+        cell(2, 2 * i + 1, el("div", {class: "fm-l1rep" + (i <= k ? " on" : ""), text: i <= k ? "represents" : ""}));
+        cell(3, 2 * i + 1, i <= k ? el("div", {class: "fm-l1box abs" + (i === k ? " cur" : "")}, el("b", {text: "A" + "₀₁₂₃"[i]}), el("small", {text: abs[i]}))
+          : el("div", {class: "fm-l1box ghost", text: "?"}));
+        if (i < 3) {
+          cell(1, 2 * i + 2, el("div", {class: "fm-l1arr"}, el("small", {text: tools[i]}), "→"));
+          cell(3, 2 * i + 2, el("div", {class: "fm-l1arr" + (i < k ? "" : " off")}, el("small", {text: tools[i]}), "→"));
+        }
+      }
+      return el("div", {class: "fm-l1wrap"}, el("div", {class: "fm-l1lab"}, el("span", {text: "real"}), el("span"), el("span", {text: "checker"})), g);
+    }, ["The checker starts at A₀, which represents C₀.",
+      "One real step, one matching checker step (step-sim).",
+      "Again: the path is extended by the next matching step.",
+      "The whole run is carried over: n real steps, n matching checker steps, whatever n is."]),
+
+    /* Lemma 2: system 2 has every edge of system 1 plus more; reachable sets nested */
+    lem2: () => {
+      const s = svgBox(600, 200, "Two systems on the same states. System 2 has every step of system 1 and more; its reachable set contains that of system 1.");
+      const P = {s: [30, 100], a: [100, 50], b: [175, 50], c: [100, 150], d: [175, 150], e: [245, 100]};
+      const E1 = [["s", "a"], ["a", "b"], ["s", "c"]], EX = [["c", "d"], ["b", "e"], ["d", "e"]];
+      const R1 = new Set(["s", "a", "b", "c"]);
+      [[0, "System 1", false], [320, "System 2: the same steps, and more", true]].forEach(([ox, title, two]) => {
+        const g = sv("g", {transform: `translate(${ox},0)`});
+        g.appendChild(vText(0, 16, title, "fm-vth", "start"));
+        const edges = two ? E1.concat(EX) : E1;
+        edges.forEach(([x, y]) => g.appendChild(vEdge(s, P[x], P[y], 14, EX.some(e => e[0] === x && e[1] === y) ? "extra" : "")));
+        Object.entries(P).forEach(([n, [x, y]]) => {
+          const cls = R1.has(n) ? "r1" : two ? "r2" : "";
+          g.append(sv("circle", {cx: x, cy: y, r: 14, class: "fm-vn " + cls}), vText(x, y + 4, n, "fm-vnl"));
+        });
+        if (two) g.appendChild(vText(208, 186, "extra steps", "fm-vextra", "middle"));
+        s.appendChild(g);
+      });
+      return el("div", {class: "fm-vis"}, s,
+        el("div", {class: "fm-vleg"}, el("span", null, el("i", {class: "fm-vsw r1"}), "reachable from s in system 1"),
+          el("span", null, el("i", {class: "fm-vsw r2"}), "reachable from s only in system 2"),
+          el("span", null, el("i", {class: "fm-vsw extra"}), "steps only system 2 has")),
+        el("p", {class: "fm-faint fm-small", text: "System 2 can follow every route of system 1, so what system 1 reaches is inside what system 2 reaches."}));
+    },
+
+    /* Theorem 1: the explored state space, no goal state in it, the real runs inside it */
+    thm1: () => {
+      const s = svgBox(600, 210, "The checker's fully explored state space contains no goal state; every real run stays inside it and none reaches the goal.");
+      s.appendChild(sv("rect", {x: 10, y: 28, width: 400, height: 170, rx: 22, class: "fm-vregion"}));
+      s.appendChild(vText(20, 20, "every state the checker can reach: searched to the end", "fm-vth", "start"));
+      const N = [[45, 110], [115, 65], [115, 155], [190, 60], [190, 115], [265, 70], [265, 160], [340, 110], [190, 170]];
+      const L = [[0, 1], [0, 2], [1, 3], [1, 4], [2, 8], [3, 5], [4, 5], [4, 6], [5, 7], [6, 7], [8, 6]];
+      L.forEach(([a, b]) => s.appendChild(vEdge(s, N[a], N[b], 9, "")));
+      N.forEach(([x, y], i) => s.appendChild(sv("circle", {cx: x, cy: y, r: 9, class: "fm-vn r1" + (i === 0 ? " start" : "")})));
+      s.appendChild(sv("path", {d: "M45,118 C90,150 150,180 190,178 S250,168 265,168 S320,140 340,118", class: "fm-vrun"}));
+      s.appendChild(sv("path", {d: "M45,102 C80,70 100,62 115,58 S170,52 190,52 S245,62 265,62", class: "fm-vrun"}));
+      s.appendChild(vText(300, 52, "real runs", "fm-vrunl", "start"));
+      s.appendChild(sv("rect", {x: 440, y: 55, width: 150, height: 110, rx: 16, class: "fm-vgoal"}));
+      s.appendChild(vText(515, 90, "goal states", "fm-vgoall"));
+      s.appendChild(vText(515, 108, "booked and", "fm-vsmall"));
+      s.appendChild(vText(515, 123, "confirmation sent", "fm-vsmall"));
+      s.appendChild(vText(515, 150, "none reached ✗", "fm-vbad"));
+      return el("div", {class: "fm-vis"}, s,
+        el("p", {class: "fm-faint fm-small", text: "Example: tools search, filter, book and no email tool. No checker state has the confirmation sent; every real run is followed by the checker (Lemma 1), so no real run sends it either."}));
+    },
+
+    /* Lemma 3: the formula after each tool, then "any value" at the loop; covered real states */
+    lem3: () => {
+      const FR = [
+        {at: "start", psi: "budget = 500", ok: (f, b) => b === 500},
+        {at: "after search", psi: "fare ≥ 300 ∧ budget = 500", ok: (f, b) => f >= 300 && b === 500},
+        {at: "after pay", psi: "300 ≤ fare ≤ 500 ∧ budget = 500 − fare", ok: (f, b) => f >= 300 && f <= 500 && b === 500 - f},
+        {at: "back at the loop: widening", psi: "⊤  (any value)", ok: () => true},
+      ];
+      const FARES = [100, 300, 420, 800], BUDGETS = [500, 200, 80];
+      return stepper("The formula about the numbers, and the real states it covers", 3, k => {
+        const fr = FR[k];
+        const track = el("div", {class: "fm-l3track"}, FR.map((x, i) => el("span", {class: "fm-vtag" + (i === k ? " on" : i < k ? " done" : ""), text: x.at})));
+        let n = 0;
+        const tb = el("table", {class: "fm-l3grid"},
+          el("thead", null, el("tr", null, el("th", {text: "budget \\ fare"}), FARES.map(f => el("th", {text: String(f)})))),
+          el("tbody", null, BUDGETS.map(b => el("tr", null, el("th", {text: String(b)}), FARES.map(f => {
+            const on = fr.ok(f, b); if (on) n++;
+            return el("td", {class: on ? "on" : "", "aria-label": on ? "covered" : "not covered", text: on ? "●" : "○"});
+          })))));
+        return el("div", {class: "fm-l3"}, track,
+          el("div", {class: "fm-l3psi" + (k === 3 ? " widen" : "")}, el("span", {class: "fm-faint", text: "ψ = "}), el("code", {text: fr.psi})),
+          el("div", {class: "fm-l3row"}, tb, el("p", {class: "fm-small"}, el("b", {text: `${n} of 12`}), " sample real states are covered by this checker state.")));
+      }, ["The checker starts with one formula about the numbers.",
+        "After search it adds what search guarantees: fare ≥ 300.",
+        "After pay the formula is the strongest postcondition: what is true of the numbers now.",
+        "At the loop it forgets the formula (widening): every real state is covered. More, never fewer, so the checker still follows every real run."]);
+    },
+
+    /* Theorem 2: two fine states merged into one coarse state; the goal stays unreachable */
+    thm2: () => {
+      const s = svgBox(620, 200, "Two fine states are merged into one coarse state. The coarse system still does not reach the goal, so the fine one does not either.");
+      const node = (x, y, t, cls, r) => [sv("circle", {cx: x, cy: y, r: r || 16, class: "fm-vn " + (cls || "")}), vText(x, y + (r ? 4 : 34), t, "fm-vnl2")];
+      s.appendChild(vText(10, 18, "fine: more detail", "fm-vth", "start"));
+      s.append(vEdge(s, [35, 100], [135, 55], 16), vEdge(s, [35, 100], [135, 145], 16));
+      s.append(...node(35, 100, "start", "r1"), ...node(135, 55, "booked economy", "r1"), ...node(135, 145, "booked business", "r1"));
+      s.append(sv("circle", {cx: 245, cy: 100, r: 18, class: "fm-vgoalc"}), vText(245, 104, "goal", "fm-vnl"), vText(245, 136, "unreachable", "fm-vbad"));
+      s.appendChild(vText(310, 92, "merge", "fm-vth"));
+      s.appendChild(sv("path", {d: "M285,100 L335,100", class: "fm-ve extra", "marker-end": `url(#${s.fmArrow})`}));
+      s.appendChild(vText(360, 18, "coarse: the two become one", "fm-vth", "start"));
+      s.append(sv("line", {x1: 406, y1: 100, x2: 458, y2: 100, class: "fm-ve", "marker-end": `url(#${s.fmArrow})`}));
+      s.append(...node(390, 100, "start", "r1"), sv("circle", {cx: 490, cy: 100, r: 30, class: "fm-vn r1 merged"}), vText(490, 104, "booked", "fm-vnl"), vText(490, 148, "economy or business", "fm-vnl2"));
+      s.append(sv("circle", {cx: 585, cy: 100, r: 18, class: "fm-vgoalc"}), vText(585, 104, "goal", "fm-vnl"), vText(570, 136, "still unreachable", "fm-vbad"));
+      return el("div", {class: "fm-vis"}, s,
+        el("p", {class: "fm-faint fm-small", text: "Every fine step is also a coarse step. The coarse system cannot reach the goal, so the fine system cannot either: the \"impossible\" verdict stays correct."}));
+    },
+
+    /* Theorem 3: the tool set grows while the same run stays valid */
+    thm3: () => stepper("The tool set grows; the same run still works", 2, k => {
+      const tools = [["search", "hold", "pay"], ["search", "hold", "pay", "email"], ["search", "hold", "pay", "email", "filter"]][k];
+      return el("div", {class: "fm-t3"},
+        el("div", {class: "fm-t3tools"}, el("span", {class: "fm-faint", text: "tools: "}), tools.map((t, i) => tag(t, i >= 3 ? "added" : ""))),
+        chain("the run", [{t: "search", st: "ok"}, {t: "hold", st: "ok"}, {t: "pay", st: "ok"}, {t: "booked ✓", st: "goal"}]),
+        el("p", {class: "fm-faint fm-small", text: k === 0 ? "Not claimed in reverse: without pay, the goal can become impossible."
+          : "The added tools are not needed: the same run, with the same guards and effects, still reaches the goal."}));
+    }, ["Booking works with search, hold, pay.", "Add email: the same run still works.", "Add another tool: still the same run, still the goal."]),
+
+    /* Lemma 4: the written steps of a protocol; each step taken comes from that list */
+    lem4: () => stepper("A protocol only takes steps that are written in it", 2, k => {
+      const residual = ["search@booker . log@auditor . End", "search@booker . End", "End"][k];
+      const taken = [[], ["log@auditor"], ["log@auditor", "search@booker"]][k];
+      return el("div", {class: "fm-l4"},
+        el("div", null, el("span", {class: "fm-faint", text: "protocol now: "}), el("code", {text: residual})),
+        el("div", {class: "fm-l4list"}, el("span", {class: "fm-faint", text: "steps written in the protocol: "}),
+          ["search@booker", "log@auditor"].map(x => tag(x + (taken.includes(x) ? " ✓ taken" : ""), taken.includes(x) ? "on" : "")),
+          tag("book@booker: not written, never taken", "off")),
+        el("div", {class: "fm-small"}, el("span", {class: "fm-faint", text: "steps taken: "}), taken.length ? taken.join(", then ") : "none yet"));
+    }, ["The protocol: the booker searches, the auditor logs. Two steps are written in it.",
+      "The auditor logs first (the two roles do not wait for each other). The step is from the list.",
+      "Then the booker searches: also from the list. No other step was ever possible."]),
+
+    /* Lemma 5: the roles of the protocol and the active roles of the session, equal after each step */
+    lem5: () => stepper("Roles of the protocol = roles still active in the session", 2, k => {
+      const F = [
+        {g: "planner→booker: find . search@booker . End", m: "planner[booker!find] ‖ booker[planner?find . search]", roles: ["planner", "booker"]},
+        {g: "search@booker . End", m: "planner[0] ‖ booker[search]", roles: ["booker"]},
+        {g: "End", m: "planner[0] ‖ booker[0]", roles: []},
+      ][k];
+      const set = (title, roles) => el("div", {class: "fm-l5set"}, el("span", {class: "fm-faint fm-small", text: title}),
+        el("div", null, roles.length ? roles.map(r => tag(r, "role")) : el("span", {class: "fm-faint", text: "∅ (none)"})));
+      return el("div", {class: "fm-l5"},
+        el("div", {class: "fm-small"}, el("span", {class: "fm-faint", text: "protocol: "}), el("code", {text: F.g})),
+        el("div", {class: "fm-small"}, el("span", {class: "fm-faint", text: "session: "}), el("code", {text: F.m})),
+        el("div", {class: "fm-l5eq"}, set("roles named in the protocol", F.roles), el("b", {class: "fm-l5is", text: "= ✓"}), set("roles still active in the session", F.roles)));
+    }, ["Two roles on each side.", "After the message find, the planner has nothing left to do: one role on each side.", "At the end: no role on either side."]),
+
+    /* Theorem 4: session and protocol move together; what remains still matches */
+    thm4: () => stepper("The session steps, the protocol makes the same step", 2, k => {
+      const F = [
+        ["search@booker . book@booker . End", "booker[search . book]", ""],
+        ["book@booker . End", "booker[book]", "search@booker"],
+        ["End", "booker[0]", "book@booker"],
+      ][k];
+      return el("div", {class: "fm-t4"},
+        el("div", {class: "fm-t4row"}, el("span", {class: "fm-t4lab", text: "protocol"}), el("code", {text: F[0]})),
+        el("div", {class: "fm-t4mid"}, F[2] ? tag("same step: " + F[2], "on") : tag("start", ""), tag("still follows ✓", "ok")),
+        el("div", {class: "fm-t4row"}, el("span", {class: "fm-t4lab", text: "session"}), el("code", {text: F[1]})));
+    }, ["The session follows the protocol at the start.", "The booker searches; the protocol allows that step, and what remains (book) still matches.", "The booker books; both are finished, and still match."]),
+
+    /* Theorem 5: the protocol's next step can be taken; a deadlock cannot be typed */
+    thm5: () => el("div", {class: "fm-vis fm-t5"},
+      el("div", {class: "fm-t5p ok"}, el("b", {text: "Follows the protocol"}),
+        el("div", {class: "fm-small"}, el("span", {class: "fm-faint", text: "protocol's next step: "}), el("code", {text: "planner→worker: task"})),
+        el("div", {class: "fm-small"}, el("span", {class: "fm-faint", text: "session: "}), el("code", {text: "planner[worker!task …] ‖ worker[planner?task …]"})),
+        tag("the session can take the step ✓", "ok")),
+      el("div", {class: "fm-t5p bad"}, el("b", {text: "Deadlock: cannot follow any protocol"}),
+        el("div", {class: "fm-small"}, el("span", {class: "fm-faint", text: "session: "}), el("code", {text: "planner[worker?result …] ‖ worker[planner?task …]"})),
+        el("div", {class: "fm-small fm-faint", text: "both wait for the other's message"}),
+        el("div", {class: "fm-cross", "aria-hidden": "true"}),
+        tag("no protocol types it ✗", "bad"))),
+
+    /* Proposition 1: the checker's path with fare 420 against the real fare 800 */
     prop1: () => el("div", {class: "fm-vis"},
       chain("The checker's path (pack: search gives fare ≥ 300)", [{t: "search", sub: "fare = 420 is possible", st: "ok"}, {t: "hold", st: "ok"}, {t: "pay", sub: "420 ≤ 500", st: "ok"}, {t: "achievable", st: "goal"}]),
       chain("The real run (the only fare on sale is 800)", [{t: "search", sub: "fare = 800", st: "ok"}, {t: "hold", st: "ok"}, {t: "pay", sub: "800 > 500: fails", st: "bad"}, {t: "goal not reached", st: "faint"}])),
+
+    /* Theorem 6: the loop with widening */
+    thm6: () => stepper("A loop that lowers the budget", 3, k => el("div", {class: "fm-vis-in"},
+      chain("Without widening", [{t: "budget = 500"}, {t: "380", via: "book"}, {t: "260", via: "book"}, {t: "140", via: "book"}, {t: "…", sub: "never ends", st: "bad", via: "book"}].slice(0, k === 3 ? 5 : k + 1)),
+      chain("With widening", [{t: "budget = 500"}, {t: "any budget", via: "book", st: "accent", sub: "the formula is forgotten"}, {t: "any budget", via: "book", st: "ok", sub: "seen before: stop ■"}].slice(0, Math.min(k + 1, 3)))),
+    ["Both searches start with budget = 500.", "Without widening a new value appears; with widening the formula becomes \"any budget\".",
+      "Without widening, yet another value. With widening the state is one already seen, so the search stops.",
+      "Without widening the values never end. With widening the search has stopped with an answer."]),
+
+    /* Proposition 2: helpers created without bound; the answer is unknown */
+    prop2: () => stepper("A planner that starts a new helper for every task", 3, k => el("div", {class: "fm-p2"},
+      el("div", {class: "fm-p2roles"}, tag("planner", "role"), Array.from({length: k}, (_, i) => tag("helper " + (i + 1), "role added")),
+        k === 3 ? tag("helper 4, 5, … no bound", "off") : null),
+      el("div", {class: "fm-small"}, el("span", {class: "fm-faint", text: "roles: "}), el("b", {text: String(k + 1) + (k === 3 ? " and counting" : "")}),
+        el("span", {class: "fm-faint", text: " · the set of roles is not fixed"})),
+      k === 3 ? el("div", {class: "fm-p2ans"}, el("b", {text: "UNKNOWN"}), " The pack is outside the fragment where the checker always stops; widening forgets numbers, not roles.") : null),
+    ["The planner alone.", "It finds a task and starts a helper.", "Another task, another helper.", "There is no bound on the number of helpers, so skillc answers unknown."]),
+
+    /* Corollary 1: four questions and who answers each */
     cor1: () => el("div", {class: "fm-quad"}, [
       ["a", "Can the goal be reached at all?", "The checker, before execution", "this is what a verdict answers"],
       ["b", "Is every single step allowed?", "Future work", ""],
