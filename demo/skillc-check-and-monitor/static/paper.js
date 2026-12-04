@@ -101,7 +101,7 @@
         if (f.withdrawn) {
           // the binder removed the tool: it has no entry in Γ, so no guard is computed (no ⊥)
           return part(`${tool(f.tool, m)} ∉ dom(${sy("Gamma", "Γ")})`, "k-tool")
-            + `<span class="fg-note bad">No binding: via ${esc(f.withdrawn)} is not a tool of this environment, so the checker removes ${esc(short(f.tool, m))}. In the pack its guard is ${guardHTML(f.own_guard, m, false)} and it adds {${adds}}.</span>`
+            + `<span class="fg-note bad">This step must be carried out with <code>${esc(f.withdrawn)}</code>. The environment has no such tool${(() => { try { const rt = S.data.environment.runtime; const ts = Object.keys(rt.tools || {}); const nm = f.withdrawn.replace(/_/g, " "); return (ts.length ? ` (its only tool${ts.length > 1 ? "s are" : " is"} ${ts.map(t => `<code>${esc(t)}</code>`).join(", ")})` : "") + ((rt.lacks || []).includes(nm) ? `; it lists “${esc(nm)}” under Not granted` : ""); } catch (e) { return ""; } })()}. So the step cannot be performed, and the checker leaves ${esc(short(f.tool, m))} out of its table of usable tools. If it could run, it would need ${guardHTML(f.own_guard, m, false)} and add {${adds}}.</span>`
             + (s.differs ? `<span class="fg-note amber">${esc(s.differs)}</span>` : "");
         }
         let h = part(`${sy("Gamma", "Γ")}(${tool(f.tool, m)})`, "k-tool") + part(" = ⟨")
@@ -658,11 +658,12 @@
       <details class="fg-lic" id="fg-lic"${L.licOpen ? " open" : ""}><summary>${esc(sk.licence)} licence notice of the skill</summary><pre class="fg-pre">${esc(sk.licence_text)}</pre></details>`;
     const rqBody = `<div class="fg-reqbox"><div class="fg-lines">${d.request.sentences.map(l => lineHTML(l, "rq")).join("")}</div></div>`;
     const rt = d.environment.runtime;
+    const wdNames = new Set(); try { (S.data.packs || []).forEach(pk => (pk.sentences || []).forEach(x => { if (x.formal && x.formal.withdrawn) wdNames.add(x.formal.withdrawn.replace(/_/g, " ")); })); } catch (e) {}
     const envBody = `<div class="fg-lines">${d.environment.lines.map(l => lineHTML(l, "en")).join("")}</div>
       <div class="fg-rt"><p class="fg-rt-h">Runtime <code>${esc(rt.name)}</code></p>
         <p>Tool ${Object.entries(rt.tools).map(([k, v]) => `<code>${esc(k)}</code>: ${esc(v)}`).join(" ")}</p>
         <p class="fg-rt-g"><span class="muted">Granted</span> ${rt.grants.map(g => `<span class="gk ok">${icon("g-key", 12)}${esc(g)}</span>`).join(" ")}</p>
-        <p class="fg-rt-g"><span class="muted">Not granted</span> ${rt.lacks.map(g => `<span class="gk no">${icon("g-lock", 12)}${esc(g)}</span>`).join(" ")}</p></div>
+        <p class="fg-rt-g"><span class="muted">Not granted</span> ${rt.lacks.map(g => `<span class="gk no${wdNames.has(g) ? " hit" : ""}"${wdNames.has(g) ? ` title="The pack names this as the tool of a step"` : ""}>${icon("g-lock", 12)}${esc(g)}</span>`).join(" ")}</p></div>
 `;
     const put = (id, html) => { const c = el.querySelector(id); if (c) c.innerHTML = html; };
     put("#fg-srcs-skill", srcCard(`Skill ${sk.name}, in full`, skBody, "", ` id="fg-skill-full" tabindex="-1"`, skHead).replace('class="fg-src-card"', 'class="fg-src-card fg-skill-card"'));

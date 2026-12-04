@@ -618,7 +618,7 @@
   const SYNTAX = [
     {
       id: "syn-state-logic", name: "State logic", kind: "grammar",
-      intro: R`The formulas in which guards and goals are written: quantifier-free linear integer arithmetic with facts. Satisfiability and entailment $⊨$ are decidable and are answered by an SMT solver (Z3).`,
+      intro: R`The formulas in which guards and goals are written: facts, and comparisons of whole numbers.`,
       rows: [
         {lhs: "e", side: R`c,n ∈ ℤ`, prods: [
           [R`x`, R`a numeric variable, such as budget or fare; its value can change when a tool runs`],
