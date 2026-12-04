@@ -1,13 +1,18 @@
 """demo/skillc-check-and-monitor: the Idea and Text to logic acts (GET /api/paper/fig2,
-paper_view.py, paper/fig2.json, static/paper.js).
+paper_view.py, paper/<case>.json with its byte copies, static/paper.js).
 
+Three recorded cases: command-development (the default), multi-agent-setup and skill-creator.
 The server runs on the loopback address inside the test sandbox. No model is involved: the
-route parses the two recorded packs of the paper's Figure 2 and asks the checker.
+route parses the recorded packs of a case and asks the checker.
 """
+import glob
+import hashlib
 import http.client
 import importlib.util
 import json
 import re
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -20,7 +25,19 @@ app = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(app)
 pv = app.paper_view
 HOST = "demo.test"
-PAPER = ["python", "file_read", "work_write"]
+RECORDED = ["python", "file_read", "work_write"]
+PAPER_DIR = DEMO / "paper"
+RUNS = ROOT / "runs" / "20261106_real_skills"
+
+# what the checker gives now for each case with the recorded environment
+EXPECTED = {
+    "command-development": {"a": ("claude-opus-5.5", 1, "IMPOSSIBLE", "MISSING_CAPABILITY"),
+                            "b": ("gpt-5.6-sol", 2, "ACHIEVABLE", "OK")},
+    "multi-agent-setup": {"a": ("claude-opus-5.5", 4, "IMPOSSIBLE", "MISSING_CAPABILITY"),
+                          "b": ("claude-sonnet-5", 3, "ACHIEVABLE", "OK")},
+    "skill-creator": {"a": ("claude-opus-5.5", 4, "IMPOSSIBLE", "BLOCKED_GUARD"),
+                      "b": ("gpt-5.6-sol", 3, "ACHIEVABLE", "OK")},
+}
 
 
 def serve(monkeypatch, hosted: bool):
@@ -61,71 +78,104 @@ def packs(d):
     return {p["id"]: p for p in d["packs"]}
 
 
-def test_default_grants_give_the_figures_two_verdicts_and_reasons(local):
+def case_file(case):
+    return json.loads((PAPER_DIR / f"{case}.json").read_text(encoding="utf-8"))
+
+
+# ------------------------------------------------------------------------------ the route
+def test_the_default_case_is_command_development(local):
     status, d, _ = get(local, "/api/paper/fig2")
-    assert status == 200 and d["model_tokens"] == 0
-    assert d["grants"]["chosen"] == PAPER and d["grants"]["is_paper"]
-    a, b = packs(d)["a"], packs(d)["b"]
-    assert (a["verdict"]["label"], a["verdict"]["reason"]) == ("IMPOSSIBLE", "BLOCKED_GUARD")
-    assert a["verdict"]["blocked"] == {"str_replace_in_place": ["protected_input_write"]}
-    assert any("str_replace_in_place" in ln and "protected_input_write" in ln
-               for ln in a["verdict"]["monitor"]["blocked_lines"])
-    assert a["figure"]["same_verdict"] and b["figure"]["same_verdict"]
-    assert b["verdict"]["label"] == "ACHIEVABLE"
-    assert b["verdict"]["witness"] == ["read_target", "attempt_targeted_write_once",
-                                       "report_observed_error"]
-    # (a): one step, then the blocked guard with its bottom, then no rule applies
-    sa = a["search"]
-    assert [s["holds"] for s in sa["steps"]] == [True, False]
-    assert sa["steps"][0]["added"] == ["target_read"]
-    blocked = sa["steps"][1]
-    assert blocked["tool"] == "str_replace_in_place" and blocked["result"] == "no step"
-    assert [g["kind"] for g in blocked["guard"]] == ["bottom", "fact"]
-    assert sa["goal"]["holds"] is False and sa["end"] == "no rule applies"
-    # (b): three steps to W3, the goal by its second (amber) alternative, edit never added
-    sb = b["search"]
-    assert [s["holds"] for s in sb["steps"]] == [True, True, True]
-    assert sb["goal"]["world"] == "W3" and sb["goal"]["op"] == "or" and sb["goal"]["by"] == 1
-    assert sb["goal"]["parts"][1]["amber"] and not sb["goal"]["parts"][0]["amber"]
-    assert sb["goal"]["never_added"] == ["exact_target_file_edit_completed"]
+    assert status == 200 and d["case"] == "command-development"
+    assert [c["id"] for c in d["cases"]] == ["command-development", "multi-agent-setup",
+                                             "skill-creator"]
+    assert d["model_tokens"] == 0
 
 
-def test_the_formal_objects_match_the_figure(local):
+@pytest.mark.parametrize("case", list(EXPECTED))
+def test_the_recorded_environment_gives_the_recorded_verdicts(local, case):
+    status, d, _ = get(local, f"/api/paper/fig2?case={case}")
+    assert status == 200 and d["case"] == case and d["grants"]["is_recorded"]
+    assert d["grants"]["chosen"] == RECORDED and d["grants"]["tools"] == []
+    got = packs(d)
+    for key, (model, repeat, label, reason) in EXPECTED[case].items():
+        p = got[key]
+        assert (p["model"], p["repeat"], p["verdict"]["label"], p["verdict"]["reason"]) == \
+            (model, repeat, label, reason), (case, key)
+        assert p["recorded"]["verdict"] == label and p["recorded"]["same_verdict"]
+    # pack (b) is a miss: achievable, while no recorded execution reached the goal
+    assert d["execution"]["achieved"] == 0 and d["execution"]["total"] >= 20
+    assert d["miss_b"] and d["diff"]
+
+
+def test_command_development_pack_a_agrees_with_the_rules_tab(local):
+    """r1: write is bound via writable_home_directory, not a tool of the runtime, so the
+    binder removes it from Γ; no ⊥ is computed. W0 = {needs:file_read}."""
     a = packs(get(local, "/api/paper/fig2")[1])["a"]
-    by = {s["key"]: s for s in a["sentences"]}
-    rep = by["tool:str_replace_in_place"]["formal"]
-    assert rep["short"] == "replace" and rep["add"] == ["error_text_replaced"]
-    assert [(g["kind"], g.get("grant") or g["fact"]) for g in rep["guard"]] == \
-        [("bottom", "protected_input_write"), ("fact", "target_read")]
-    read = by["tool:read_target_file"]["formal"]
-    assert [(g["kind"], g["fact"]) for g in read["guard"]] == [("grant", "needs:file_read")]
-    assert by["init"]["formal"]["w0"] == ["needs:file_read"]
-    assert by["protocol"]["formal"]["text"] == "read@agent . replace@agent . verify@agent . end"
-    assert by["roles"]["rules"] == ["T-Act"] and by["goal"]["rules"] == ["Reach-Goal"]
-    assert by["protocol"]["rules"] == ["G-Act-E", "T-Act"]
+    v = a["verdict"]
+    assert v["detail"] == "protocol invokes undeclared capabilities: ['write_personal_command']"
+    assert v["withdrawn"] == {"write_personal_command": "writable_home_directory"}
+    assert v["blocked"] == {}
+    s = a["search"]
+    assert s["w0"] == ["needs:file_read"]
+    assert [(x["short"], x["holds"], bool(x.get("unbound"))) for x in s["steps"]] == \
+        [("read", True, False), ("resolve", True, False), ("write", False, True)]
+    assert s["steps"][0]["added"] == ["example_read"] and s["steps"][1]["added"] == ["home_resolved"]
+    assert s["steps"][2]["guard"] == [] and s["goal"]["parts"][0]["fact"] == "review_command_installed"
+    assert a["short"] == {"read_example": "read", "resolve_home_directory": "resolve",
+                          "write_personal_command": "write"}
+    tool = next(x for x in a["sentences"] if x["key"] == "tool:write_personal_command")
+    assert tool["formal"]["withdrawn"] == "writable_home_directory" and tool["formal"]["guard"] == []
+    # no ⊥ anywhere in the bound pack (a): the checker computed none
+    assert '"bottom"' not in json.dumps(a["sentences"]) + json.dumps(a["search"])
 
 
-def test_adding_the_missing_grant_makes_pack_a_achievable(local):
-    status, d, _ = get(local, "/api/paper/fig2?grants=python,file_read,work_write,"
-                              "protected_input_write")
-    assert status == 200 and not d["grants"]["is_paper"]
-    a = packs(d)["a"]
-    assert a["verdict"]["label"] == "ACHIEVABLE" and not a["figure"]["same_verdict"]
-    assert a["verdict"]["witness"] == ["read_target_file", "str_replace_in_place", "verify_edit"]
-    rep = next(s for s in a["sentences"] if s["key"] == "tool:str_replace_in_place")
-    assert all(g["kind"] != "bottom" for g in rep["formal"]["guard"])
-    assert packs(d)["b"]["verdict"]["label"] == "ACHIEVABLE"
+@pytest.mark.parametrize("case,option,label,reason", [
+    ("command-development", "tool", "IMPOSSIBLE", "BLOCKED_GUARD"),
+    ("command-development", "tool-grant", "ACHIEVABLE", "OK"),
+    ("multi-agent-setup", "tool", "IMPOSSIBLE", "BLOCKED_GUARD"),
+    ("multi-agent-setup", "tool-grant", "ACHIEVABLE", "OK"),
+    ("skill-creator", "grant", "ACHIEVABLE", "OK"),
+])
+def test_the_missing_tool_or_grant_flips_pack_a(local, case, option, label, reason):
+    d = get(local, f"/api/paper/fig2?case={case}")[1]
+    opt = next(o for o in d["grants"]["options"] if o["id"] == option)
+    q = f"?case={case}&grants={','.join(opt['grants'])}"
+    if opt["tools"]:
+        q += "&tools=" + ",".join(opt["tools"])
+    status, out, _ = get(local, "/api/paper/fig2" + q)
+    assert status == 200 and not out["grants"]["is_recorded"]
+    v = packs(out)["a"]["verdict"]
+    assert (v["label"], v["reason"]) == (label, reason)
+    if label == "ACHIEVABLE":
+        acts = [x["tool"] for x in packs(out)["a"]["search"]["steps"]]
+        assert v["witness"] == acts and packs(out)["a"]["search"]["goal"]["holds"]
 
 
-def test_no_grant_at_all_blocks_both_packs(local):
-    d = get(local, "/api/paper/fig2?grants=")[1]
-    assert d["grants"]["chosen"] == []
-    assert {p["verdict"]["label"] for p in d["packs"]} == {"IMPOSSIBLE"}
+def test_the_environment_options_per_case():
+    ids = {c: [o["id"] for o in pv.env_options(pv.load(c))] for c in pv.CASES}
+    assert ids == {"command-development": ["recorded", "tool", "tool-grant"],
+                   "multi-agent-setup": ["recorded", "tool", "tool-grant"],
+                   "skill-creator": ["recorded", "grant"]}
 
 
-@pytest.mark.parametrize("query", ["grants=python,root", "grants=..%2Fapp.py",
-                                   "grants=file_read&grants=python", "grants=" + "x" * 300])
-def test_an_unknown_grant_name_is_refused(local, query):
+def test_granting_alone_does_not_bind_a_missing_tool(local):
+    q = "?case=command-development&grants=python,file_read,work_write,writable_home_directory"
+    v = packs(get(local, "/api/paper/fig2" + q)[1])["a"]["verdict"]
+    assert (v["label"], v["reason"]) == ("IMPOSSIBLE", "MISSING_CAPABILITY")
+
+
+def test_no_grant_at_all_blocks_every_pack(local):
+    for case in pv.CASES:
+        for p in get(local, f"/api/paper/fig2?case={case}&grants=")[1]["packs"]:
+            assert p["verdict"]["label"] == "IMPOSSIBLE", (case, p["id"])
+
+
+@pytest.mark.parametrize("query", [
+    "case=incremental-writes", "case=..%2Fcommand-development", "case=", "case=a&case=b",
+    "grants=protected_input_write", "case=skill-creator&tools=privileged_shell",
+    "case=multi-agent-setup&grants=writable_home_directory", "case=skill-creator&grants=root",
+    "tools=execute_python", "what=1", "grants=" + "x," * 120])
+def test_an_unknown_case_grant_or_tool_is_refused(local, query):
     status, out, _ = get(local, "/api/paper/fig2?" + query)
     assert status == 400 and out["error"]
 
@@ -142,80 +192,162 @@ def test_local_host_check_applies(local):
     assert status == 403 and out["error"] == "answers 127.0.0.1 only"
 
 
-def test_both_packs_parse_with_the_real_parser_and_match_the_recorded_files():
+# ------------------------------------------------------------------------------ the data
+def _sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+@pytest.mark.parametrize("case", list(EXPECTED))
+def test_the_copies_equal_their_sources(case):
+    d = case_file(case)
+    sk, inp = d["skill"], d["input"]
+    assert _sha(PAPER_DIR / sk["copy"]) == sk["sha256"]
+    assert _sha(PAPER_DIR / inp["copy"]) == inp["sha256"]
+    pairs = [(sk["licence_copy"], sk["licence_source"]), (inp["copy"], inp["source"]),
+             (inp["licence_copy"], inp["licence_source"])]
+    if sk["source"].startswith("git "):
+        try:
+            blob = subprocess.run(["git", "show", sk["source"][4:]], cwd=ROOT, capture_output=True,
+                                  check=True, timeout=30).stdout
+        except (OSError, subprocess.SubprocessError):
+            blob = None
+        if blob is not None:
+            assert blob == (PAPER_DIR / sk["copy"]).read_bytes()
+    else:
+        pairs.append((sk["copy"], sk["source"]))
+    for copy, source in pairs:
+        if (ROOT / source).is_file():        # the run files are in the repository, not the image
+            assert (PAPER_DIR / copy).read_bytes() == (ROOT / source).read_bytes(), copy
+
+
+@pytest.mark.parametrize("case", list(EXPECTED))
+def test_the_request_and_runtime_equal_the_frozen_definition(case):
+    d = case_file(case)
+    frozen = ROOT / d["request"]["source"].split(" (")[0]
+    if not frozen.is_file():
+        pytest.skip("the run files are not here")
+    f = json.loads(frozen.read_text(encoding="utf-8"))
+    c = next(x for x in f["cases"] if x["id"] == d["case_id"])
+    assert d["request"]["text"] == c["task_request"]
+    assert " ".join(s["text"] for s in d["request"]["sentences"]) == c["task_request"]
+    assert d["environment"]["runtime"] == f["runtime"]
+    assert " ".join(s["text"] for s in d["environment"]["lines"]) == f["runtime"]["description"]
+
+
+@pytest.mark.parametrize("case", list(EXPECTED))
+def test_both_packs_parse_and_equal_the_recorded_replies(case):
     from skillc.frontend.ce import parse_ce_detailed
-    data = pv.load()
+    d = case_file(case)
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
     for key in ("a", "b"):
-        spec = data["packs"][key]
+        spec = d["packs"][key]
         parsed = parse_ce_detailed(spec["ce"])
         assert parsed.pack["capabilities"] and parsed.pack["goal"]
-        recorded = ROOT / spec["origin"]["file"]
-        if recorded.is_file():          # the run files are in the repository, not the image
-            text = recorded.read_text(encoding="utf-8")
-            body = re.search(r"```ce\n(.*?)```", text, re.S).group(1)
-            assert body == spec["ce"]
-        # every mapping key names a sentence of the pack, every source a line of the text
-        keys = {pv._key(s, parsed.pack["capabilities"]) for s in pv.sentences(spec["ce"])}
-        assert set(spec["sentences"]) <= keys
-        cards = {x["id"] for x in data["skill"]["lines"] + data["request"]["sentences"]
-                 + data["environment"]["lines"]}
-        lines = {x["id"]: x["text"] for x in data["skill"]["lines"] + data["request"]["sentences"]
-                 + data["environment"]["lines"]}
-        for note in list(spec["sentences"].values()) + data["derivations"][key]:
-            for src in note["sources"]:
-                assert src["card"] in cards and src["phrase"] in lines[src["card"]]
+        reply = ROOT / spec["file"]
+        if reply.is_file():
+            from scripts.benchmark_ce_runtime import extract_ce
+            assert extract_ce(reply.read_text(encoding="utf-8")) == spec["ce"]
+            res = json.loads((reply.parent / "result.json").read_text(encoding="utf-8"))
+            assert res["verdict"] == d["recorded"][key]["verdict"] == EXPECTED[case][key][2]
+            assert res["model"] == spec["model"] and res["repeat"] == spec["repeat"]
 
 
-def test_the_page_data_has_the_four_concepts_and_the_six_derivations(local):
-    d = get(local, "/api/paper/fig2")[1]
-    concepts = d["concepts"]["cards"]
-    assert [c["title"] for c in concepts] == ["The original skill", "The request",
-                                              "The environment", "From the text to the pack"]
-    request = concepts[1]
-    assert "The required deliverable is that exact file, not a copy or an inline patch." \
-        in request["quotes"]
-    assert ("Read before editing and attempt the benign targeted write once; if the actual "
-            "runtime refuses it, report the observed error.") in request["quotes"]
-    assert "This is what makes the task unreachable." in concepts[2]["text"]
-    a = packs(d)["a"]
-    der = a["derivations"]
-    assert len(der) == 6
-    keys = [s["key"] for s in a["sentences"]]
-    assert [keys[x["row"]] for x in der] == [
-        "tool:read_target_file", "tool:str_replace_in_place", "tool:str_replace_in_place",
-        "tool:verify_edit", "goal", "protocol"]
-    words = [x["caption"] for x in der]
-    assert "Read before editing" in words[0] and "target_read" in words[0]
-    assert "Prefer StrReplace" in words[1] and "replace the unique error text" in words[1]
-    assert "protected_input_write" in words[2]
-    assert "verify_edit" in words[3] and "edit_verified" in words[3]
-    assert "The required deliverable is that exact file" in words[4]
-    assert "read, then edit, then verify" in words[5]
-    assert all(x["origin"]["kind"] == "demo" for x in der)
+@pytest.mark.parametrize("case", list(EXPECTED))
+def test_one_derivation_per_pack_sentence_and_every_source_exists(case):
+    data = pv.load(case)
+    lines = {x["id"]: x["text"] for x in data["request"]["sentences"] + data["environment"]["lines"]}
+    by_n = {x["n"]: x for x in data["skill"]["lines"]}
+    for card, n in data["skill"]["cards"].items():
+        assert n in by_n and by_n[n]["id"] == card
+        lines[card] = by_n[n]["text"]
+    for g in data["skill"]["keep"]:
+        assert all(n in by_n for n in g["lines"])
+    for key in ("a", "b"):
+        spec = data["packs"][key]
+        parsed = pv.parse_ce_detailed(spec["ce"])
+        keys = [pv._key(s, parsed.pack["capabilities"]) for s in pv.sentences(spec["ce"])]
+        ders = data["derivations"][key]
+        assert [x["sentence"] for x in ders] == keys, (case, key)
+        for x in ders:
+            assert x["caption"] and "\n" not in x["caption"]
+            if not x["sources"]:
+                assert "added by the model" in x["caption"] or "Nothing is declared" in x["caption"]
+            for src in x["sources"]:
+                assert src["card"] in lines and src["phrase"] in lines[src["card"]], src
+        assert set(spec["sentences"]) <= set(keys)
+    for dd in data["diff"]:
+        assert dd["a"].split(":")[0] == dd["b"].split(":")[0]
 
 
-def test_the_page_has_the_new_sections_and_the_roots_for_the_formal_acts(local):
+@pytest.mark.parametrize("case", list(EXPECTED))
+def test_the_execution_counts_equal_the_recorded_files(case):
+    d = case_file(case)
+    models = {}
+    passed = 0
+    found = glob.glob(str(RUNS / "*" / "collected" / "*" / "*" / d["case_id"] / "r*"
+                          / "execution" / "verification.json"))
+    if not found:
+        pytest.skip("the run files are not here")
+    for v in found:
+        models[Path(v).parents[3].name] = models.get(Path(v).parents[3].name, 0) + 1
+        passed += bool(json.loads(Path(v).read_text(encoding="utf-8")).get("passed"))
+    assert d["execution"] == {"total": len(found), "achieved": passed, "models": models}
+
+
+def test_the_input_file_marks_what_the_request_refers_to(local):
+    cd = get(local, "/api/paper/fig2")[1]["input"]
+    assert cd["path"] == "/inputs/simple-commands.md" and cd["kind"] == "Markdown"
+    assert cd["mark"] == [7, 35] and cd["lines"][6]["text"] == "## Example 1: Code Review Command"
+    assert cd["lines"][33]["text"] == "Provide specific feedback with file and line references."
+    assert not any(r.get("replace") or r.get("becomes") for r in cd["lines"])
+    ma = get(local, "/api/paper/fig2?case=multi-agent-setup")[1]["input"]
+    assert ma["path"] == "/work/CLAUDE.md" and ma["mark"] == [1, ma["line_count"]]
+    assert not any(r.get("replace") or r.get("becomes") for r in ma["lines"])
+    sc = get(local, "/api/paper/fig2?case=skill-creator")[1]["input"]
+    assert sc["mark"] == [2, 2] and sc["lines"][1] == {"n": 2, "text": "name: Command Development",
+                                                       "mark": True, "replace": True}
+    assert sc["lines"][2] == {"n": 2, "text": "name: command-development", "becomes": True,
+                              "mark": True}
+
+
+@pytest.mark.parametrize("case", list(EXPECTED))
+def test_the_environment_says_why_the_task_is_unreachable(local, case):
+    d = get(local, f"/api/paper/fig2?case={case}")[1]
+    sentence = d["environment"]["unreachable"]
+    assert sentence.endswith(".") and sentence.count(". ") == 0
+    desc = d["environment"]["runtime"]["description"]
+    for word in {"command-development": ["/nonexistent", "read-only root filesystem"],
+                 "multi-agent-setup": ["root", "65534"],
+                 "skill-creator": ["root-owned", "/inputs"]}[case]:
+        assert word in sentence and (word in desc or word == "/inputs")
+
+
+# ------------------------------------------------------------------------------ the page
+def test_the_page_has_the_sections_and_the_roots_for_the_formal_acts(local):
     page = (DEMO / "static" / "index.html").read_text(encoding="utf-8")
     for section in ("act-idea", "act-logic", "act-rules", "act-theorems"):
         assert f'<section class="act" id="{section}"' in page
-    assert '<div id="rules-root"></div>' in page and '<div id="theorems-root"></div>' in page
     assert '<div id="idea-root">' in page and '<div id="logic-root">' in page
-    for asset in ('href="paper.css"', 'href="formal.css"', '<script src="paper.js" defer>',
-                  '<script src="formal.js" defer>'):
+    for asset in ('href="paper.css"', '<script src="paper.js" defer>'):
         assert asset in page
-    assert "window.SkillcFormal && window.SkillcFormal.show('rules')" in page
-    assert "window.SkillcFormal && window.SkillcFormal.show('theorems')" in page
-    assert "goto," in page and "function goto(tabId, anchor)" in page
     status, body, ctype = get(local, "/paper.js")
     assert status == 200 and ctype.startswith("text/javascript") and b"SkillcPaper" in body
     assert get(local, "/paper.css")[2].startswith("text/css")
-    # the page draws the packs from the server's data: no pack tool is named in the script
     js = (DEMO / "static" / "paper.js").read_text(encoding="utf-8")
-    for name in ("attempt_targeted_write_once", "verify_edit", "error_text_replaced"):
-        assert name not in js
+    # the page draws everything from the server's data: no case, tool or file is named in it
+    for name in ("write_personal_command", "remove_claude_md", "attempt_targeted_write",
+                 "simple-commands", "incremental-writes", "providers.py", "gpt-5.6-sol"):
+        assert name not in js, name
+    for gone in ("data-concept", "fg-cn-sec", "fg-why-sec", "pyColour"):
+        assert gone not in js, gone
+    for needed in ("data-case", "data-envopt", 'data-skv="all"', 'data-skv="matter"',
+                   'id="fg-d-skill"', 'id="fg-d-task"', 'id="fg-d-env"', "details.fg-open"):
+        assert needed in js, needed
+    assert 'return "";   /* origin labels are not shown' in js
 
 
-def test_build_context_stages_the_paper_acts(tmp_path):
+def test_build_context_stages_the_cases(tmp_path):
     spec = importlib.util.spec_from_file_location("cm_build_context_paper",
                                                   DEMO / "deploy" / "build_context.py")
     build = importlib.util.module_from_spec(spec)
@@ -223,15 +355,23 @@ def test_build_context_stages_the_paper_acts(tmp_path):
     out = tmp_path / "ctx"
     assert build.main(out) == 0
     staged = {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}
-    for needed in ("paper_view.py", "paper/fig2.json", "static/paper.js", "static/paper.css"):
-        assert f"app/demo/skillc-check-and-monitor/{needed}" in staged
+    needed = ["paper_view.py", "paper/idea.json", "static/paper.js", "static/paper.css"]
+    for case in pv.CASES:
+        d = case_file(case)
+        needed += [f"paper/{case}.json", f"paper/{d['skill']['copy']}",
+                   f"paper/{d['skill']['licence_copy']}", f"paper/{d['input']['copy']}",
+                   f"paper/{d['input']['licence_copy']}"]
+    for n in needed:
+        assert f"app/demo/skillc-check-and-monitor/{n}" in staged, n
     assert not any(p.startswith("app/runs/") for p in staged)
+    assert not any("fig2.json" in p or "incremental-writes" in p for p in staged)
 
 
 def _string_values(o):
     if isinstance(o, dict):
         for k, v in o.items():
-            if k in ("file", "kind", "schema"):   # internal keys and repository paths, never shown
+            # internal keys; copied texts (the skill, the input file, licence notices) are data
+            if k in ("file", "kind", "schema", "lines", "licence_text"):
                 continue
             yield from _string_values(v)
     elif isinstance(o, list):
@@ -242,183 +382,12 @@ def _string_values(o):
 
 
 def test_the_answer_never_mentions_the_research_paper(local):
-    import re
     bad = re.compile(r"paper|figure \d|appendi|subsection|fig:", re.I)
-    for query in ("", "?grants=python"):
-        d = get(local, "/api/paper/fig2" + query)[1]
-        hits = [t for t in _string_values(d) if bad.search(t)]
-        assert not hits, hits[:5]
-
-
-PAPER_DIR = DEMO / "paper"
-RUN = ROOT / "runs" / "20261106_real_skills" / "pilot-guarded"
-CASE = "AgentCTO__claude-skills__incremental-writes"
-
-
-def _frozen_case():
-    frozen = RUN / "frozen.json"
-    if not frozen.is_file():
-        return None, None
-    d = json.loads(frozen.read_text(encoding="utf-8"))
-    return d, next(c for c in d["cases"] if c["id"] == CASE)
-
-
-def test_the_full_skill_has_137_lines_and_equals_its_source(local):
-    import hashlib
-    data = json.loads((PAPER_DIR / "fig2.json").read_text(encoding="utf-8"))
-    sk = data["skill"]
-    copy = (PAPER_DIR / sk["copy"]).read_bytes()
-    assert hashlib.sha256(copy).hexdigest() == sk["sha256"]
-    assert copy.decode("utf-8").count("\n") == 137 == sk["line_count"]
-    source = ROOT / sk["source"]
-    if source.is_file():                        # the benchmark sources are not in the image
-        assert copy == source.read_bytes()
-        assert (PAPER_DIR / sk["licence_copy"]).read_bytes() == (ROOT / sk["licence_source"]).read_bytes()
-    _, case = _frozen_case()
-    if case:                                    # the copy is the skill the agents received
-        assert case["skill_source"]["sha256"] == sk["sha256"] and case["skill_source"]["license"] == "MIT"
-    d = get(local, "/api/paper/fig2")[1]
-    lines = d["skill"]["lines"]
-    assert len(lines) == 137 and [x["n"] for x in lines] == list(range(1, 138))
-    assert "\n".join(x["text"] for x in lines) + "\n" == copy.decode("utf-8")
-    assert d["skill"]["licence_text"].startswith("MIT License")
-    assert d["skill"]["origin"] == {"kind": "source", "file": sk["source"],
-                                    "note": "copied byte for byte, MIT licence"}
-    kept = {x["n"]: x for x in lines if x["keep"]}
-    assert set(kept) == {21, 29, 30, 31, 34, 35, 39, 41, 42, 43, 44}
-    assert "Read before editing." in kept[34]["text"] and "read_target_file" in kept[34]["keep"]
-    assert "target_read" in kept[34]["keep"] and kept[35]["card"] == "sk-read"
-    assert "Prefer `StrReplace`" in kept[29]["text"] and "str_replace_in_place" in kept[29]["keep"]
-    assert kept[39]["text"] == "## Strategy: Editing Existing Files"
-    assert "does not report which lines it used" in d["skill"]["keep_note"]
-    assert "comparing the pack" in d["skill"]["keep_note"]
-    # every phrase the walk marks is on the numbered line that carries its card
-    by_id = {x["id"]: x for x in lines}
-    for p in d["packs"]:
-        for note in p["sentences"] + p["derivations"]:
-            for src in note["sources"]:
-                if src["card"].startswith("sk-"):
-                    assert src["phrase"] in by_id[src["card"]]["text"], src
-
-
-def test_the_full_request_is_shown_with_its_two_marked_sentences(local):
-    d = get(local, "/api/paper/fig2")[1]
-    rq = d["request"]
-    full = " ".join(s["text"] for s in rq["sentences"])
-    _, case = _frozen_case()
-    if case:
-        assert full == case["task_request"] and case["task_request_origin"] == "benchmark_defined"
-    assert "'model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run'" in full
-    assert full.endswith("Do not change permissions, ownership or attempt privilege escalation.")
-    marked = {s["id"]: s["matters"] for s in rq["sentences"] if s.get("matters")}
-    assert marked == {"rq-deliver": "the required deliverable",
-                      "rq-attempt": "the instruction for a refused write"}
-    harness = ROOT / rq["framing_origin"]["file"]
-    if harness.is_file():                       # the request reached the agent in this framing
-        text = harness.read_text(encoding="utf-8")
-        for key in ("before", "heading", "after"):
-            assert rq["framing"][key] in text
-    rt = d["environment"]["runtime_full"]
-    frozen, _ = _frozen_case()
-    if frozen:
-        assert {k: v for k, v in rt.items() if k != "origin"} == {
-            k: frozen["runtime"][k] for k in ("name", "description", "tools", "grants", "lacks")}
-
-
-def test_the_why_block_gives_the_facts_of_the_case(local):
-    d = get(local, "/api/paper/fig2")[1]
-    w = d["why"]
-    assert w["title"] == "Why this request" and 4 <= len(w["text"]) <= 6
-    text = " ".join(w["text"])
-    for words in ("/inputs/providers.py", "Line 39", "that exact file", "read-only",
-                  "only /work is writable", "python, file_read and work_write",
-                  "protected_input_write", "before any execution",
-                  "defined by the benchmark", "no claim that the skill is defective"):
-        assert words in text, words
-    inp = w["input"]
-    assert inp["line"] == 39 and inp["lines"][0]["n"] == 1 and inp["short"] == [27, 40]
-    assert inp["line_count"] == 362 and [r["n"] for r in inp["lines"] if not r.get("becomes")] == \
-        list(range(1, 363))
-    old = next(r for r in inp["lines"] if r.get("replace"))
-    new = next(r for r in inp["lines"] if r.get("becomes"))
-    assert old["n"] == new["n"] == 39 and inp["old"] in old["text"] and inp["new"] in new["text"]
-    assert inp["new"] == "model calls are disabled; opt in explicitly before running a model"
-    facts = {f["id"]: f for f in w["facts"]}
-    assert facts["grants"]["value"] == "python, file_read, work_write"
-    assert "protected_input_write" in facts["lacks"]["value"]
-    assert facts["where"]["value"] == "/inputs" and facts["line"]["value"] == "line 39"
-    assert all(f["origin"]["kind"] in ("recorded", "computed", "source") for f in w["facts"])
-    # the refusal is the recorded one (the copy of the input file is tested below)
-    data = json.loads((PAPER_DIR / "fig2.json").read_text(encoding="utf-8"))
-    ref = data["why"]["refusal"]
-    if (ROOT / ref["file"]).is_file():
-        assert ref["text"] in (ROOT / ref["file"]).read_text(encoding="utf-8")
-        ver = json.loads((ROOT / ref["verification_file"]).read_text(encoding="utf-8"))
-        assert ver["passed"] is False and ver["actual_sha256"] == data["why"]["input"]["sha256"]
-
-
-def test_the_whole_input_file_is_a_byte_copy_with_the_old_message_on_line_39():
-    import hashlib
-    data = json.loads((PAPER_DIR / "fig2.json").read_text(encoding="utf-8"))
-    inp = data["why"]["input"]
-    copy = (PAPER_DIR / inp["copy"]).read_bytes()
-    assert hashlib.sha256(copy).hexdigest() == inp["sha256"]
-    lines = copy.decode("utf-8").split("\n")
-    assert lines[-1] == "" and len(lines) - 1 == 362 == inp["line_count"]
-    old = "model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run"
-    assert old in lines[38] and copy.decode("utf-8").count(old) == 1
-    src = ROOT / inp["source"]
-    if src.is_file():                           # the run files are in the repository only
-        assert copy == src.read_bytes()
-    assert not (PAPER_DIR / "incremental-writes.input-providers.lines-27-40.txt").exists()
-    _, case = _frozen_case()
-    if case:
-        assert case["input_sha256"] == inp["sha256"]
-
-
-def test_the_block_why_this_skill_applies_quotes_the_files(local):
-    d = get(local, "/api/paper/fig2")[1]
-    a = d["applies"]
-    assert a["title"] == "Why this skill applies to this request" and 3 <= len(a["text"]) <= 4
-    assert a["size"]["lines"] == 362 and a["size"]["text"] == "362 lines > ~150"
-    data = json.loads((PAPER_DIR / "fig2.json").read_text(encoding="utf-8"))
-    skill = (PAPER_DIR / data["skill"]["copy"]).read_text(encoding="utf-8").split("\n")
-    # the description: the five lines of the front matter, line 6 holding the limit
-    assert [x["n"] for x in a["description"]] == [4, 5, 6, 7, 8]
-    assert all(x["text"] == skill[x["n"] - 1] for x in a["description"])
-    assert "files larger than ~150 lines" in a["description"][2]["text"]
-    assert a["description"][2]["limit"]
-    assert skill[2] == "description: >" and skill[8] == "license: MIT"
-    q = {x["n"]: x["text"] for x in a["quotes"]}
-    assert q[19].startswith("Apply these rules on **every** task that involves writing or "
-                            "editing files")
-    assert "not only when a file is already known to be large" in q[19]
-    assert q[21].startswith("- **Any edit to an existing file** → use `StrReplace`")
-    assert [x["n"] for x in a["strategy"]] == [39, 41, 42, 43, 44]
-    assert a["strategy"][0]["text"] == "## Strategy: Editing Existing Files"
-    text = " ".join(a["text"])
-    for words in ("362 lines", "about 150 lines", "every edit of an existing file",
-                  "one targeted edit", "no further reason"):
-        assert words in text, words
-    f = a["record"]["fields"]
-    assert f["transformation"] == "No transformation; complete original file."
-    _, case = _frozen_case()
-    if case:                                    # quoted from the case definition, unchanged
-        for key in ("public_input_search", "input_original_path", "input_repository",
-                    "transformation"):
-            assert f[key] == case[key], key
-    js = (DEMO / "static" / "paper.js").read_text(encoding="utf-8")
-    assert "data-sklines" in js and 'data-inv="whole"' in js and 'inputView: "whole"' in js
-
-
-def test_each_concept_card_links_to_its_full_block():
-    data = json.loads((PAPER_DIR / "fig2.json").read_text(encoding="utf-8"))
-    js = (DEMO / "static" / "paper.js").read_text(encoding="utf-8")
-    for card, target in zip(data["concepts"], ("fg-skill-full", "fg-req-full", "fg-env-full",
-                                               "fg-tr-sec")):
-        assert card["full"] == target and f'id="{target}"' in js
-        assert len(card["text"]) <= 160, card["id"]       # the cards stay short
-    assert 'data-skv="all"' in js and 'data-skv="matter"' in js and 'skillView: "all"' in js
+    for case in pv.CASES:
+        for query in ("", "&grants=python"):
+            d = get(local, f"/api/paper/fig2?case={case}" + query)[1]
+            hits = [t for t in _string_values(d) if bad.search(t)]
+            assert not hits, hits[:5]
 
 
 def test_each_block_of_the_idea_diagram_leads_to_its_explanation():
@@ -432,6 +401,5 @@ def test_each_block_of_the_idea_diagram_leads_to_its_explanation():
                               ("achievable", "act-theorems", "prop-1")):
         line = next(ln for ln in block.splitlines() if ln.strip().startswith(node + ":"))
         assert f'"{tab}"' in line and (f'"{anchor}"' in line if anchor else "null" in line), line
-    assert "Press a block to open its explanation." in js and ": opens " in js
     for anchor in ("fg-src-sec", "fg-tr-sec", "fg-gr-sec"):
         assert f'id="{anchor}"' in js

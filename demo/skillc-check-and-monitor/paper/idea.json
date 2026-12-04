@@ -1,0 +1,91 @@
+{
+ "schema": "skillc-demo.paper-idea/1",
+ "stages": {
+  "skill": {
+   "title": "Skill + request",
+   "sub": "natural language",
+   "trusted": "input",
+   "text": "A skill alone has no goal. It is a general guide, and it does not say which file to change or what the result must be. The goal comes from the request: the task that a user gives to the agent together with the skill. The checker therefore reads the skill and the request together."
+  },
+  "llm": {
+   "title": "LLM compaction",
+   "sub": "prose ↦ pack",
+   "tag": "UNTRUSTED",
+   "trusted": "untrusted",
+   "text": "An LLM reads the natural-language skill and turns it into a formal pack: capabilities with preconditions and effects, a goal-marked protocol, and an initial state. This step is untrusted: the LLM may misunderstand the skill or omit relevant details. It is a semantic step, so it may weaken the goal or drop a constraint."
+  },
+  "pack": {
+   "title": "Formal pack",
+   "sub": "inspectable",
+   "trusted": "untrusted",
+   "text": "The pack gives the LLM a predefined logical structure: capabilities have preconditions and effects, goals are explicit, and the protocol follows a fixed syntax. This makes compaction a constrained translation and gives a concrete artifact that can be inspected before execution. It is still the LLM's output, so it is on the untrusted side.",
+   "parts": [
+    {
+     "sym": "Γ",
+     "name": "Gamma",
+     "text": "the capabilities of the tools: for each tool t, Γ(t) gives its guard (when it can run) and its add-list (the facts it makes true)."
+    },
+    {
+     "sym": "G",
+     "name": "G",
+     "text": "the protocol: the order in which the roles use the tools."
+    },
+    {
+     "sym": "φ",
+     "name": "phi",
+     "text": "the goal: the formula that must hold when the protocol is finished."
+    },
+    {
+     "sym": "W₀",
+     "name": "W0",
+     "text": "the initial world state: the set of facts that are true at the start."
+    }
+   ]
+  },
+  "grants": {
+   "title": "Environment grants",
+   "sub": "tools and permissions",
+   "trusted": "trusted",
+   "text": "The grants are what the environment really allows. The checker binds the pack to them: a pack sentence needs g becomes the fact needs:g, which holds at the start when the environment grants g. If the environment does not grant g, the guard gets the conjunct ⊥ and the tool can never run."
+  },
+  "checker": {
+   "title": "Checker",
+   "sub": "deterministic, no LLM; milliseconds",
+   "tag": "SOUND FOR THE PACK",
+   "trusted": "trusted",
+   "text": "A deterministic checker decides achievability using only the pack and the grants. It uses no LLM and takes milliseconds. A mechanized abstraction theorem guarantees that an impossible verdict is correct for that pack (Theorem 1). It cannot see what the user meant, only what was formalized."
+  },
+  "boundary": {
+   "title": "Trust boundary",
+   "trusted": "boundary",
+   "text": "Left of the line is untrusted: the text and the LLM's translation of it. Right of the line is trusted: the checker and its verdict, relative to the pack. The gap between what the user meant and what was formalized cannot be eliminated. The design makes the gap explicit at the compaction step, where the pack can be inspected before execution."
+  },
+  "impossible": {
+   "title": "Impossible + blocking frontier",
+   "sub": "block execution: no agent tokens, no side effects",
+   "trusted": "trusted",
+   "text": "The checker returns a sound explanation of why the goal cannot be reached. The gate blocks the execution before the agent spends any tokens. Theorem 1: an impossible verdict is never wrong relative to the pack."
+  },
+  "unknown": {
+   "title": "Unknown + reason",
+   "sub": "abstain and defer to a human",
+   "trusted": "trusted",
+   "text": "If the solver times out or the pack falls outside the restrictions the checker handles, it returns unknown with a reason rather than impossible. The gate abstains and defers to a human."
+  },
+  "achievable": {
+   "title": "Achievable + witness path",
+   "sub": "allow execution; only as good as the pack",
+   "trusted": "trusted",
+   "text": "The checker returns a witness path: a sequence of steps that reaches the goal in the pack. The gate allows the execution. The verdict is only as good as the pack: if the pack is not faithful to the request, achievable can be a miss."
+  }
+ },
+ "theorem": "Theorem 1: impossible is sound for the pack.",
+ "order": [
+  "skill",
+  "llm",
+  "pack",
+  "grants",
+  "checker",
+  "verdict"
+ ]
+}

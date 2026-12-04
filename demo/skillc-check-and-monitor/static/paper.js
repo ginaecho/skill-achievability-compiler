@@ -1,6 +1,6 @@
-/* The Idea act (Figure 1 of the paper) and the Text to logic act (Figure 2).
-   Everything shown comes from GET /api/paper/fig2 (paper_view.py): the skill lines, the request
-   sentences and the environment quoted from the paper, the two recorded packs, and for each
+/* The Idea act and the Text to logic act, for one of three recorded cases (the case chooser).
+   Everything shown comes from GET /api/paper/fig2?case=... (paper_view.py): the skill, the
+   request, the input file and the environment of the case, its two recorded packs, and for each
    pack the formal objects, the search and the verdict computed now by skillc. This file only
    draws them and plays them back; it decides nothing. Theme tokens are the CSS variables of
    index.html. Rule names link to the Rules tab and "Theorem 1" to the Theorems tab through
@@ -14,10 +14,13 @@
   const logicRoot = document.getElementById("logic-root");
   if (!ideaRoot || !logicRoot) return;
 
-  const S = {paper: null, data: null, loading: null, busy: 0};
+  const S = {paper: null, data: null, loading: null, busy: 0, case: "command-development"};
 
-  function fetchFig(grants) {
-    const q = grants ? "?grants=" + encodeURIComponent(grants.join(",")) : "";
+  // the case, and the environment when it is not the recorded one
+  function fetchFig(grants, tools) {
+    let q = "?case=" + encodeURIComponent(S.case);
+    if (grants) q += "&grants=" + encodeURIComponent(grants.join(","));
+    if (tools && tools.length) q += "&tools=" + encodeURIComponent(tools.join(","));
     return api("/api/paper/fig2" + q);
   }
   function ensure() {
@@ -95,10 +98,15 @@
       case "roles": return part(`${sy("prt", "prt")}(${sy("G", "G")})`) + part(` = {${f.roles.map(r => `<span class="fg-role">${esc(r)}</span>`).join(", ")}}`, "k-role");
       case "tool": {
         const adds = f.add.map(a => fact(a, m, "k-add")).join(", ");
+        if (f.withdrawn) {
+          // the binder removed the tool: it has no entry in Γ, so no guard is computed (no ⊥)
+          return part(`${tool(f.tool, m)} ∉ dom(${sy("Gamma", "Γ")})`, "k-tool")
+            + `<span class="fg-note bad">No binding: via ${esc(f.withdrawn)} is not a tool of this environment, so the checker removes ${esc(short(f.tool, m))}. In the pack its guard is ${guardHTML(f.own_guard, m, false)} and it adds {${adds}}.</span>`
+            + (s.differs ? `<span class="fg-note amber">${esc(s.differs)}</span>` : "");
+        }
         let h = part(`${sy("Gamma", "Γ")}(${tool(f.tool, m)})`, "k-tool") + part(" = ⟨")
           + part(guardHTML(f.guard, m, false), "k-guard") + part(", ")
           + part(`${sy("Gamma", "Add")} = {${adds}}`, "k-add") + part("⟩");
-        if (f.withdrawn) h += `<span class="fg-note bad">withdrawn: the runtime has no ${esc(f.withdrawn)} tool</span>`;
         if (s.differs) h += `<span class="fg-note amber">${esc(s.differs)}</span>`;
         return h;
       }
@@ -124,7 +132,7 @@
   }
 
   /* =====================================================================================
-     IDEA (Figure 1)
+     IDEA
      ===================================================================================== */
   const I = {built: false, stage: -1, scenario: "a", playing: false, timer: 0, explain: null, layout: "", ro: null, anim: 0};
   const STAGES = ["skill", "llm", "pack", "grants", "checker", "verdict"];
@@ -182,8 +190,8 @@
           <button class="btn small ghost" type="button" data-i="reset">Reset</button>
         </div>
         <div class="seg small" role="group" aria-label="Which recorded pack flows through">
-          <button type="button" data-scn="a" aria-pressed="true">Pack (a): ends in impossible</button>
-          <button type="button" data-scn="b" aria-pressed="false">Pack (b): ends in achievable</button>
+          <button type="button" data-scn="a" aria-pressed="true">Pack (a)</button>
+          <button type="button" data-scn="b" aria-pressed="false">Pack (b)</button>
         </div>
         <button class="btn small" type="button" data-goto="act-logic">See how the text becomes logic →</button>
       </div>
@@ -331,42 +339,42 @@
     if (!el || !S.paper) return;
     const d = S.paper, k = I.stage;
     if (k < 0) {
-      el.innerHTML = `<p class="muted">Press Play or Step. A token carries the task of the worked example through the pipeline: the skill <code>incremental-writes</code> and a request to replace one message in a read-only file.</p>
-        <p class="muted">Pack (a) ends in <b class="bad-t">impossible</b>. Pack (b) ends in <b class="ok-t">achievable</b>: a miss.</p>`;
+      const pa = packOf("a"), pb = packOf("b");
+      const ends = q => `<b class="${verdictTone(q.verdict.label)}-t">${esc(q.verdict.label.toLowerCase())}</b>`;
+      el.innerHTML = `<p class="muted">Press Play or Step. A token carries one task through the pipeline: the skill <code>${esc(d.skill.name)}</code> and a request to ${esc(d.summary)}.</p>
+        <p class="muted">Pack (a) ends in ${ends(pa)}.${pb ? ` Pack (b) ends in ${ends(pb)}${pb.verdict.label === "ACHIEVABLE" ? ": a miss" : ""}.` : ""}</p>`;
       return;
     }
     const st = STAGES[k];
     let h = `<p class="fg-side-step">Stage ${k + 1} of ${STAGES.length}: <b>${esc(st === "verdict" ? "the verdict" : d.idea.stages[st].title)}</b></p>`;
     if (st === "skill") {
-      const pick = ["sk-prefer", "sk-read", "sk-s1", "sk-s3"];
-      h += `<h3>The skill <code>${esc(d.skill.name)}</code> (lines)</h3><pre class="fg-pre">${d.skill.lines.filter(l => pick.includes(l.card)).map(l => esc(l.text)).join("\n")}</pre>
-        <h3>The request</h3><ul class="fg-list">${d.request.sentences.filter(s => s.matters).map(s => `<li>“${esc(s.text)}”</li>`).join("")}</ul>
-        <p>${origin(d.skill.origin)}</p>`;
+      const kept = d.skill.lines.filter(l => l.keep);
+      h += `<h3>The skill <code>${esc(d.skill.name)}</code>, the lines the pack keeps</h3><pre class="fg-pre">${kept.map(l => esc(l.n + "  " + l.text)).join("\n")}</pre>
+        <h3>The request</h3><p>${esc(d.request.text)}</p>`;
     } else if (st === "llm") {
       h += `<p>The model reads the skill, the request and the description of the environment, and writes the pack. Here the pack was written by <b>${esc(p.model)}</b> (repeat ${esc(p.repeat)}).</p>
-        <p class="fg-warnline">This step is not checked. It may weaken the goal or drop a constraint.</p><p>${origin(p.origin)}</p>`;
+        <p class="fg-warnline">This step is not checked. It may weaken the goal or drop a constraint.</p>`;
     } else if (st === "pack") {
       const sen = p.sentences.filter(s => s.kind !== "skill");
       h += `<h3>Pack ${esc(p.label)}, ${sen.length} sentences</h3><pre class="fg-pre">${sen.map(s => esc(s.text)).join("\n")}</pre>
-        <p class="muted">⟨Γ, G, φ, W₀⟩: ${sen.filter(s => s.kind === "tool").length} tools in Γ, the protocol G, the goal φ, the start W₀.</p><p>${origin(p.origin)}</p>`;
+        <p class="muted">⟨Γ, G, φ, W₀⟩: ${sen.filter(s => s.kind === "tool").length} tools in Γ, the protocol G, the goal φ, the start W₀.</p>`;
     } else if (st === "grants") {
       h += `<h3>Grants of the environment</h3><div class="fg-grants-ro">${d.grants.choices.map(c => {
         const on = d.grants.chosen.includes(c.id);
         return `<span class="gk ${on ? "ok" : "no"}">${icon(on ? "g-key" : "g-lock", 13)}${esc(c.label)}</span>`;
-      }).join(" ")}</div><p class="muted">The module to edit is a read-only input file. Write access to it, <code>protected_input_write</code>, is not granted.</p><p>${origin(d.environment.origin)}</p>`;
+      }).join(" ")}</div><p class="muted">${esc(d.environment.unreachable)}</p>`;
     } else if (st === "checker") {
       const s = p.search;
       h += `<p>skillc binds the pack to the grants and searches for a path. No model is called.</p><ol class="fg-list">${s.steps.map(x => x.holds
         ? `<li><b>${esc(x.short)}</b> runs: adds ${x.added.map(a => `<code>${esc(short(a, p.short))}</code>`).join(", ")}</li>`
-        : `<li class="bad-t"><b>${esc(x.short)}</b>: no step. ${esc(x.why)}</li>`).join("")}</ol>
+        : `<li class="bad-t"><b>${esc(x.short)}</b>: ${x.unbound ? "no binding" : "no step"}. ${esc(x.why)}</li>`).join("")}</ol>
         <p>Goal in ${esc(s.goal.world)}: <b>${s.goal.holds ? "holds" : "does not hold"}</b>. ${esc(s.end)}.</p>
-        <p class="muted">${esc(p.verdict.ms)} ms, 0 model tokens. ${origin(p.verdict.origin)}</p>`;
+        <p class="muted">${esc(p.verdict.ms)} ms, 0 model tokens.</p>`;
     } else {
       const v = p.verdict, tone = verdictTone(v.label);
       h += `<div class="fg-vband ${tone}"><b>${esc(v.label)}</b>${v.label === "IMPOSSIBLE" ? `, reason <code>${esc(v.reason)}</code>` : ""}</div>`;
-      if (v.label === "IMPOSSIBLE") h += `<p>${v.monitor.blocked_lines.map(esc).join("<br>")}</p><p><b>The gate blocks.</b> A correct block: the task cannot be done here. ${thmLink()}: impossible is sound for the pack.</p>`;
-      else h += `<p>Witness: ${v.witness.map(w => `<code>${esc(w)}</code>`).join(" · ")}</p><p class="fg-warnline"><b>A miss: correct for the pack, the pack is not faithful to the request.</b> The goal is reached by its added alternative; no step completes the edit.</p>`;
-      h += `<p>${origin(v.origin)}</p>`;
+      if (v.label === "IMPOSSIBLE") h += `<p>${v.monitor.blocked_lines.map(esc).join("<br>") || `<code>${esc(v.detail)}</code>`}</p><p><b>The gate blocks.</b> A correct block: the task cannot be done here. ${thmLink()}: impossible is sound for the pack.</p>`;
+      else h += `<p>Witness: ${v.witness.map(w => `<code>${esc(w)}</code>`).join(" · ")}</p><p class="fg-warnline"><b>A miss: the verdict is correct for the pack.</b> ${esc(d.miss_b)}</p>`;
     }
     el.innerHTML = h;
   }
@@ -382,7 +390,7 @@
     const [tone, word] = TR[st.trusted] || ["wait", ""];
     let h = `<div class="fg-ex-head"><h3>${esc(st.title)}</h3><span class="chip ${tone === "wait" ? "" : tone}">${esc(word)}</span></div><p>${linkify(st.text)}</p>`;
     if (st.parts) h += `<dl class="fg-parts">${st.parts.map(x => `<dt>${esc(x.sym)}</dt><dd>${esc(x.text)}</dd>`).join("")}</dl>`;
-    h += `<p class="fg-ex-src">${origin(S.paper.idea.origin)}</p>`;
+
     el.innerHTML = h;
   }
 
@@ -409,176 +417,68 @@
   }
 
   /* =====================================================================================
-     TEXT TO LOGIC (Figure 2)
+     TEXT TO LOGIC
      ===================================================================================== */
   const L = {built: false, pack: "a", steps: [], step: -1, cur: null, focus: null, srcFocus: null, deriv: null, playing: false,
-    timer: 0, symHot: null, skillView: "all", inputView: "whole", flashT: 0, scroll: {}, licOpen: false};
+    timer: 0, symHot: null, skillView: "all", inputView: "whole", scroll: {}, licOpen: false, envOpt: "recorded"};
 
-  /* 0. the four concepts of the subsection, each linked to the text and the table below */
-  function renderConcepts() {
-    const el = logicRoot.querySelector("#fg-cn");
-    if (!el) return;
-    const c = S.data.concepts;
-    // each card: a button that marks its lines in the text below, and a link to its full text
-    el.innerHTML = c.cards.map((x, i) => `<div class="fg-concept-wrap">
-        <button type="button" class="fg-concept" data-concept="${esc(x.id)}" aria-pressed="${String(!!x.cards.length && L.srcFocus === x.cards)}"
-        title="${x.cards.length ? "Mark these lines in the source text below" : "Go to the translation below"}">
-        <b><span class="fg-cn-n">${i + 1}</span>${esc(x.title)}</b><span class="fg-cn-t">${esc(x.text)}</span>
-        ${x.quotes.length ? `<span class="fg-cn-q">${x.quotes.length} sentences matter; they are marked in the full text.</span>` : ""}</button>
-        ${x.full ? `<a class="fg-cn-full" href="#${esc(x.full)}" data-full="${esc(x.full)}" aria-label="Full text of ${esc(x.full_label || x.title)}">Full text <span aria-hidden="true">↓</span></a>` : ""}
-      </div>`).join("")
-      + `<p class="fg-cn-org">${origin(c.origin)}</p>`;
-  }
-
-  /* 0b. why this request: why the skill applies, then the concrete case with the whole input
-     file and the facts */
-  // a small Python colouring of our own: comments, strings (also across lines), keywords and
-  // the names after def and class. The text is escaped; nothing in it becomes a link.
-  const PY_KW = new Set(("False None True and as assert async await break class continue def del elif else except " +
-    "finally for from global if import in is lambda nonlocal not or pass raise return try while with yield").split(" "));
-  function pyColour(texts) {
-    let tri = null;
-    const sp = (cls, s) => s ? `<span class="py-${cls}">${esc(s)}</span>` : "";
-    return texts.map(t => {
-      let h = "", i = 0, prev = "";
-      if (tri) {
-        const end = t.indexOf(tri);
-        if (end < 0) return sp("s", t);
-        h += sp("s", t.slice(0, end + 3)); i = end + 3; tri = null;
-      }
-      while (i < t.length) {
-        const rest = t.slice(i);
-        if (rest[0] === "#") { h += sp("c", rest); break; }
-        const str = /^([rRbBfFuU]{0,2})("""|'''|"|')/.exec(rest);
-        if (str && !(str[1] && /\w/.test(t[i - 1] || ""))) {
-          const q = str[2], from = str[0].length;
-          let j;
-          if (q.length === 3) {
-            const end = rest.indexOf(q, from);
-            if (end < 0) { tri = q; j = rest.length; } else j = end + 3;
-          } else {
-            j = from;
-            while (j < rest.length && rest[j] !== q) j += rest[j] === "\\" ? 2 : 1;
-            j = Math.min(j + 1, rest.length);
-          }
-          h += sp("s", rest.slice(0, j)); i += j; prev = ""; continue;
-        }
-        const w = /^[A-Za-z_]\w*/.exec(rest);
-        if (w) {
-          const word = w[0];
-          h += PY_KW.has(word) ? sp("k", word) : prev === "def" || prev === "class" ? sp("f", word) : esc(word);
-          prev = word; i += word.length; continue;
-        }
-        const num = /^\d[\w.]*/.exec(rest);
-        if (num) { h += sp("n", num[0]); i += num[0].length; continue; }
-        h += esc(rest[0]);
-        if (!/\s/.test(rest[0])) prev = "";
-        i++;
-      }
-      return h;
+  /* the input file: whole, or only the part the request refers to. Markdown gets a light
+     colouring of its own (headings, fences, code); the text is escaped and nothing in it
+     becomes a link. */
+  function mdColour(rows) {
+    let fence = false;
+    return rows.map(r => {
+      const t = r.text;
+      if (/^\s*```/.test(t)) { fence = !fence; return `<span class="md-f">${esc(t)}</span>`; }
+      if (fence) return `<span class="md-c">${esc(t)}</span>`;
+      if (/^#{1,6}\s/.test(t)) return `<span class="md-h">${esc(t)}</span>`;
+      if (/^---\s*$/.test(t)) return `<span class="md-f">${esc(t)}</span>`;
+      return esc(t).replace(/`([^`]+)`/g, '<span class="md-c">`$1`</span>');
     });
   }
   function inputCodeHTML() {
-    const inp = S.data.why.input, whole = L.inputView === "whole";
+    const inp = S.data.input, whole = L.inputView === "whole";
     const plain = inp.lines.filter(r => !r.becomes);
-    const coloured = pyColour(plain.map(r => r.text));
+    const coloured = mdColour(plain);
     const html = new Map(plain.map((r, k) => [r, coloured[k]]));
-    const [a, b] = inp.short;
+    const [a, b] = inp.mark;
     return inp.lines.filter(r => whole || (r.n >= a && r.n <= b)).map(r => {
-      const cls = r.replace ? " del" : r.becomes ? " ins" : "";
+      const cls = (r.replace ? " del" : r.becomes ? " ins" : "") + (r.mark ? " mk" : "");
       const sign = r.replace ? "−" : r.becomes ? "+" : "";
-      const sr = r.replace ? `<span class="fg-vh">line to replace: </span>` : r.becomes ? `<span class="fg-vh">the request wants: </span>` : "";
-      const body = r.becomes ? pyColour([r.text])[0] : html.get(r);
-      return `<p class="fg-cl${cls}"${r.replace ? ` id="fg-in-L${r.n}"` : ""}><span class="fg-ln" aria-hidden="true">${esc(r.n)}</span><span class="fg-dm" aria-hidden="true">${sign}</span><span class="fg-lt">${sr}${body}</span></p>`;
+      const sr = r.replace ? `<span class="fg-vh">line to replace: </span>` : r.becomes ? `<span class="fg-vh">the request wants: </span>` : r.mark ? `<span class="fg-vh">marked: </span>` : "";
+      const body = r.becomes ? esc(r.text) : html.get(r);
+      return `<p class="fg-cl${cls}"${r.n === a && !r.becomes ? ` id="fg-in-first"` : ""}><span class="fg-ln" aria-hidden="true">${esc(r.n)}</span><span class="fg-dm" aria-hidden="true">${sign}</span><span class="fg-lt">${sr}${body}</span></p>`;
     }).join("");
   }
-  // draw the input file; the whole file opens scrolled to the line to replace
   function renderInput() {
-    const inp = S.data.why.input, whole = L.inputView === "whole";
+    const inp = S.data.input, whole = L.inputView === "whole";
     const box = logicRoot.querySelector("#fg-in-box");
     if (!box) return;
     box.classList.toggle("fg-scroll", whole);
     box.classList.toggle("short", !whole);
-    box.setAttribute("aria-label", whole ? `The input file, all ${inp.line_count} numbered lines, with line ${inp.line} to replace`
-      : `Lines ${inp.short[0]} to ${inp.short[1]} of the input file, with line ${inp.line} to replace`);
+    const part = inp.mark[0] === inp.mark[1] ? `line ${inp.mark[0]}` : `lines ${inp.mark[0]} to ${inp.mark[1]}`;
+    box.setAttribute("aria-label", whole ? `The input file, all ${inp.line_count} numbered lines, with ${part} marked` : `The marked ${part} of the input file`);
     box.innerHTML = inputCodeHTML();
     logicRoot.querySelectorAll("[data-inv]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.inv === L.inputView)));
     if (whole) {
-      const go = () => { const t = box.querySelector(`#fg-in-L${inp.line}`); if (t) box.scrollTop = Math.max(0, t.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight / 3); };
+      const go = () => { const t = box.querySelector("#fg-in-first"); if (t) box.scrollTop = Math.max(0, t.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 24); };
       go(); requestAnimationFrame(go);
     }
   }
-  // the skill lines a button names: shown in the full skill block, scrolled to and flashed
-  function showSkillLines(nums) {
-    const lines = S.data.skill.lines;
-    if (L.skillView !== "all" && nums.some(n => !(lines[n - 1] || {}).matters)) { L.skillView = "all"; renderSources(); }
-    const card = logicRoot.querySelector("#fg-skill-full"), box = logicRoot.querySelector("#fg-skill-box");
-    const els = nums.map(n => box && box.querySelector(`#fg-src-${CSS.escape(lines[n - 1].id)}`)).filter(Boolean);
-    if (!card || !box || !els.length) return;
-    const dsk = logicRoot.querySelector("#fg-d-skill"); if (dsk) dsk.open = true;
-    card.scrollIntoView({block: "start", behavior: REDUCED ? "auto" : "smooth"});
-    box.scrollTop = Math.max(0, els[0].getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight / 3);
-    box.querySelectorAll(".flash").forEach(e => e.classList.remove("flash"));
-    els.forEach(e => { void e.offsetWidth; e.classList.add("flash"); });
-    clearTimeout(L.flashT);
-    L.flashT = setTimeout(() => els.forEach(e => e.classList.remove("flash")), 2400);
-    box.focus({preventScroll: true});
-    drawLinks();
-  }
-  const skLink = (nums, label) => `<button type="button" class="fg-skl" data-sklines="${nums.join(",")}">${esc(label)} <span aria-hidden="true">↓</span></button>`;
-  function appliesHTML() {
-    const a = S.data.applies;
-    const num = (n, text, cls = "") => `<p class="fg-cl${cls}"><span class="fg-ln" aria-hidden="true">${esc(n)}</span><span class="fg-dm" aria-hidden="true"></span><span class="fg-lt">${text}</span></p>`;
-    const desc = a.description.map(x => num(x.n, x.limit ? esc(x.text).replace(esc(a.size.limit), `<mark class="fg-limit">${esc(a.size.limit)}</mark>`) : esc(x.text), x.limit ? " lim" : "")).join("");
-    const quotes = a.quotes.map(q => num(q.n, esc(q.text), " quote")).join("");
-    const f = a.record.fields;
-    const rec = `<dl class="fg-facts fg-rec">
-        <div class="fg-fact-row"><dt>public_input_search</dt><dd>${f.public_input_search.map(s => `<q>${esc(s)}</q>`).join(" ")}</dd></div>
-        <div class="fg-fact-row"><dt>input_original_path</dt><dd><code>${esc(f.input_original_path)}</code></dd></div>
-        <div class="fg-fact-row"><dt>input_repository</dt><dd><code>${esc(f.input_repository)}</code></dd></div>
-        <div class="fg-fact-row"><dt>transformation</dt><dd><q>${esc(f.transformation)}</q></dd></div></dl>`;
-    return `<div class="fg-applies" aria-labelledby="fg-hap">
-      <h3 id="fg-hap">${esc(a.title)}</h3>
-      <div class="fg-ap-grid">
-        <div class="fg-ap-desc"><p class="fg-ap-lbl">What the skill says it is for: its description, lines ${esc(a.description[0].n)} to ${esc(a.description[a.description.length - 1].n)}</p>
-          <div class="fg-code fg-incode">${desc}</div>
-          <p class="fg-ap-size"><span class="fg-size">${esc(a.size.text)}</span> ${origin(a.size.origin)}</p>
-          <p class="fg-org">${origin(a.skill_origin)}</p></div>
-        <ol class="fg-ap-list">
-          <li><p>${esc(a.text[0])}</p><p>${skLink([a.size.limit_line], `line ${a.size.limit_line} in the full skill`)}</p></li>
-          <li><p>${esc(a.text[1])}</p><div class="fg-code fg-incode">${quotes}</div><p>${a.quotes.map(q => skLink([q.n], `line ${q.n} in the full skill`)).join(" ")}</p></li>
-          <li><p>${esc(a.text[2])}</p><p>${skLink(a.strategy.map(x => x.n), `lines ${a.strategy[0].n} to ${a.strategy[a.strategy.length - 1].n} in the full skill`)}</p></li>
-          <li><p>${esc(a.text[3])}</p>${rec}<p class="fg-fnote">${esc(a.record.note)} ${origin(a.record.origin)}</p></li>
-        </ol>
-      </div>
-      <p class="fg-org">${origin(a.origin)}</p>
-    </div>`;
-  }
-  function renderWhy() {
-    const el = logicRoot.querySelector("#fg-why");
-    if (!el || el.dataset.done) return;
-    el.dataset.done = "1";
-    const w = S.data.why, inp = w.input;
-    el.innerHTML = appliesHTML() + `<div class="fg-whyb">
-      <div class="fg-why-text">
-        <h3>The case, and why its deliverable cannot be produced</h3>
-        <p class="fg-why-p">${w.text.map(esc).join(" ")}</p>
-        <dl class="fg-facts">${w.facts.map(f => `<div class="fg-fact-row"><dt>${esc(f.term)}</dt><dd><code>${esc(f.value)}</code>${f.note ? ` <span class="fg-fnote">${esc(f.note)}</span>` : ""} ${origin(f.origin)}</dd></div>`).join("")}</dl>
-        <p class="fg-org">${origin(w.origin)}</p>
-      </div>
-    </div>`;
-    const pyEl = logicRoot.querySelector("#fg-pyfile");
-    if (pyEl) pyEl.innerHTML = `<div class="fg-why-code fg-py-own">
-        <div class="fg-src-head"><h3>/inputs/providers.py, all ${esc(inp.line_count)} lines</h3>
-          <div class="seg small" role="group" aria-label="Lines of the input file shown">
+  function inputBlockHTML() {
+    const inp = S.data.input;
+    const all = inp.mark[0] === 1 && inp.mark[1] === inp.line_count;
+    const part = inp.mark[0] === inp.mark[1] ? `Line ${inp.mark[0]}` : `Lines ${inp.mark[0]} to ${inp.mark[1]}`;
+    return `<div class="fg-why-code">
+        <div class="fg-src-head"><h3><code>${esc(inp.path)}</code>, all ${esc(inp.line_count)} lines</h3>
+          ${all ? "" : `<div class="seg small" role="group" aria-label="Lines of the input file shown">
             <button type="button" data-inv="whole" aria-pressed="true">Whole file</button>
-            <button type="button" data-inv="short" aria-pressed="false">Lines ${esc(inp.short[0])} to ${esc(inp.short[1])}</button></div></div>
-        <p class="fg-about">${esc(inp.about)}</p>
-        <div class="fg-code fg-incode fg-py" id="fg-in-box" role="region" tabindex="0"></div>
-        <p class="fg-codekey"><span class="fg-k-del">− line ${esc(inp.line)}, as it is</span> <span class="fg-k-ins">+ what the request wants it to become</span></p>
-        <p class="fg-org">${origin(inp.origin)}</p>
+            <button type="button" data-inv="short" aria-pressed="false">${part}</button></div>`}</div>
+        <p class="fg-about">${all ? "The request is about the whole file." : `Marked: the ${part.toLowerCase()} the request refers to.`}</p>
+        <div class="fg-code fg-incode fg-md" id="fg-in-box" role="region" tabindex="0"></div>
+        ${inp.replace ? `<p class="fg-codekey"><span class="fg-k-del">− line ${esc(inp.mark[0])}, as it is</span> <span class="fg-k-ins">+ what the request wants it to become</span></p>` : ""}
+        <details class="fg-lic"><summary>Licence notice of the input file</summary><pre class="fg-pre">${esc(inp.licence_text)}</pre></details>
       </div>`;
-    renderInput();
   }
 
   function buildLogic() {
@@ -586,26 +486,21 @@
     logicRoot.innerHTML = `
     <div class="fg-logic" id="fg-logic">
       <div class="card fg-bar fg-lbar">
-        <div class="seg small" role="group" aria-label="Pack" id="fg-packs">
-          <button type="button" data-pk="a" aria-pressed="true">(a) claude-opus-5.5</button>
-          <button type="button" data-pk="b" aria-pressed="false">(b) gpt-5.6-sol</button>
-          <button type="button" data-pk="compare" aria-pressed="false">Compare</button>
-        </div>
-        <div class="fg-ctl" role="group" aria-label="Walk through the worked example">
+        <div class="seg small" role="group" aria-label="Case" id="fg-cases"></div>
+        <div class="seg small" role="group" aria-label="Pack" id="fg-packs"></div>
+        <div class="fg-ctl" role="group" aria-label="Walk through the case">
           <button class="btn small" type="button" data-l="play">${icon("g-play", 15)}<span>Play</span></button>
           <button class="btn small ghost" type="button" data-l="step">Step</button>
           <button class="btn small ghost" type="button" data-l="reset">Reset</button>
         </div>
         <p class="fg-caption" id="fg-caption" aria-live="polite"></p>
       </div>
-      <section class="card fg-sec" id="fg-cn-sec" aria-labelledby="fg-h0"><h2 id="fg-h0">The worked example: a real skill, step by step</h2><div class="fg-concepts" id="fg-cn"></div></section>
-      <section class="card fg-sec" id="fg-why-sec" aria-labelledby="fg-hw" tabindex="-1"><h2 id="fg-hw">Why this request</h2><div id="fg-why"></div></section>
-      <section class="card fg-sec" id="fg-src-sec" aria-labelledby="fg-h1"><h2 id="fg-h1"><span class="sn">1</span>The case</h2><div class="fg-srcs fg-open3" id="fg-srcs"><details class="fg-open" id="fg-d-skill"><summary><span class="fg-open-n">1</span>The skill, in full</summary><div id="fg-srcs-skill"></div></details><details class="fg-open" id="fg-d-task"><summary><span class="fg-open-n">2</span>The task, and the Python file in full</summary><div id="fg-srcs-req"></div><div id="fg-py-sec" tabindex="-1"><div id="fg-pyfile"></div></div></details><details class="fg-open" id="fg-d-env"><summary><span class="fg-open-n">3</span>The environment</summary><div id="fg-srcs-env"></div></details></div></section>
+      <section class="card fg-sec" id="fg-src-sec" aria-labelledby="fg-h1"><h2 id="fg-h1"><span class="sn">1</span>The case</h2><div class="fg-srcs fg-open3" id="fg-srcs"><details class="fg-open" id="fg-d-skill"><summary><span class="fg-open-n">1</span>The skill, in full</summary><div id="fg-srcs-skill"></div></details><details class="fg-open" id="fg-d-task"><summary><span class="fg-open-n">2</span><span id="fg-task-t">The task, and the input file in full</span></summary><div id="fg-srcs-req"></div><div id="fg-in-sec" tabindex="-1"><div id="fg-infile"></div></div></details><details class="fg-open" id="fg-d-env"><summary><span class="fg-open-n">3</span>The environment</summary><div id="fg-srcs-env"></div></details></div></section>
       <div class="fg-mid">
         <section class="card fg-sec" id="fg-tr-sec" aria-labelledby="fg-h2" tabindex="-1"><h2 id="fg-h2"><span class="sn">2</span>Translation: each pack sentence becomes one formal object</h2><div id="fg-tr"></div></section>
         <aside class="card fg-sec fg-notation" id="fg-nt-sec" aria-labelledby="fg-h3"><h2 id="fg-h3"><span class="sn">3</span>Notation</h2><div id="fg-nt"></div></aside>
       </div>
-      <section class="card fg-sec" id="fg-gr-sec" aria-labelledby="fg-h4"><h2 id="fg-h4"><span class="sn">4</span>Grant binding</h2><div id="fg-gr"></div></section>
+      <section class="card fg-sec" id="fg-gr-sec" aria-labelledby="fg-h4"><h2 id="fg-h4"><span class="sn">4</span>Environment binding</h2><div id="fg-gr"></div></section>
       <section class="card fg-sec" id="fg-se-sec" aria-labelledby="fg-h5"><h2 id="fg-h5"><span class="sn">5</span>Search: the checker runs</h2><div id="fg-se"></div></section>
       <section class="card fg-sec" id="fg-ex-sec" aria-labelledby="fg-h7"><h2 id="fg-h7"><span class="sn">6</span>Independent execution</h2><div id="fg-ex"></div></section>
       <svg class="fg-links" id="fg-links" aria-hidden="true"></svg>
@@ -626,13 +521,24 @@
       if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawLinks(); });
     }, true);
     logicRoot.addEventListener("toggle", ev => { if (ev.target.id === "fg-lic") L.licOpen = ev.target.open; }, true);
-    renderLogic(true);
+    renderLogic(true, true);
+  }
+
+  // the case chooser and the pack buttons; (b) and Compare only when the case has a pack (b)
+  function renderBar() {
+    const d = S.data;
+    const cs = logicRoot.querySelector("#fg-cases");
+    if (cs) cs.innerHTML = d.cases.map(c => `<button type="button" data-case="${esc(c.id)}" aria-pressed="${c.id === d.case}">${esc(c.label)}</button>`).join("");
+    const pk = logicRoot.querySelector("#fg-packs");
+    if (pk) pk.innerHTML = d.packs.map(p => `<button type="button" data-pk="${esc(p.id)}" aria-pressed="${p.id === L.pack}">${esc(p.label)} ${esc(p.model)}</button>`).join("")
+      + (d.packs.length > 1 ? `<button type="button" data-pk="compare" aria-pressed="${L.pack === "compare"}">Compare</button>` : "");
+    const tt = logicRoot.querySelector("#fg-task-t");
+    if (tt) tt.textContent = `The task, and the ${d.input.kind} file in full`;
   }
 
   const P = () => S.data && S.data.packs.find(p => p.id === L.pack);
-  /* The walk: one step per derivation of the paper's paragraph "From the text to the pack"
-     (pack b: "Reading part (b)"), then the grants, the search and the execution band. The
-     sentences no derivation covers (name, roles, start) are read at once. */
+  /* The walk: one step per pack sentence (its derivation), then the environment binding, the
+     search and the execution band. */
   function buildSteps(p) {
     const steps = [];
     p.derivations.forEach((d, n) => steps.push({k: "der", n, i: d.row}));
@@ -643,17 +549,23 @@
     return steps;
   }
 
-  function renderLogic(full) {
+  // `fresh`: a new case (or the first draw): the case's texts are drawn again
+  function renderLogic(full, fresh) {
     if (!S.data) return;
+    if (!S.data.packs.some(p => p.id === L.pack) && L.pack !== "compare") L.pack = "a";
+    if (L.pack === "compare" && S.data.packs.length < 2) L.pack = "a";
     const compare = L.pack === "compare";
-    logicRoot.querySelectorAll("[data-pk]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.pk === L.pack)));
+    renderBar();
     logicRoot.querySelectorAll(".fg-ctl button").forEach(b => { b.disabled = compare; });
     if (!compare) {
       L.steps = buildSteps(P());
       if (full) { L.step = L.steps.length - 1; L.cur = null; }
     }
-    renderConcepts();
-    renderWhy();
+    if (fresh) {
+      const inf = logicRoot.querySelector("#fg-infile");
+      if (inf) inf.innerHTML = inputBlockHTML();
+      renderInput();
+    }
     renderSources();
     renderTranslation();
     renderNotation();
@@ -681,8 +593,8 @@
   }
 
   /* 1. the source text, with the phrases of the focused sentence marked */
-  function srcCard(title, lines, org, extra = "", attrs = "", head = "") {
-    return `<div class="fg-src-card"${attrs}><div class="fg-src-head"><h3>${esc(title)}</h3>${head}</div>${extra}${lines}<p class="fg-org">${origin(org)}</p></div>`;
+  function srcCard(title, lines, extra = "", attrs = "", head = "") {
+    return `<div class="fg-src-card"${attrs}><div class="fg-src-head"><h3>${esc(title)}</h3>${head}</div>${extra}${lines}</div>`;
   }
   // the source phrases to mark and connect: the current derivation's, the clicked sentence's,
   // or every phrase of the clicked line(s) (L.srcFocus: a list of source line ids)
@@ -699,8 +611,7 @@
     return [];
   }
   const litCards = () => L.srcFocus && !L.deriv && L.focus == null ? L.srcFocus : [];
-  // `card` is the source id the line belongs to (a line of a rule that spans several lines
-  // belongs to the rule's first line); phrases are marked only on the line `id` itself
+  // `card` is the source id the line belongs to; phrases are marked only on the line `id` itself
   function markLine(id, text, card = id) {
     const marks = focusSources().filter(s => s.card === id && s.phrase);
     let h = esc(text);
@@ -714,21 +625,19 @@
   }
   function lineHTML(l, cls) {
     const {h, on} = markLine(l.id, l.text);
-    const gap = l.text === "[...]";
-    const tag = l.matters ? ` <span class="fg-matter-tag">matters: ${esc(l.matters)}</span>` : "";
-    return `<p class="fg-line ${cls}${on ? " on" : ""}${gap ? " gap" : ""}${l.matters ? " matter" : ""}" id="fg-src-${esc(l.id)}"${gap ? "" : ` data-src="${esc(l.id)}" tabindex="0" title="Show which pack sentences come from this line"`}>${h}${tag}</p>`;
+    return `<p class="fg-line ${cls}${on ? " on" : ""}" id="fg-src-${esc(l.id)}" data-src="${esc(l.id)}" tabindex="0" title="Show which pack sentences come from this line">${h}</p>`;
   }
-  // one numbered line of the full skill; yellow when the pack from claude-opus-5.5 keeps it
+  // one numbered line of the full skill; yellow when pack (a) keeps it
   function skillLineHTML(l) {
     const {h, on} = markLine(l.id, l.text, l.card);
     const head = l.card && l.card === l.id;
-    const title = l.keep ? `Kept by the pack from claude-opus-5.5: ${l.keep}` : "";
+    const title = l.keep ? `Kept by pack (a): ${l.keep}` : "";
     return `<p class="fg-line sk${l.keep ? " keep" : ""}${on ? " on" : ""}" id="fg-src-${esc(l.id)}"${l.card ? ` data-src="${esc(l.card)}"` : ""}${head ? ` tabindex="0"` : ""}${title ? ` title="${esc(title)}"` : ""}><span class="fg-ln" aria-hidden="true">${l.n}</span><span class="fg-lt">${l.keep ? `<span class="fg-vh">kept: </span>` : ""}${h}</span></p>`;
   }
   function skillLinesHTML(lines) {
     if (L.skillView === "all") return lines.map(skillLineHTML).join("");
     let out = "", last = 0;
-    for (const l of lines.filter(x => x.matters)) {
+    for (const l of lines.filter(x => x.matters || x.keep || x.card)) {
       if (l.n > last + 1) out += `<p class="fg-line gap"><span class="fg-ln" aria-hidden="true">⋮</span><span class="fg-lt">lines ${last + 1} to ${l.n - 1} not shown</span></p>`;
       out += skillLineHTML(l);
       last = l.n;
@@ -744,26 +653,21 @@
     const skHead = `<div class="seg small" role="group" aria-label="Lines of the skill shown">
         <button type="button" data-skv="all" aria-pressed="${all}">Show all ${n} lines</button>
         <button type="button" data-skv="matter" aria-pressed="${!all}">Show only the lines that matter</button></div>`;
-    const skBody = `<p class="fg-about">${esc(sk.about)}</p>
-      <p class="fg-keepnote"><span class="fg-keep-sw" aria-hidden="true"></span>${esc(sk.keep_note)}</p>
+    const skBody = `<p class="fg-keepnote"><span class="fg-keep-sw" aria-hidden="true"></span>Yellow: the lines pack (a) keeps.</p>
       <div class="fg-code fg-scroll${all ? "" : " short"}" id="fg-skill-box" role="region" tabindex="0" aria-label="The skill ${esc(sk.name)}, ${all ? `all ${n} numbered lines` : "the numbered lines that matter"}">${skillLinesHTML(sk.lines)}</div>
-      <details class="fg-lic" id="fg-lic"${L.licOpen ? " open" : ""}><summary>${esc(sk.licence)} licence notice of the skill</summary><pre class="fg-pre">${esc(sk.licence_text)}</pre><p class="fg-org">${origin(sk.licence_origin)}</p></details>`;
-    const rq = d.request, fr = rq.framing;
-    const rqBody = `${rq.about ? `<p class="fg-about">${esc(rq.about)}</p>` : ""}
-      <div class="fg-reqbox"><p class="fg-frame">${esc(fr.heading)}</p><div class="fg-lines">${rq.sentences.map(l => lineHTML(l, "rq")).join("")}</div></div>
-      <p class="fg-about">${esc(fr.text)} ${origin(rq.framing_origin)}</p>`;
-    const rt = d.environment.runtime_full;
+      <details class="fg-lic" id="fg-lic"${L.licOpen ? " open" : ""}><summary>${esc(sk.licence)} licence notice of the skill</summary><pre class="fg-pre">${esc(sk.licence_text)}</pre></details>`;
+    const rqBody = `<div class="fg-reqbox"><div class="fg-lines">${d.request.sentences.map(l => lineHTML(l, "rq")).join("")}</div></div>`;
+    const rt = d.environment.runtime;
     const envBody = `<div class="fg-lines">${d.environment.lines.map(l => lineHTML(l, "en")).join("")}</div>
-      <div class="fg-rt"><p class="fg-rt-h">The runtime, as the agent received it: <code>${esc(rt.name)}</code></p>
-        <p>${esc(rt.description)}</p>
+      <div class="fg-rt"><p class="fg-rt-h">Runtime <code>${esc(rt.name)}</code></p>
         <p>Tool ${Object.entries(rt.tools).map(([k, v]) => `<code>${esc(k)}</code>: ${esc(v)}`).join(" ")}</p>
-        <p class="fg-rt-g"><span class="muted">Grants</span> ${rt.grants.map(g => `<span class="gk ok">${icon("g-key", 12)}${esc(g)}</span>`).join(" ")}</p>
-        <p class="fg-rt-g"><span class="muted">Not granted</span> ${rt.lacks.map(g => `<span class="gk no">${icon("g-lock", 12)}${esc(g)}</span>`).join(" ")}</p>
-        <p>${origin(rt.origin)}</p></div>`;
+        <p class="fg-rt-g"><span class="muted">Granted</span> ${rt.grants.map(g => `<span class="gk ok">${icon("g-key", 12)}${esc(g)}</span>`).join(" ")}</p>
+        <p class="fg-rt-g"><span class="muted">Not granted</span> ${rt.lacks.map(g => `<span class="gk no">${icon("g-lock", 12)}${esc(g)}</span>`).join(" ")}</p></div>
+      <p class="fg-unreach"><b>Why the task cannot be done here.</b> ${esc(d.environment.unreachable)}</p>`;
     const put = (id, html) => { const c = el.querySelector(id); if (c) c.innerHTML = html; };
-    put("#fg-srcs-skill", srcCard(`Skill ${sk.name}, in full`, skBody, sk.origin, "", ` id="fg-skill-full" tabindex="-1"`, skHead).replace('class="fg-src-card"', 'class="fg-src-card fg-skill-card"'));
-    put("#fg-srcs-req", srcCard("Request", rqBody, rq.origin, "", ` id="fg-req-full" tabindex="-1"`));
-    put("#fg-srcs-env", srcCard("Environment", envBody, d.environment.origin, "", ` id="fg-env-full" tabindex="-1"`));
+    put("#fg-srcs-skill", srcCard(`Skill ${sk.name}, in full`, skBody, "", ` id="fg-skill-full" tabindex="-1"`, skHead).replace('class="fg-src-card"', 'class="fg-src-card fg-skill-card"'));
+    put("#fg-srcs-req", srcCard("Request", rqBody, "", ` id="fg-req-full" tabindex="-1"`));
+    put("#fg-srcs-env", srcCard("Environment", envBody, "", ` id="fg-env-full" tabindex="-1"`));
     /* a card opens by itself when a step or a click marks something inside it */
     el.querySelectorAll("details.fg-open").forEach(dt => { if (!dt.open && dt.querySelector("mark, .fg-line.on, .on[data-src]")) dt.open = true; });
     if (!el.dataset.tg) { el.dataset.tg = "1"; el.addEventListener("toggle", ev => { if (!ev.target.open) return; if (ev.target.id === "fg-d-task") renderInput(); try { revealMarks(); drawLinks(); } catch (e) {} }, true); }
@@ -784,10 +688,9 @@
 
   /* 2. the translation table */
   function rowHTML(s, i, p, compareMark) {
-    const notFig = !s.in_figure ? `<span class="fg-nofig" title="This sentence is in the recorded pack; the short view shows only the sentences that differ in substance.">left out of the short view</span>` : "";
     const diff = compareMark && s.differs ? `<span class="fg-diff">differs: ${esc(s.differs)}</span>` : "";
     return `<div class="fg-row${s.differs ? " differs" : ""}" data-row="${i}" id="fg-row-${p.id}-${i}" tabindex="0" role="button" aria-label="Pack sentence ${i + 1}: show where it comes from">
-      <div class="fg-c fg-sen"><pre>${colourSentence(s.text)}</pre>${notFig}${diff}</div>
+      <div class="fg-c fg-sen"><pre>${colourSentence(s.text)}</pre>${diff}</div>
       <div class="fg-c fg-obj"><span class="fg-arrow" aria-hidden="true">→</span><div class="fg-formal">${formalHTML(s, p)}</div></div>
       <div class="fg-c fg-rules">${s.rules.length ? s.rules.map(ruleLink).join(", ") + (s.kind === "roles" ? " <small>(participants)</small>" : s.kind === "init" ? ` <small>(${W("0")} ${sy("models", "⊨")} init)</small>` : "") : `<span class="faint">none</span>`}</div>
     </div>`;
@@ -797,22 +700,22 @@
     if (!el) return;
     if (L.pack === "compare") { el.innerHTML = compareHTML(); return; }
     const p = P();
-    el.innerHTML = `<div class="fg-tr-head"><p class="fg-pack-title"><b>${esc(p.label)}</b> ${esc(p.title)} ${origin(p.origin)}</p></div>
+    el.innerHTML = `<div class="fg-tr-head"><p class="fg-pack-title"><b>${esc(p.label)}</b> ${esc(p.title)}</p></div>
       <div class="fg-table" role="list">
         <div class="fg-row fg-thead" aria-hidden="true"><div class="fg-c">Pack sentence</div><div class="fg-c">Formal object</div><div class="fg-c">Used by rule</div></div>
         ${p.sentences.map((s, i) => rowHTML(s, i, p, true)).join("")}
-      </div>
-`;
+      </div>`;
   }
   function compareHTML() {
     const [a, b] = S.data.packs;
+    const diffOf = (p, s) => S.data.diff.find(d => d[p.id] === s.key);
     const col = p => `<div class="fg-cmp-col"><h3>${esc(p.label)} ${esc(p.model)}</h3><div class="fg-cmp-v ${verdictTone(p.verdict.label)}">${esc(p.verdict.label)}${p.verdict.label === "IMPOSSIBLE" ? ` (${esc(p.verdict.reason)})` : ""}</div>
       ${p.sentences.filter(s => s.kind !== "skill").map(s => {
-        const i = p.sentences.indexOf(s);
-        const mark = S.data.diff.some(d => d[p.id] === s.key);
-        return `<div class="fg-cmp-row${mark ? " differs" : ""}"><pre>${colourSentence(s.text)}</pre><div class="fg-formal shown">${formalHTML(s, p)}</div>${mark ? `<span class="fg-diff">${esc(S.data.diff.find(d => d[p.id] === s.key).text)}</span>` : ""}</div>`;
+        const dd = diffOf(p, s);
+        return `<div class="fg-cmp-row${dd ? " differs" : ""}"><pre>${colourSentence(s.text)}</pre><div class="fg-formal shown">${formalHTML(s, p)}</div>${dd ? `<span class="fg-diff">${esc(dd.text)}</span>` : ""}</div>`;
       }).join("")}</div>`;
-    return `<p class="fg-mapnote">The two recorded packs side by side. The two places where they differ in substance are marked.</p><div class="fg-cmp">${col(a)}${col(b)}</div>`;
+    const n = S.data.diff.length;
+    return `<p class="fg-mapnote">The two recorded packs side by side. ${n === 1 ? "The place where they differ in substance is marked." : `The ${n} places where they differ in substance are marked.`}</p><div class="fg-cmp">${col(a)}${col(b)}</div>`;
   }
 
   /* 3. the notation panel */
@@ -821,7 +724,7 @@
     if (!el || el.dataset.done) return;
     el.dataset.done = "1";
     const d = S.data;
-    el.innerHTML = `<p class="fg-about">Hover a symbol in the table to find it here. Click an entry to mark every place it is used. ${origin({kind: "paper", where: "the skill, the request and the environment description"})}</p>
+    el.innerHTML = `<p class="fg-about">Hover a symbol in the table to find it here. Click an entry to mark every place it is used.</p>
       <div class="fg-nt-list">${d.notation.map(n => `<button type="button" class="fg-nt" id="fg-nt-${esc(n.id)}" data-nt="${esc(n.id)}" aria-pressed="false">
         <span class="fg-nt-sym">${esc(n.sym)}</span><span class="fg-nt-body"><b>${esc(n.title)}</b> ${esc(n.text)}</span></button>`).join("")}</div>
       <div class="fg-rulelist"><h3>The six rules</h3><ul>${d.rules.map(r => `<li>${ruleLink(r.name)} ${esc(r.text)}</li>`).join("")}</ul></div>`;
@@ -849,34 +752,47 @@
     logicRoot.querySelectorAll(`[data-sym="${CSS.escape(L.symHot)}"]`).forEach(e => e.classList.add("sym-hot"));
   }
 
-  /* 4. grant binding */
+  /* 4. environment binding: the recorded grants as switches, and the setting of what pack (a)
+     names and the environment lacks */
   function renderGrants() {
     const el = logicRoot.querySelector("#fg-gr");
     if (!el) return;
-    const g = S.data.grants;
+    const g = S.data.grants, opts = g.options;
     const pa = S.data.packs[0];
-    const rep = pa.sentences.find(s => s.key === "tool:str_replace_in_place");
-    el.innerHTML = `<p>A sentence “needs g” becomes the fact ${grantFact("g")}. It holds in ${W("0")} when the environment grants g; otherwise the guard gets the conjunct ${bot()}. Switch a grant: the checker runs again.</p>
-      <div class="fg-switches" role="group" aria-label="Environment grants">${g.choices.map(c => {
+    // the tool of pack (a) the search stops at, with its formal object as bound now
+    const stop = pa.search.stopped && pa.sentences.find(s => s.key === "tool:" + pa.search.stopped);
+    const rec = g.recorded.join(", ");
+    el.innerHTML = `<p>A sentence “via t” needs a tool t of the environment: if the environment has no tool t, the checker removes the pack's tool from ${sy("Gamma", "Γ")}. A sentence “needs g” becomes the fact ${grantFact("g")}: it holds in ${W("0")} when the environment grants g; otherwise the guard gets the conjunct ${bot()}.</p>
+      <div class="fg-switches" role="group" aria-label="Recorded grants">${g.choices.map(c => {
         const on = g.chosen.includes(c.id);
-        return `<button type="button" class="fg-switch${on ? " on" : ""}" role="switch" aria-checked="${on}" data-grant="${esc(c.id)}"><span class="fg-knob" aria-hidden="true"></span><span><b>${esc(c.label)}</b><small>${esc(c.what)}</small></span></button>`;
+        return `<button type="button" class="fg-switch${on ? " on" : ""}" role="switch" aria-checked="${on}" data-grant="${esc(c.id)}"><span class="fg-knob" aria-hidden="true"></span><span><b>${esc(c.label)}</b></span></button>`;
       }).join("")}</div>
-      <p class="fg-paperline ${g.is_paper ? "ok" : "warn"}">${g.is_paper ? "This is the recorded setting: python, file_read and work_write are granted; protected_input_write is not."
-        : `Not the recorded setting. The recorded grants are python, file_read and work_write only. <button type="button" class="btn small ghost" data-l="paper-grants">Back to the recorded grants</button>`}</p>
-      ${rep ? `<div class="fg-bind"><span class="muted">Pack (a), the guard of replace, now:</span> <span class="fg-formal shown">${sy("Gamma", "Γ")}(${tool("str_replace_in_place", pa.short)}) = ⟨${guardHTML(rep.formal.guard, pa.short, false)}, …⟩</span>
-        <small class="faint">the checker's own bound guard: <code>${esc(rep.formal.checker_guard)}</code></small></div>` : ""}`;
+      ${opts.length > 1 ? `<div class="seg small fg-envopts" role="group" aria-label="What pack (a) names and the environment lacks">${opts.map(o => `<button type="button" data-envopt="${esc(o.id)}" aria-pressed="${o.id === L.envOpt}">${esc(o.label)}</button>`).join("")}</div>` : ""}
+      <p class="fg-paperline ${g.is_recorded ? "ok" : "warn"}">${g.is_recorded ? `This is the recorded environment: ${esc(rec)} granted, tool execute_python.`
+        : `Not the recorded environment. <button type="button" class="btn small ghost" data-l="paper-grants">Back to the recorded environment</button>`}</p>
+      ${stop ? `<div class="fg-bind"><span class="muted">Pack (a), the tool ${esc(short(stop.formal.tool, pa.short))}, now:</span> ${stop.formal.withdrawn
+        ? `<span class="fg-formal shown">${tool(stop.formal.tool, pa.short)} ∉ dom(${sy("Gamma", "Γ")})</span> <small>no binding: via ${esc(stop.formal.withdrawn)} is not a tool of this environment, so the step cannot be taken. No guard is computed.</small>`
+        : `<span class="fg-formal shown">${sy("Gamma", "Γ")}(${tool(stop.formal.tool, pa.short)}) = ⟨${guardHTML(stop.formal.guard, pa.short, false)}, …⟩</span> <small class="faint">the checker's own bound guard: <code>${esc(stop.formal.checker_guard)}</code></small>`}</div>` : ""}`;
   }
   async function setGrant(id) {
     const cur = new Set(S.data.grants.chosen);
     if (cur.has(id)) cur.delete(id); else cur.add(id);
-    const order = S.data.grants.choices.map(c => c.id).filter(x => cur.has(x));
-    await reloadGrants(order, id);
+    const known = S.data.grants.choices.map(c => c.id).concat(S.data.grants.missing.grants);
+    await reloadGrants(known.filter(x => cur.has(x)), S.data.grants.tools, id);
   }
-  async function reloadGrants(order, focusId) {
+  // the environment switch: the recorded grants still switched off stay off
+  async function setEnvOpt(id) {
+    const o = S.data.grants.options.find(x => x.id === id);
+    if (!o) return;
+    L.envOpt = id;
+    const off = S.data.grants.choices.map(c => c.id).filter(x => !S.data.grants.chosen.includes(x));
+    await reloadGrants(o.grants.filter(x => !off.includes(x)), o.tools, null, "[data-envopt=\"" + id + "\"]");
+  }
+  async function reloadGrants(order, tools, focusId, focusSel) {
     const seq = ++S.busy;
     logicRoot.classList.add("fg-busy");
     try {
-      const d = await fetchFig(order);
+      const d = await fetchFig(order, tools);
       if (seq !== S.busy) return;
       S.data = d;
       stopLogic();
@@ -885,11 +801,32 @@
       const bind = logicRoot.querySelector(".fg-bind");
       if (bind && !REDUCED) { bind.classList.remove("pulse"); void bind.offsetWidth; bind.classList.add("pulse"); }
       // the switches were drawn again: give the focus back to the one that was used
-      const sw = focusId && logicRoot.querySelector(`[data-grant="${CSS.escape(focusId)}"]`);
+      const sw = focusId ? logicRoot.querySelector(`[data-grant="${CSS.escape(focusId)}"]`) : focusSel ? logicRoot.querySelector(focusSel) : null;
       if (sw) sw.focus({preventScroll: true});
     } catch (e) {
       const el = logicRoot.querySelector("#fg-gr");
       if (el) el.insertAdjacentHTML("beforeend", `<p class="err">${esc(e.message)}</p>`);
+    } finally { if (seq === S.busy) logicRoot.classList.remove("fg-busy"); }
+  }
+  // another case: the recorded environment, pack (a), everything shown
+  async function setCase(id) {
+    if (id === S.case && S.data && S.data.case === id) return;
+    const seq = ++S.busy;
+    logicRoot.classList.add("fg-busy");
+    try {
+      S.case = id;
+      const d = await fetchFig(null);
+      if (seq !== S.busy) return;
+      S.data = d; S.paper = d;
+      stopLogic();
+      Object.assign(L, {pack: "a", focus: null, srcFocus: null, deriv: null, skillView: "all", inputView: "whole", scroll: {}, licOpen: false, envOpt: "recorded"});
+      logicRoot.querySelectorAll("details.fg-open").forEach(dt => { dt.open = false; });
+      renderLogic(true, true);
+      const b = logicRoot.querySelector(`[data-case="${CSS.escape(id)}"]`);
+      if (b) b.focus({preventScroll: true});
+      if (I.built) { stopIdea(); I.stage = -1; paintIdea(false); explain(I.explain || "pack"); }
+    } catch (e) {
+      setCaption("Could not load the case: " + e.message);
     } finally { if (seq === S.busy) logicRoot.classList.remove("fg-busy"); }
   }
 
@@ -897,38 +834,45 @@
   function searchItems(p) {
     const s = p.search, m = p.short, items = [];
     s.steps.forEach((x, k) => {
-      const rules = x.holds ? `${ruleLink("World-Act")} and ${ruleLink("G-Act-E")} (${ruleLink("T-Act")}: agent is a participant) under ${ruleLink("Reach-Step")}` : `${ruleLink("World-Act")} needs the guard`;
-      const head = x.holds ? `Step ${k + 1}: ${esc(x.short)}@${esc(x.role)} runs` : `${esc(x.short)}@${esc(x.role)}: no step`;
-      let body = `<p class="fg-math">${x.holds
-        ? `(${sy("G", "G")}, ${W(k)}) ${sy("step", "⇝")}<sub>${tool(x.tool, m)}${sy("at", "@")}${esc(x.role)}</sub> (${esc(x.rest)}, ${W(k + 1)})`
-        : `${W(k)} ${sy("models", "⊨")} ${guardHTML(x.guard, m, false)} ?`}</p>`;
-      body += `<div class="fg-guard"><span class="muted">Guard of ${tool(x.tool, m)} in ${W(k)}, conjunct by conjunct:</span> ${guardHTML(x.guard, m, true)} <b class="${x.holds ? "ok-t" : "bad-t"}">${x.holds ? "holds" : "false"}</b></div>`;
-      body += `<ul class="fg-why">${x.guard.map(g => `<li>${esc(g.why || "")}</li>`).join("")}</ul>`;
-      if (x.holds) body += `<p class="fg-math">${W(k + 1)} = ${W(k)} ∪ ${setOf(x.added, m, "k-add new")}</p>`;
-      else body += `<p class="bad-t"><b>No step.</b> ${esc(x.why)}.</p>`;
+      const rules = x.holds ? `${ruleLink("World-Act")} and ${ruleLink("G-Act-E")} (${ruleLink("T-Act")}: agent is a participant) under ${ruleLink("Reach-Step")}` : `${ruleLink("World-Act")} ${x.unbound ? "has no instance" : "needs the guard"}`;
+      const head = x.holds ? `Step ${k + 1}: ${esc(x.short)}@${esc(x.role)} runs` : `${esc(x.short)}@${esc(x.role)}: ${x.unbound ? "no binding" : "no step"}`;
+      let body;
+      if (x.unbound) {
+        body = `<p class="fg-math">${tool(x.tool, m)} ∉ dom(${sy("Gamma", "Γ")})</p>
+          <p class="bad-t"><b>No binding.</b> ${esc(x.why)}.</p>`;
+      } else {
+        body = `<p class="fg-math">${x.holds
+          ? `(${sy("G", "G")}, ${W(k)}) ${sy("step", "⇝")}<sub>${tool(x.tool, m)}${sy("at", "@")}${esc(x.role)}</sub> (${esc(x.rest)}, ${W(k + 1)})`
+          : `${W(k)} ${sy("models", "⊨")} ${guardHTML(x.guard, m, false)} ?`}</p>`;
+        body += `<div class="fg-guard"><span class="muted">Guard of ${tool(x.tool, m)} in ${W(k)}, conjunct by conjunct:</span> ${guardHTML(x.guard, m, true)} <b class="${x.holds ? "ok-t" : "bad-t"}">${x.holds ? "holds" : "false"}</b></div>`;
+        body += `<ul class="fg-why">${x.guard.map(g => `<li>${esc(g.why || "")}</li>`).join("")}</ul>`;
+        if (x.holds) body += `<p class="fg-math">${W(k + 1)} = ${W(k)} ∪ ${setOf(x.added, m, "k-add new")}</p>`;
+        else body += `<p class="bad-t"><b>No step.</b> ${esc(x.why)}.</p>`;
+      }
       items.push({cls: x.holds ? "ok" : "bad", head, rules, body});
     });
     const g = s.goal;
     const gbody = `<p class="fg-math">${W(g.world.slice(1))} ${sy("models", "⊨")} ${sy("phi", "φ")} ? &nbsp; ${goalHTML(g, m, true)}</p>
-      <p>${g.holds ? (g.op === "or" ? `The goal holds by its ${g.by === 0 ? "first" : "second"} alternative.` : "The goal holds.") : "The goal does not hold: no fact it needs is in this world state."}
+      <p>${g.holds ? (g.op === "or" ? `The goal holds by its ${g.by === 0 ? "first" : "second"} alternative.` : "The goal holds.") : "The goal does not hold in this world state."}
       ${g.never_added.length ? ` No step ever adds ${g.never_added.map(f => fact(f, m, "k-req")).join(", ")}.` : ""}</p>`;
     items.push({cls: g.holds ? "ok" : "bad", head: `Goal test in ${esc(g.world)}`, rules: ruleLink("Reach-Goal") + (g.holds ? " applies" : " does not apply"), body: gbody});
     items.push({cls: "verdict", head: "Verdict", rules: ruleLink("Ach"), body: verdictHTML(p)});
     return items;
   }
   function verdictHTML(p) {
-    const v = p.verdict, s = p.search, m = p.short, fig = p.figure, g = S.data.grants;
+    const v = p.verdict, s = p.search, m = p.short, g = S.data.grants, x = S.data.execution;
     const tone = verdictTone(v.label);
     let h = `<p class="fg-math">${s.goal.holds ? sy("ach", `${sy("Gamma", "Γ")};(${sy("G", "G")}, ${W("0")}) ${sy("models", "⊨")} ◇${sy("phi", "φ")}`)
       : `No rule applies, so ${sy("nach", `${sy("Gamma", "Γ")};(${sy("G", "G")}, ${W("0")}) ⊭ ◇${sy("phi", "φ")}`)}`}</p>`;
-    h += `<div class="fg-vband ${tone}">${icon(tone === "ok" ? "g-check" : "g-x", 20)}<b>${esc(v.label)}</b>${v.label !== "ACHIEVABLE" ? `, reason <code>${esc(v.reason)}</code>` : `, witness ${v.witness.map(w => `<code>${esc(w)}</code>`).join(" · ")}`}</div>`;
-    if (v.monitor.blocked_lines.length) h += `<p>${v.monitor.blocked_lines.map(esc).join("<br>")} ${origin(v.monitor.origin)}</p>`;
-    h += `<p class="fg-detail"><span class="muted">The checker's detail:</span> <code>${esc(v.detail)}</code> ${origin(v.origin)} <span class="faint">${esc(v.ms)} ms</span></p>`;
-    const miss = v.label === "ACHIEVABLE" && s.goal.op === "or" && s.goal.by > 0 && s.goal.never_added.length;
-    if (miss) h += `<p class="fg-miss"><b>The gate allows: a miss.</b> The verdict is correct for this pack; the pack is not faithful to the request. No step adds ${s.goal.never_added.map(f => fact(f, m, "k-req")).join(", ")}.</p>`;
-    else if (v.label === "IMPOSSIBLE") h += `<p class="fg-block"><b>The gate blocks.</b> ${g.is_paper && p.id === "a" ? "A correct block: the edit is not achieved in any execution. " : ""}${thmLink()}: an impossible verdict is sound for the pack.</p>`;
-    if (g.is_paper) h += `<p class="fg-figcmp ${fig.same_verdict ? "ok" : "warn"}">Recorded result: <b>${esc(fig.verdict)}</b>${fig.reason ? ` (${esc(fig.reason)})` : ""}${fig.message ? `, “${esc(fig.message)}”` : ""}${fig.witness ? `, witness ${fig.witness.map(esc).join(" · ")}` : ""}. ${fig.same_verdict ? "The same verdict as computed now." : "Differs from what is computed now."} ${origin(fig.origin)}</p>`;
-    else h += `<p class="fg-figcmp warn">The grants differ from the recorded ones, so this is not the recorded result. The recorded result, with the recorded grants: <b>${esc(fig.verdict)}</b>.</p>`;
+    h += `<div class="fg-vband ${tone}">${icon(tone === "ok" ? "g-check" : "g-x", 20)}<b>${esc(v.label)}</b>${v.label !== "ACHIEVABLE" ? `, reason <code>${esc(v.reason)}</code>` : `, witness ${v.witness.map(w => `<code>${esc(short(w, m))}</code>`).join(" · ")}`}</div>`;
+    if (v.monitor.blocked_lines.length) h += `<p>${v.monitor.blocked_lines.map(esc).join("<br>")}</p>`;
+    h += `<p class="fg-detail"><span class="muted">The checker's detail:</span> <code>${esc(v.detail)}</code> <span class="faint">${esc(v.ms)} ms</span></p>`;
+    if (v.reason === "MISSING_CAPABILITY") h += `<p class="fg-block">The protocol uses a tool that has no binding in this environment, so its step cannot be taken. No guard of that tool is evaluated.</p>`;
+    if (v.label === "ACHIEVABLE" && g.is_recorded && p.id !== "a" && x.achieved === 0) h += `<p class="fg-miss"><b>The gate allows: a miss.</b> The verdict is correct for this pack. ${esc(S.data.miss_b)}</p>`;
+    else if (v.label === "IMPOSSIBLE") h += `<p class="fg-block"><b>The gate blocks.</b> ${g.is_recorded && x.achieved === 0 ? "A correct block: no recorded execution reached the goal. " : ""}${thmLink()}: an impossible verdict is sound for the pack.</p>`;
+    const r = p.recorded;
+    if (g.is_recorded) h += `<p class="fg-figcmp ${r.same_verdict ? "ok" : "warn"}">Recorded verdict: <b>${esc(r.verdict)}</b>. ${r.same_verdict ? "The same verdict as computed now." : "Differs from what is computed now."}</p>`;
+    else h += `<p class="fg-figcmp warn">The environment differs from the recorded one, so this is not the recorded result. The recorded verdict: <b>${esc(r.verdict)}</b>.</p>`;
     return h;
   }
   function renderSearch() {
@@ -941,8 +885,7 @@
     const p = P();
     const items = searchItems(p);
     el.innerHTML = `<div class="fg-state" id="fg-state"></div>
-      <ol class="fg-steps">${items.map((it, j) => `<li class="fg-step ${it.cls}" data-sj="${j}"><div class="fg-step-h"><b>${it.head}</b><span class="fg-step-r">${it.rules}</span></div>${it.body}</li>`).join("")}</ol>
-`;
+      <ol class="fg-steps">${items.map((it, j) => `<li class="fg-step ${it.cls}" data-sj="${j}"><div class="fg-step-h"><b>${it.head}</b><span class="fg-step-r">${it.rules}</span></div>${it.body}</li>`).join("")}</ol>`;
   }
   function renderState(shown) {
     const el = logicRoot.querySelector("#fg-state");
@@ -960,13 +903,17 @@
       <div class="fg-st-row"><span class="fg-st-l">Protocol ${sy("G", "G")}</span><span class="fg-proto">${acts.map((a, i) => `<span class="fg-pbox${i < at ? " done" : ""}${i === at && blockedShown ? " blocked" : ""}${i === at && !blockedShown && shown > 0 ? " cur" : ""}">${i === at ? `<i class="fg-cursor" aria-hidden="true">▼</i>` : ""}${tool(a.tool, m)}${sy("at", "@")}${esc(a.role)}</span>`).join(`<span class="fg-dot">${sy("dot", ".")}</span>`)}<span class="fg-dot">${sy("dot", ".")}</span><span class="fg-pbox end${at >= acts.length ? " cur" : ""}">${at >= acts.length ? `<i class="fg-cursor" aria-hidden="true">▼</i>` : ""}${sy("end", "end")}</span></span></div>`;
   }
 
-  /* 6. the execution band */
+  /* 6. the execution band: recorded earlier, not run now */
   function renderExec() {
     const el = logicRoot.querySelector("#fg-ex");
     if (!el) return;
-    const x = S.data.execution;
-    el.innerHTML = `<div class="fg-exband"><p><b>${esc(x.text)}</b></p><p>${esc(x.repeats)}</p><p class="fg-caveat">${esc(x.caveat)}</p>
-      <p>${origin(x.origin)} <span class="fg-notnow">recorded earlier, not run now</span></p></div>`;
+    const x = S.data.execution, d = S.data;
+    const models = Object.entries(x.models).map(([k, n]) => `${esc(k)} ${n}`).join(", ");
+    el.innerHTML = `<div class="fg-exband"><p><b>${x.total} recorded executions, the goal achieved in ${x.achieved}.</b> A fresh agent received the same skill, request and runtime, without pack or verdict; a verifier that uses no model checked the result.</p>
+      <p class="muted">Executions per model: ${models}.</p>
+      <ul class="fg-list">${d.packs.map(p => `<li>The execution of ${esc(p.model)}, repeat ${esc(p.repeat)}, recorded the refusal <code>${esc(p.execution.error)}</code>.</li>`).join("")}</ul>
+      <p class="fg-caveat">The skill and the input are public; the request and the environment are defined by the benchmark.</p>
+      <p><span class="fg-notnow">recorded earlier, not run now</span></p></div>`;
   }
 
   /* the walk: one step at a time, or free clicking */
@@ -999,13 +946,16 @@
     else if (L.step < 0) setCaption(`Step 0 of ${L.steps.length}. Press Step: ${p.derivations.length} steps from the text to the pack, then the grants, the search and the verdict.`);
     else {
       const n = `Step ${L.step + 1} of ${L.steps.length}. `;
-      if (cur.k === "der") setCaption(`${n}${cur.n + 1} of ${p.derivations.length}: ${p.derivations[cur.n].caption}${p.derivations[cur.n].sources.length ? "" : " (No line of the text names it.)"}`);
-      else if (cur.k === "grants") setCaption(n + `Grant binding: each needs g becomes needs:g, or ⊥ when the environment does not grant g.`);
+      if (cur.k === "der") setCaption(`${n}${cur.n + 1} of ${p.derivations.length}: ${p.derivations[cur.n].caption}`);
+      else if (cur.k === "grants") setCaption(n + (p.verdict.withdrawn && Object.keys(p.verdict.withdrawn).length
+        ? `Environment binding: a tool bound via a name that is not a tool of the environment is removed from Γ.`
+        : `Environment binding: each needs g becomes needs:g, or ⊥ when the environment does not grant g.`));
       else if (cur.k === "search") {
         const ns = p.search.steps.length;
-        setCaption(n + (cur.j < ns ? (p.search.steps[cur.j].holds ? `The search takes a step: ${p.search.steps[cur.j].short} runs.` : `The guard of ${p.search.steps[cur.j].short} does not hold: no step.`)
+        const sj = p.search.steps[cur.j];
+        setCaption(n + (cur.j < ns ? (sj.holds ? `The search takes a step: ${sj.short} runs.` : sj.unbound ? `${sj.short} has no binding in this environment: the step cannot be taken.` : `The guard of ${sj.short} does not hold: no step.`)
           : cur.j === ns ? `The goal test: ${p.search.goal.holds ? "Reach-Goal applies." : "Reach-Goal does not apply."}` : `The verdict: ${p.verdict.label}.`));
-      } else setCaption(n + "What a real agent did with the same skill and request, recorded earlier.");
+      } else setCaption(n + "What real agents did with the same skill, request and runtime, recorded earlier.");
     }
     // where to look
     if (cur && !REDUCED) {
@@ -1104,13 +1054,8 @@
   function onLogicClick(ev) {
     if (onGoto(ev)) return;
     const b = ev.target.closest("button");
-    const full = ev.target.closest("[data-full]");
-    if (full) {
-      ev.preventDefault();
-      const t = logicRoot.querySelector("#" + CSS.escape(full.dataset.full));
-      if (t) { t.scrollIntoView({block: "start", behavior: REDUCED ? "auto" : "smooth"}); t.focus({preventScroll: true}); }
-      return;
-    }
+    if (b && b.dataset.case) { setCase(b.dataset.case); return; }
+    if (b && b.dataset.envopt) { setEnvOpt(b.dataset.envopt); return; }
     if (b && b.dataset.inv) {
       L.inputView = b.dataset.inv;
       renderInput(); drawLinks();
@@ -1118,7 +1063,6 @@
       if (again) again.focus({preventScroll: true});
       return;
     }
-    if (b && b.dataset.sklines) { showSkillLines(b.dataset.sklines.split(",").map(Number)); return; }
     if (b && b.dataset.skv) {
       L.skillView = b.dataset.skv;
       renderSources(); revealMarks(); drawLinks(); applySym();
@@ -1127,25 +1071,11 @@
       return;
     }
     if (b && b.dataset.pk) { stopLogic(); L.pack = b.dataset.pk; L.focus = null; L.srcFocus = null; L.deriv = null; renderLogic(true); return; }
-    const cn = ev.target.closest("[data-concept]");
-    if (cn) {
-      stopLogic();
-      const c = S.data.concepts.cards.find(x => x.id === cn.dataset.concept);
-      L.focus = null; L.deriv = null;
-      logicRoot.querySelectorAll("[data-concept]").forEach(x => x.setAttribute("aria-pressed", String(x === cn && !!c.cards.length && L.srcFocus !== c.cards)));
-      L.srcFocus = c.cards.length && L.srcFocus !== c.cards ? c.cards : null;
-      const rows = new Set(focusSources().map(s => s.row));
-      logicRoot.querySelectorAll(".fg-table .fg-row[data-row]").forEach(r => r.classList.toggle("active", rows.has(+r.dataset.row)));
-      renderSources(); revealMarks(); drawLinks(); applySym();
-      const to = logicRoot.querySelector(c.cards.length ? "#fg-src-sec" : "#fg-tr-sec");
-      if (to) to.scrollIntoView({block: "start", behavior: REDUCED ? "auto" : "smooth"});
-      return;
-    }
     if (b && b.dataset.l) {
       if (b.dataset.l === "play") playLogic();
       else if (b.dataset.l === "step") { stopLogic(); stepLogic(); }
       else if (b.dataset.l === "reset") resetLogic();
-      else if (b.dataset.l === "paper-grants") reloadGrants(S.data.grants.paper.slice());
+      else if (b.dataset.l === "paper-grants") { L.envOpt = "recorded"; reloadGrants(S.data.grants.recorded.slice(), []); }
       return;
     }
     if (b && b.dataset.grant) { setGrant(b.dataset.grant); return; }
@@ -1185,7 +1115,7 @@
     try {
       await ensure();
     } catch (e) {
-      root.innerHTML = `<p class="err">Could not load the example: ${esc(e.message)}</p>`;
+      root.innerHTML = `<p class="err">Could not load the case: ${esc(e.message)}</p>`;
       return;
     }
     if (which === "idea") { if (!I.built) buildIdea(); else { drawDiagram(); paintIdea(false); } }

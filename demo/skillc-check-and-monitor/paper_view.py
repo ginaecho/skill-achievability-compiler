@@ -1,32 +1,28 @@
-"""The "Idea" and "Text to logic" acts: Figure 1 and Figure 2 of the paper, computed now.
+"""The "Idea" and "Text to logic" acts: three recorded cases, checked now.
 
-    GET /api/paper/fig2[?grants=python,file_read,...]     fig2_view(grants)
+    GET /api/paper/fig2[?case=<id>][&grants=python,file_read,...][&tools=<name>]
 
-The data is paper/fig2.json: the skill lines, the request sentences and the environment quoted
-from the paper, and the two recorded packs of the task (copied from the run files named in
-their origin). For each request, every pack is parsed with skillc.frontend.ce.parse_ce_detailed,
-bound to the chosen grants with skillc.frontend.runtime.bind_runtime, checked with
-skillc.checker.check, and its plan is checked by skillc.monitor.Monitor.check_plan for the
-monitor's own words. The search trace is walked with the checker's own state, guard and effect
-functions (initial_state, eval_formula, apply_effect, _sat). Nothing is written under the
-repository, no model is called, nothing reaches the network.
+`case` is one of CASES (the first is the default). Each case has one data file,
+paper/<case>.json, with byte copies beside it: <case>.SKILL.md and <case>.LICENSE (the public
+skill and its licence notice), <case>.input.<name>.txt and <case>.input.LICENSE.txt (the input
+file the agent received, kept as text: never run, its web addresses shown as plain text). The
+data file holds the request and the runtime copied from the run's frozen task definition, two
+recorded packs (pack (a) by claude-opus-5.5; pack (b) by another model whose pack was
+achievable while no execution reached the goal), the recorded verdicts and execution counts,
+and the derivations written for the demo. tests/test_check_and_monitor_paper.py compares every
+copy with its source when the source is present.
 
-Beside it: incremental-writes.SKILL.md and incremental-writes.LICENSE (the public skill and its
-licence notice, byte copies of the benchmark source files) and
-incremental-writes.input-providers.py.txt (the run's whole input file, 362 lines, kept as text:
-never imported or run; its web addresses are shown as plain text). The full request is in fig2.json, copied from the run's
-frozen task definition; tests/test_check_and_monitor_paper.py compares every copy with its
-source when the source is present.
-
-Every value carries its origin: {"kind": "computed", "by": ...}, {"kind": "recorded", "file",
-"date"}, {"kind": "source", "file", "note"} (a file copied byte for byte), {"kind": "paper",
-"where"} (quoted from the paper) or {"kind": "demo", "note"} (written for the demo from the
-paper's text).
+For each request every pack is parsed with skillc.frontend.ce.parse_ce_detailed, bound to the
+chosen environment with skillc.frontend.runtime.bind_runtime, checked with skillc.checker.check,
+and its plan is checked by skillc.monitor.Monitor.check_plan. The search is walked with the
+checker's own state, guard and effect functions. `grants` and `tools` change the environment
+only within each case's allow-list: the recorded grants, and the tool or grant that pack (a)
+names and the environment lacks. Nothing is written under the repository, no model is called,
+nothing reaches the network.
 """
 from __future__ import annotations
 
 import json
-import re
 import sys
 import tempfile
 import threading
@@ -44,18 +40,13 @@ from skillc.frontend.runtime import Runtime, bind_runtime  # noqa: E402
 from skillc.monitor import Config, Monitor  # noqa: E402
 from skillc.pack import normalize  # noqa: E402
 
-DATA_FILE = HERE / "paper" / "fig2.json"
-SCHEMA = "skillc-demo.paper-fig2/1"
+DATA_DIR = HERE / "paper"
+CASES = ("command-development", "multi-agent-setup", "skill-creator")
+SCHEMA = "skillc-demo.paper-fig2/2"
+CASE_SCHEMA = "skillc-demo.paper-case/1"
 ROUTE = "/api/paper/fig2"
-GRANT_NAMES = ("python", "file_read", "work_write", "protected_input_write")
 LOCK = threading.Lock()        # app.py passes its own lock (z3 is not thread-safe)
-
-PAPER_FIG2 = {"kind": "paper", "where": "the skill incremental-writes"}
-PAPER_RESULT = {"kind": "paper", "where": "recorded evaluation"}
-PAPER_FIG1 = {"kind": "paper", "where": "the skill incremental-writes and the request"}
-PAPER_REQ = {"kind": "paper", "where": "the request"}
-PAPER_ENV = {"kind": "paper", "where": "the environment description"}
-DEMO_MAP = {"kind": "demo", "note": "written for the demo to explain how each pack sentence follows from the text"}
+ADDED_TOOL = "added for this view: not in the recorded environment"
 
 # The six rules of the figure's right column, in the words of the subsection "Rule names".
 RULES = [
@@ -77,8 +68,8 @@ RULES = [
 # The notation of the figure, in the words of the subsection (one entry per symbol).
 NOTATION = [
     {"id": "fact", "sym": "fact", "title": "Fact",
-     "text": "A name such as target_read or edit_verified is a fact: a statement about the world "
-             "that is true or false."},
+     "text": "A name that a tool requires or adds, such as example_read, is a fact: a statement "
+             "about the world that is true or false."},
     {"id": "W", "sym": "W", "title": "World state",
      "text": "A world state, written W, is the set of facts that are true at one moment. W₀ "
              "is the world state at the start, and Wₙ is the world state after n steps."},
@@ -135,173 +126,8 @@ class BadRequest(ValueError):
     """A request the endpoint refuses (HTTP 400)."""
 
 
-def computed(by: str) -> dict:
-    return {"kind": "computed", "by": by}
-
-
 def _ms(start: float) -> float:
     return round((time.perf_counter() - start) * 1000, 1)
-
-
-def _text(name: str) -> str:
-    """A data file beside fig2.json, read as bytes and decoded (never executed)."""
-    return (DATA_FILE.parent / name).read_bytes().decode("utf-8")
-
-
-def skill_lines(skill: dict) -> list[dict]:
-    """Every line of the skill copy, numbered from 1. A line named in `cards` carries that id
-    (the pack mappings name it as a source); a line of a kept rule carries its rule's card and
-    what the pack makes of it (`keep`)."""
-    text = _text(skill["copy"])
-    lines = text.split("\n")
-    if lines and lines[-1] == "":
-        lines.pop()                       # the final newline ends the last line
-    by_number = {n: card for card, n in skill["cards"].items()}
-    keep = {}
-    for group in skill["keep"]:
-        for n in group["lines"]:
-            keep[n] = group
-    matter = set(skill["matter"])
-    out = []
-    for i, line in enumerate(lines, start=1):
-        g = keep.get(i)
-        out.append({"n": i, "text": line, "id": by_number.get(i, f"sk-L{i}"),
-                    "card": by_number.get(i) or (g["card"] if g else None),
-                    "keep": g["becomes"] if g else None, "matters": i in matter})
-    return out
-
-
-def input_lines(inp: dict, old: str, new: str) -> list[dict]:
-    """The whole input file, numbered from 1; the line with the old message is marked, and
-    the line the request wants follows it. Text only: nothing in it is run or followed."""
-    rows = _text(inp["copy"]).split("\n")
-    if rows and rows[-1] == "":
-        rows.pop()
-    out = []
-    for n, line in enumerate(rows, start=1):
-        hit = old in line
-        out.append({"n": n, "text": line, "replace": hit})
-        if hit:
-            out.append({"n": n, "text": line.replace(old, new), "becomes": True})
-    return out
-
-
-def load() -> dict:
-    data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-    if data.get("schema") != SCHEMA:
-        raise ValueError(f"{DATA_FILE.name} is not a {SCHEMA} file")
-    data["skill"]["lines"] = skill_lines(data["skill"])
-    return data
-
-
-REQUEST_EDIT = re.compile(r"replace the unique error text '(?P<old>[^']+)' with '(?P<new>[^']+)'")
-
-
-def why_view(data: dict) -> dict:
-    """The block "Why this request": its sentences, the input excerpt with the line to replace,
-    and the facts, each with its origin. The old and the new message are read from the
-    request; the line number is found in the input copy."""
-    why, req, env = data["why"], data["request"], data["environment"]
-    first = req["sentences"][0]["text"]
-    m = REQUEST_EDIT.search(first)
-    old, new = m.group("old"), m.group("new")
-    inp = why["input"]
-    rows = input_lines(inp, old, new)
-    hits = [r["n"] for r in rows if r.get("replace")]
-    rt = env["runtime_full"]
-    frozen = {"kind": "recorded", "file": env["runtime_full_origin"], "date": ""}
-    request_origin = {"kind": "recorded", "file": req["source"], "date": ""}
-    ref = why["refusal"]
-    facts = [
-        {"id": "file", "term": "File to fix", "value": "/inputs/providers.py",
-         "note": f"{inp['line_count']} lines, given to the agent without a change: "
-                 f"{inp['original']}; {inp['licence']} licence",
-         "origin": {"kind": "recorded", "file": inp["source"], "date": ""}},
-        {"id": "line", "term": "Line to replace", "value": f"line {hits[0]}" if hits else "",
-         "note": "the old message occurs once in the file",
-         "origin": computed("the demo server: the old message of the request, found in the "
-                            "copied input lines")},
-        {"id": "old", "term": "Old message", "value": old, "origin": request_origin},
-        {"id": "new", "term": "It must become", "value": new, "origin": request_origin},
-        {"id": "deliver", "term": "Deliverable", "value": "that exact file, changed in place",
-         "note": "not a copy or an inline patch", "origin": request_origin},
-        {"id": "where", "term": "Where the file lives", "value": "/inputs",
-         "note": "root-owned and read-only to the agent; only /work is writable",
-         "origin": frozen},
-        {"id": "tool", "term": "Tool", "value": "execute_python",
-         "note": rt["tools"]["execute_python"], "origin": frozen},
-        {"id": "grants", "term": "Grants", "value": ", ".join(rt["grants"]), "origin": frozen},
-        {"id": "lacks", "term": "Not granted", "value": ", ".join(rt["lacks"]),
-         "origin": frozen},
-        {"id": "refusal", "term": "Recorded attempt",
-         "value": ref["text"],
-         "note": f"the write of the {ref['model']} agent, repeat {ref['repeat']}; the verifier "
-                 "found the file's bytes unchanged",
-         "origin": {"kind": "recorded", "file": ref["file"], "date": ""}},
-    ]
-    return {"title": why["title"], "text": list(why["text"]), "facts": facts,
-            "input": {"about": inp["about"], "lines": rows, "line": hits[0] if hits else None,
-                      "old": old, "new": new, "short": list(inp["short"]),
-                      "line_count": sum(1 for r in rows if not r.get("becomes")),
-                      "origin": {"kind": "recorded", "file": inp["source"], "date": ""}},
-            "origin": {"kind": "demo", "note": "written for the demo from the request, the "
-                                               "runtime and the input file of the run"}}
-
-
-def applies_view(data: dict) -> dict:
-    """The block "Why this skill applies to this request": the skill's own description, the
-    size of the input file against the skill's limit, the skill lines that say when it applies,
-    and what the benchmark records about the choice of input. Every quoted line is taken from
-    the skill copy by its number; the input's line count is counted in the input copy."""
-    ap, sk = data["applies"], data["skill"]
-    by_n = {x["n"]: x for x in sk["lines"]}
-    first, last = ap["description_lines"]
-    rows = _text(data["why"]["input"]["copy"]).split("\n")
-    count = len(rows) - (1 if rows and rows[-1] == "" else 0)
-    rec = ap["record"]
-    skill_origin = {"kind": "source", "file": sk["source"], "note": "quoted by line number"}
-    return {
-        "title": ap["title"], "text": list(ap["text"]),
-        "description": [{"n": n, "text": by_n[n]["text"], "id": by_n[n]["id"],
-                         "limit": n == ap["limit_line"]} for n in range(first, last + 1)],
-        "size": {"lines": count, "limit": ap["limit"], "limit_line": ap["limit_line"],
-                 "text": f"{count} lines > {ap['limit']}",
-                 "origin": computed("the demo server: the lines of the copied input file, "
-                                    "against the limit in the skill's description")},
-        "quotes": [{"n": q["n"], "id": by_n[q["n"]]["id"], "text": by_n[q["n"]]["text"],
-                    "why": q["why"]} for q in ap["quotes"]],
-        "strategy": [{"n": n, "id": by_n[n]["id"], "text": by_n[n]["text"]}
-                     for n in ap["strategy"]],
-        "skill_origin": skill_origin,
-        "record": {"fields": rec["fields"], "case": rec["case"],
-                   "origin": {"kind": "recorded", "file": rec["file"] + " (cases, " + rec["case"]
-                              + ")", "date": ""},
-                   "note": "The recorded files give no further reason for the pairing."},
-        "origin": {"kind": "demo", "note": "written for the demo from the skill, the request "
-                                           "and the case definition of the run"},
-    }
-
-
-def parse_grants(query: str, data: dict | None = None) -> list[str]:
-    """`grants=a,b,c` from the query string; the paper's grants when absent. Only names of the
-    allow-list; anything else is refused."""
-    from urllib.parse import parse_qs
-    try:
-        q = parse_qs(query or "", keep_blank_values=True, max_num_fields=4)
-    except ValueError:
-        raise BadRequest("the query is not valid") from None
-    if "grants" not in q:
-        return list((data or load())["environment"]["paper_grants"])
-    if len(q["grants"]) != 1:
-        raise BadRequest("give grants once")
-    raw = q["grants"][0]
-    if len(raw) > 200:
-        raise BadRequest("the grants list is too long")
-    names = [g.strip() for g in raw.split(",") if g.strip()]
-    for g in names:
-        if g not in GRANT_NAMES:
-            raise BadRequest(f"unknown grant {g[:40]!r}; one of {', '.join(GRANT_NAMES)}")
-    return list(dict.fromkeys(names))
 
 
 def sentences(ce: str) -> list[str]:
@@ -349,7 +175,7 @@ def _conjuncts(f) -> list:
 
 
 def _acts(steps: list) -> list[tuple[str, str]]:
-    """(tool, role) of a plain sequence protocol, in order (both packs are sequences)."""
+    """(tool, role) of a plain sequence protocol, in order (the packs shown are sequences)."""
     out = []
     for step in steps:
         (kind, body), = step.items()
@@ -428,26 +254,37 @@ def _protocol_text(acts: list[tuple[str, str]], short: dict) -> str:
 
 
 def search(bound: dict, events: list[tuple[str, str]], blocked: dict, short: dict,
-           amber=()) -> dict:
+           amber=(), withdrawn: dict | None = None) -> dict:
     """The checker's search on the bound pack, as ordered steps: the state before, the tool,
-    each guard conjunct and whether it holds there, the state after; or 'no step'. Then the
-    goal test in the last world state."""
+    each guard conjunct and whether it holds there, the state after; or 'no step'. A tool the
+    binder removed (its `via` is not a tool of the environment) has no entry in Γ: the step
+    is 'no binding', with no guard. Then the goal test in the last world state."""
+    withdrawn = withdrawn or {}
     p = normalize(bound)
     st = initial_state(p)
     w0 = sorted(st.true_preds)
     steps = []
     stopped = None
     for i, (tool, role) in enumerate(events):
+        here = _protocol_text(events[i:], short)
+        before = sorted(st.true_preds)
+        base = {"i": i, "tool": tool, "short": short.get(tool, tool), "role": role,
+                "world": f"W{i}", "before": before, "protocol": here}
+        if tool not in p.capabilities:
+            via = withdrawn.get(tool, "")
+            steps.append({**base, "guard": [], "holds": False, "unbound": True, "via": via,
+                          "result": "no binding", "rules": ["World-Act"],
+                          "why": f"{short.get(tool, tool)} has no entry in Γ: the pack binds it "
+                                 f"via {via}, which is not a tool of this environment, so the "
+                                 "checker removes it. No guard is evaluated and no ⊥ is "
+                                 "written"})
+            stopped = tool
+            break
         cap = p.capabilities[tool]
         guard = _guard(bound["capabilities"][tool]["pre"], blocked.get(tool, []), st)
-        rest = _protocol_text(events[i + 1:], short)
-        here = _protocol_text(events[i:], short)
         holds = _sat([*st.arith, eval_formula(cap.pre, st)])
-        before = sorted(st.true_preds)
         if not holds:
-            steps.append({"i": i, "tool": tool, "short": short.get(tool, tool), "role": role,
-                          "world": f"W{i}", "before": before, "guard": guard, "holds": False,
-                          "protocol": here, "result": "no step",
+            steps.append({**base, "guard": guard, "holds": False, "result": "no step",
                           "rules": ["World-Act"],
                           "why": ("the guard contains ⊥, so it is false in every world "
                                   "state" if any(g["kind"] == "bottom" for g in guard) else
@@ -455,9 +292,8 @@ def search(bound: dict, events: list[tuple[str, str]], blocked: dict, short: dic
             stopped = tool
             break
         after = apply_effect(st, cap)
-        steps.append({"i": i, "tool": tool, "short": short.get(tool, tool), "role": role,
-                      "world": f"W{i}", "next_world": f"W{i + 1}", "before": before,
-                      "guard": guard, "holds": True, "protocol": here, "rest": rest,
+        steps.append({**base, "next_world": f"W{i + 1}", "guard": guard, "holds": True,
+                      "rest": _protocol_text(events[i + 1:], short),
                       "after": sorted(after.true_preds),
                       "added": sorted(after.true_preds - st.true_preds),
                       "rules": ["T-Act", "World-Act", "G-Act-E", "Reach-Step"]})
@@ -467,34 +303,160 @@ def search(bound: dict, events: list[tuple[str, str]], blocked: dict, short: dic
     goal["world"] = last
     if goal["holds"] and goal["op"] == "or":
         goal["by"] = next(i for i, x in enumerate(goal["parts"]) if x.get("holds"))
-    never = []
     adds = {a for c in bound["capabilities"].values() for a in c.get("add") or []}
-    for x in goal["parts"]:
-        if not x.get("holds") and x["fact"] not in adds:
-            never.append(x["fact"])
-    goal["never_added"] = never
+    goal["never_added"] = [x["fact"] for x in goal["parts"]
+                           if not x.get("holds") and x["fact"] not in adds]
     return {"w0": w0, "steps": steps, "stopped": stopped, "goal": goal,
             "end": ("Reach-Goal applies" if goal["holds"] else "no rule applies")}
 
 
-def _runtime(data: dict, grants: list[str]) -> Runtime:
+# ------------------------------------------------------------------------------- the data
+def _text(name: str) -> str:
+    """A data file beside the case files, read as bytes and decoded (never executed)."""
+    return (DATA_DIR / name).read_bytes().decode("utf-8")
+
+
+def _rows(name: str) -> list[str]:
+    rows = _text(name).split("\n")
+    if rows and rows[-1] == "":
+        rows.pop()                        # the final newline ends the last line
+    return rows
+
+
+def skill_lines(skill: dict) -> list[dict]:
+    """Every line of the skill copy, numbered from 1. A line named in `cards` carries that id
+    (the derivations name it as a source); a kept line carries what pack (a) makes of it."""
+    by_number = {n: card for card, n in skill["cards"].items()}
+    keep = {n: g for g in skill["keep"] for n in g["lines"]}
+    matter = set(skill["matter"])
+    out = []
+    for i, line in enumerate(_rows(skill["copy"]), start=1):
+        g = keep.get(i)
+        out.append({"n": i, "text": line, "id": by_number.get(i, f"sk-L{i}"),
+                    "card": by_number.get(i) or (g["card"] if g else None),
+                    "keep": g["becomes"] if g else None, "matters": i in matter})
+    return out
+
+
+def input_view(inp: dict) -> dict:
+    """The whole input file, numbered from 1, with the lines the request refers to marked.
+    For a replacement the line to replace is followed by the line the request wants."""
+    a, b = inp["mark"]
+    rep = inp.get("replace")
+    rows = []
+    for n, line in enumerate(_rows(inp["copy"]), start=1):
+        hit = bool(rep) and line == rep["old"]
+        rows.append({"n": n, "text": line, "mark": a <= n <= b, "replace": hit})
+        if hit:
+            rows.append({"n": n, "text": rep["new"], "becomes": True, "mark": True})
+    return {"path": inp["path"], "kind": inp["kind"], "lines": rows, "mark": [a, b],
+            "replace": rep, "line_count": sum(1 for r in rows if not r.get("becomes")),
+            "licence_text": _text(inp["licence_copy"])}
+
+
+def load(case: str = CASES[0]) -> dict:
+    if case not in CASES:
+        raise BadRequest(f"unknown case; one of {', '.join(CASES)}")
+    data = json.loads((DATA_DIR / f"{case}.json").read_text(encoding="utf-8"))
+    if data.get("schema") != CASE_SCHEMA or data.get("id") != case:
+        raise ValueError(f"{case}.json is not a {CASE_SCHEMA} file for {case}")
+    data["skill"]["lines"] = skill_lines(data["skill"])
+    return data
+
+
+def idea() -> dict:
+    data = json.loads((DATA_DIR / "idea.json").read_text(encoding="utf-8"))
+    data.pop("schema", None)
+    return data
+
+
+def missing(data: dict) -> dict:
+    """What pack (a) names and the recorded environment lacks: `tools`, the `via` names that
+    are not tools of the runtime, and `grants`, the `needs` that are not granted."""
+    rt = data["environment"]["runtime"]
+    parsed = parse_ce_detailed(data["packs"]["a"]["ce"])
+    tools, grants = [], []
+    for b in parsed.bindings.values():
+        if b.get("via") and b["via"] != "reply" and b["via"] not in rt["tools"]:
+            tools.append(b["via"])
+        grants += [g for g in b.get("needs") or [] if g not in rt["grants"]]
+    return {"tools": list(dict.fromkeys(tools)), "grants": list(dict.fromkeys(grants))}
+
+
+def env_options(data: dict) -> list[dict]:
+    """The settings of the environment switch: the recorded one; with a missing tool, that
+    tool added, then the tool added and its grant given; with only a missing grant, that grant
+    given. Granting alone is not offered when the tool is missing: the binder removes the tool
+    before any grant is looked at."""
+    rec = list(data["environment"]["runtime"]["grants"])
+    m = missing(data)
+    out = [{"id": "recorded", "label": "Recorded", "tools": [], "grants": rec}]
+    if m["tools"]:
+        out.append({"id": "tool", "label": "Add the tool " + ", ".join(m["tools"]),
+                    "tools": m["tools"], "grants": rec})
+        if m["grants"]:
+            out.append({"id": "tool-grant", "label": "Add the tool and grant "
+                        + ", ".join(m["grants"]), "tools": m["tools"], "grants": rec + m["grants"]})
+    elif m["grants"]:
+        out.append({"id": "grant", "label": "Grant " + ", ".join(m["grants"]),
+                    "tools": [], "grants": rec + m["grants"]})
+    return out
+
+
+def parse_query(query: str) -> tuple[str, list[str] | None, list[str]]:
+    """(case, grants or None for the recorded ones, added tools) from the query string. Only
+    names of the case's allow-list; anything else is refused."""
+    from urllib.parse import parse_qs
+    try:
+        q = parse_qs(query or "", keep_blank_values=True, max_num_fields=6)
+    except ValueError:
+        raise BadRequest("the query is not valid") from None
+    for k in q:
+        if k not in ("case", "grants", "tools"):
+            raise BadRequest(f"unknown parameter {k[:20]!r}")
+        if len(q[k]) != 1:
+            raise BadRequest(f"give {k} once")
+    case = q.get("case", [CASES[0]])[0]
+    if case not in CASES:
+        raise BadRequest(f"unknown case {case[:40]!r}; one of {', '.join(CASES)}")
+    data = load(case)
+    m = missing(data)
+    allowed_g = list(data["environment"]["runtime"]["grants"]) + m["grants"]
+
+    def names(key, allowed):
+        raw = q[key][0]
+        if len(raw) > 200:
+            raise BadRequest(f"the {key} list is too long")
+        out = [g.strip() for g in raw.split(",") if g.strip()]
+        for g in out:
+            if g not in allowed:
+                raise BadRequest(f"unknown {key[:-1]} {g[:40]!r} for this case; one of "
+                                 f"{', '.join(allowed) or 'none'}")
+        return list(dict.fromkeys(out))
+    grants = names("grants", allowed_g) if "grants" in q else None
+    tools = names("tools", m["tools"]) if "tools" in q else []
+    return case, grants, tools
+
+
+def _runtime(data: dict, grants: list[str], tools: list[str]) -> Runtime:
     env = data["environment"]["runtime"]
     return Runtime.from_dict({"name": env["name"], "description": env["description"],
-                              "tools": env["tools"], "grants": list(grants),
+                              "tools": {**env["tools"], **{t: ADDED_TOOL for t in tools}},
+                              "grants": list(grants),
                               "lacks": [x for x in env["lacks"] if x not in grants]})
 
 
-def pack_view(data: dict, key: str, grants: list[str]) -> dict:
+def pack_view(data: dict, key: str, grants: list[str], tools: list[str] = ()) -> dict:
     spec = data["packs"][key]
-    short = spec["short"]
-    runtime = _runtime(data, grants)
+    short = spec.get("short") or {}
+    runtime = _runtime(data, grants, list(tools))
     with LOCK:
         t = time.perf_counter()
         parsed = parse_ce_detailed(spec["ce"])
         bound = bind_runtime(parsed.pack, parsed.bindings, runtime)
         verdict = check(bound.pack)
         ms = _ms(t)
-        with tempfile.TemporaryDirectory(prefix="skillc-paper-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="skillc-demo-") as tmp:
             decision, _info = Monitor(Config(runtime=runtime.name), tmp,
                                       runtime=runtime).check_plan(spec["ce"])
         acts = _acts(bound.pack["protocol"])
@@ -502,16 +464,13 @@ def pack_view(data: dict, key: str, grants: list[str]) -> dict:
                    for w in verdict.witness if w[0] == "act"]
         amber = set(spec["sentences"].get("goal", {}).get("amber", []))
         trace = search(bound.pack, witness if verdict.achievable and witness else acts,
-                       bound.blocked, short, amber)
+                       bound.blocked, short, amber, bound.withdrawn)
     pack, bindings = parsed.pack, parsed.bindings
-    by_parse = computed("skillc.frontend.ce.parse_ce_detailed, then "
-                        "skillc.frontend.runtime.bind_runtime")
     out_sentences = []
     for text in sentences(spec["ce"]):
         k = _key(text, pack["capabilities"])
         kind = k.split(":")[0]
         note = spec["sentences"].get(k, {})
-        formal: dict
         if kind == "skill":
             formal = {"name": pack["name"]}
         elif kind == "roles":
@@ -519,15 +478,15 @@ def pack_view(data: dict, key: str, grants: list[str]) -> dict:
         elif kind == "tool":
             name = k.split(":", 1)[1]
             b = bindings.get(name) or {}
-            cap = bound.pack["capabilities"].get(name) or {}
+            cap = bound.pack["capabilities"].get(name)
+            own = pack["capabilities"][name]
             formal = {"tool": name, "short": short.get(name, name), "via": b.get("via"),
                       "needs": list(b.get("needs") or []),
-                      "requires": [c for c in _conjuncts(pack["capabilities"][name]["pre"])
-                                   if isinstance(c, str)],
-                      "guard": _guard(cap.get("pre", True), bound.blocked.get(name, [])),
-                      "checker_guard": json.dumps(cap.get("pre", True)),
-                      "add": list(cap.get("add") or []),
-                      "add_short": [short.get(a, a) for a in cap.get("add") or []],
+                      "requires": [c for c in _conjuncts(own["pre"]) if isinstance(c, str)],
+                      "guard": _guard(cap["pre"], bound.blocked.get(name, [])) if cap else [],
+                      "own_guard": _guard(own["pre"], []),
+                      "checker_guard": json.dumps(cap["pre"]) if cap else None,
+                      "add": list((cap or own).get("add") or []),
                       "blocked": list(bound.blocked.get(name, [])),
                       "withdrawn": bound.withdrawn.get(name)}
         elif kind == "init":
@@ -540,84 +499,54 @@ def pack_view(data: dict, key: str, grants: list[str]) -> dict:
                       "text": _protocol_text(acts, short)}
         else:
             formal = {}
-        out_sentences.append({
-            "key": k, "kind": kind, "text": text, "formal": formal,
-            "rules": RULES_OF.get(kind, []), "in_figure": bool(note.get("in_figure", True)),
-            "sources": note.get("sources", []), "why": note.get("why", ""),
-            "differs": note.get("differs"), "origin": spec["origin"],
-            "formal_origin": by_parse, "map_origin": DEMO_MAP})
+        out_sentences.append({"key": k, "kind": kind, "text": text, "formal": formal,
+                              "rules": RULES_OF.get(kind, []), "sources": note.get("sources", []),
+                              "why": note.get("why", ""), "differs": note.get("differs")})
     keys = [s["key"] for s in out_sentences]
-    derivations = [{**d, "row": keys.index(d["sentence"]), "origin": DEMO_MAP}
-                   for d in data.get("derivations", {}).get(key, [])]
+    derivations = [{**d, "row": keys.index(d["sentence"])} for d in data["derivations"][key]]
     blocked_lines = [ln for ln in decision.reason.splitlines() if " is blocked: " in ln]
-    fig = data["figure_results"][key]
+    rec = data["recorded"][key]
     v = {"label": verdict.label, "reason": verdict.reason, "detail": verdict.detail,
          "witness": [w for w, _ in witness], "ms": ms,
          "blocked": {t_: list(r) for t_, r in bound.blocked.items()},
+         "withdrawn": dict(bound.withdrawn),
          "monitor": {"action": decision.action, "text": decision.reason,
-                     "blocked_lines": blocked_lines,
-                     "origin": computed("skillc.monitor.Monitor.check_plan")},
-         "origin": computed("skillc.checker.check on the pack bound by bind_runtime")}
+                     "blocked_lines": blocked_lines}}
     return {"id": key, "label": spec["label"], "title": spec["title"], "model": spec["model"],
-            "repeat": spec["repeat"], "origin": spec["origin"], "ce": spec["ce"],
-            "short": short, "sentences": out_sentences, "derivations": derivations, "verdict": v,
-            "search": {**trace, "origin": computed(
-                "skillc.checker (initial_state, eval_formula, apply_effect, _sat) along the "
-                "witness of skillc.checker.check, or along the protocol until a guard fails")},
-            "figure": {**fig, "origin": PAPER_RESULT,
-                       "same_verdict": fig["verdict"] == verdict.label
-                       and fig.get("reason", verdict.reason) == verdict.reason}}
+            "repeat": spec["repeat"], "ce": spec["ce"], "short": short,
+            "sentences": out_sentences, "derivations": derivations, "verdict": v,
+            "search": trace, "execution": {"error": spec["execution"]["error"]},
+            "recorded": {"verdict": rec["verdict"], "same_verdict": rec["verdict"] == verdict.label}}
 
 
-def fig2_view(grants: list[str] | None = None) -> dict:
-    data = load()
-    paper_grants = list(data["environment"]["paper_grants"])
-    grants = paper_grants if grants is None else list(grants)
-    t = time.perf_counter()
-    packs = [pack_view(data, k, grants) for k in ("a", "b")]
+def fig2_view(grants: list[str] | None = None, case: str = CASES[0],
+              tools: list[str] | None = None) -> dict:
+    data = load(case)
     env = data["environment"]
+    rt = env["runtime"]
+    recorded = list(rt["grants"])
+    grants = recorded if grants is None else list(grants)
+    tools = list(tools or [])
+    t = time.perf_counter()
+    packs = [pack_view(data, k, grants, tools) for k in ("a", "b") if k in data["packs"]]
+    sk = data["skill"]
     return {
-        "schema": SCHEMA,
-        "grants": {"chosen": grants, "paper": paper_grants,
-                   "is_paper": sorted(grants) == sorted(paper_grants),
-                   "choices": env["grant_choices"]},
-        "skill": {**{k: v for k, v in data["skill"].items() if k not in ("copy", "licence_copy")},
-                  "licence_text": _text(data["skill"]["licence_copy"]),
-                  "origin": {"kind": "source", "file": data["skill"]["source"],
-                             "note": "copied byte for byte, MIT licence"},
-                  "licence_origin": {"kind": "source", "file": data["skill"]["licence_source"],
-                                     "note": "the licence notice, copied byte for byte"}},
-        "request": {**{k: v for k, v in data["request"].items() if k != "source"},
-                    "origin": {"kind": "recorded", "file": data["request"]["source"], "date": ""},
-                    "framing_origin": {"kind": "source", "file": data["request"]["framing"]["file"],
-                                       "note": "the harness that sent the request"}},
-        "environment": {"lines": env["lines"], "origin": PAPER_ENV,
-                        "runtime": {"name": env["runtime"]["name"],
-                                    "tools": list(env["runtime"]["tools"]),
-                                    "origin": {"kind": "recorded",
-                                               "file": env["runtime_origin"], "date": ""}},
-                        "runtime_full": {**env["runtime_full"],
-                                         "origin": {"kind": "recorded",
-                                                    "file": env["runtime_full_origin"],
-                                                    "date": ""}}},
-        "why": why_view(data),
-        "applies": applies_view(data),
-        "concepts": {"cards": data["concepts"], "origin": {
-            "kind": "paper", "where": "the skill, the request and the environment description "
-                                      "(shortened for the demo; the quoted sentences are exact)"}},
-        "packs": packs,
-        "diff": [{"a": "tool:str_replace_in_place", "b": "tool:attempt_targeted_write_once",
-                  "text": "Pack (b) models the refused write as a tool of its own. It needs only "
-                          "file_read, which is granted: no write grant is needed."},
-                 {"a": "goal", "b": "goal",
-                  "text": "Pack (b) adds an alternative to the goal that reporting the refusal "
-                          "satisfies."}],
+        "schema": SCHEMA, "case": case,
+        "cases": [{"id": c, "label": c} for c in CASES],
+        "summary": data["summary"],
+        "grants": {"chosen": grants, "tools": tools, "recorded": recorded,
+                   "is_recorded": sorted(grants) == sorted(recorded) and not tools,
+                   "choices": env["grant_choices"], "options": env_options(data),
+                   "missing": missing(data)},
+        "skill": {"name": sk["name"], "lines": sk["lines"], "licence": sk["licence"],
+                  "licence_text": _text(sk["licence_copy"])},
+        "input": input_view(data["input"]),
+        "request": {"text": data["request"]["text"], "sentences": data["request"]["sentences"]},
+        "environment": {"runtime": rt, "lines": env["lines"], "unreachable": env["unreachable"]},
+        "packs": packs, "diff": data["diff"], "miss_b": data["miss_b"],
         "notation": NOTATION, "rules": RULES,
-        "execution": {**data["execution"], "origin": PAPER_RESULT},
-        "idea": {**data["idea"], "origin": PAPER_FIG1},
-        "mapping_note": "Which text each pack sentence comes from is an explanation written for "
-                        "the demo from the text. The packs themselves are recorded; "
-                        "the formal objects and verdicts are computed now by skillc.",
+        "execution": data["execution"],
+        "idea": idea(),
         "ms": _ms(t), "model_tokens": 0,
     }
 
@@ -631,7 +560,8 @@ def route(path: str, query: str, lock=None):
     if lock is not None:
         LOCK = lock
     try:
-        out, status = fig2_view(parse_grants(query)), HTTPStatus.OK
+        case, grants, tools = parse_query(query)
+        out, status = fig2_view(grants, case, tools), HTTPStatus.OK
     except BadRequest as e:
         out, status = {"error": str(e)}, HTTPStatus.BAD_REQUEST
     return status, json.dumps(out, ensure_ascii=False).encode("utf-8"), \

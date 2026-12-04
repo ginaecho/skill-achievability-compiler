@@ -91,7 +91,7 @@ def main(out: Path) -> int:
     shutil.copy2(DEMO / "live_view.py", dest)
     shutil.copy2(HERE / "selfcheck.py", dest / "selfcheck.py")
     # static/ holds every page file (index.html, building.*, cases.*, paper.*, formal.*);
-    # paper/ holds the paper's Figure 2 data with the two recorded packs copied in
+    # paper/ holds the three cases of the Idea and Text to logic acts (data and byte copies)
     for name in ("static", "tasks", "compaction", "environments", "paper"):
         shutil.copytree(DEMO / name, dest / name, ignore=SKIP)
     files = (task_files() + [ROOT / "examples" / "building-twin" / n for n in BUILDING_FILES]
