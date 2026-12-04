@@ -2,8 +2,10 @@
 
 Decided before the agent runs, and held while it runs.
 
-One page, nine tabs: Idea, Text to logic, Rules, Theorems, Building, Real cases, Static check,
-Runtime monitor, Your folders. Idea and Text to logic (Figures 1 and 2 of the paper, the two
+One page, ten tabs: Idea, Text to logic, Rules, Theorems, Building, Real cases, Static check,
+Runtime monitor, Your folders, Live run. Live run (one real case with and without skillc, a
+recorded trial replayed, or a live run with --live and the opt-in) lives in live_view.py
+(GET/POST /api/live/...) and static/live.js. Idea and Text to logic (Figures 1 and 2 of the paper, the two
 recorded packs parsed and checked now) live in paper_view.py (GET /api/paper/fig2) and
 static/paper.js; Rules and Theorems are drawn by static/formal.js. The Building act (a building
 graph drawn as a map, and skillc working out room by room whether every room can be set to one
@@ -76,6 +78,7 @@ from skillc.tokens import RuntimeModel, estimate_tokens  # noqa: E402
 sys.path.insert(0, str(HERE))
 import building_view  # noqa: E402
 import cases_view  # noqa: E402
+import live_view  # noqa: E402  (the "Live run" tab: GET/POST /api/live/...)
 import paper_view  # noqa: E402
 import real_runs  # noqa: E402
 
@@ -1344,6 +1347,9 @@ class Handler(BaseHTTPRequestHandler):
         paper = paper_view.route(path, self.path.partition("?")[2], LOCK)
         if paper is not None:
             return self._send(*paper)
+        live = live_view.route_get(path, LOCK, hosted=HOSTED)
+        if live is not None:
+            return self._send(*live)
         if path == "/api/real":
             return self._json(HTTPStatus.OK, real_status())
         if path == "/api/tasks":
@@ -1377,6 +1383,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(HTTPStatus.OK, runtime_monitor(str(body.get("task", ""))))
             if self.path == "/api/real/run":
                 return self._real_run(body)
+            if self.path == "/api/live/run":
+                return self._live_run(body)
+            if self.path == "/api/live/stop":
+                stopping = live_view.stop_current()
+                return self._json(HTTPStatus.OK, {"stopping": stopping} if stopping else
+                                  {"stopping": False, "why": "No live run is going on."})
         except Unavailable as e:
             return self._json(HTTPStatus.FORBIDDEN, {"error": str(e), "hosted": HOSTED})
         except (ValueError, json.JSONDecodeError) as e:
@@ -1459,6 +1471,18 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             REAL_LOCK.release()
 
+    def _live_run(self, body: dict) -> None:
+        """POST /api/live/run: refused unless --live, the opt-in, the page's confirmation, no
+        other run, a run left and everything the run needs; then streamed like a real run."""
+        try:
+            run = live_view.admit(body, hosted=HOSTED)
+        except live_view.Refused as e:
+            return self._json(e.status, {"error": e.message, "missing": e.missing})
+        try:
+            self._stream(live_view.job(run))
+        finally:
+            live_view.release(run)
+
     def _json(self, status, payload, headers: dict | None = None) -> None:
         self._send(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"),
                    "application/json; charset=utf-8", headers)
@@ -1493,6 +1517,8 @@ def setup_hosted(args) -> str | None:
                 "served under (comma-separated); the hosted demo does not answer any host")
     if args.real:
         return "--real is not available in the hosted demo (see SKILLC_DEMO_REAL_RUNS)"
+    if getattr(args, "live", False):
+        return "--live is not available in the hosted demo"
     return None
 
 
@@ -1509,9 +1535,19 @@ def main(argv=None) -> int:
     ap.add_argument("--azure-model", default=OPTIONS.azure_model)
     ap.add_argument("--real-timeout", type=int, default=OPTIONS.timeout,
                     help="wall-clock seconds per lane")
+    ap.add_argument("--live", action="store_true",
+                    help="enable the Live run tab's live runs with claude-opus-5.5 (also needs "
+                         "SKILLC_ALLOW_MODEL_CALLS=1)")
+    ap.add_argument("--live-limit", type=int, default=live_view.CONFIG.limit,
+                    help="live runs allowed per server start")
+    ap.add_argument("--live-timeout", type=int, default=live_view.CONFIG.timeout,
+                    help="wall-clock seconds per live stage (compaction, or one agent run)")
     args = ap.parse_args(argv)
     if HOSTED:
         return serve_hosted(args)
+    live_view.CONFIG.enabled = args.live
+    live_view.CONFIG.limit = max(1, args.live_limit)
+    live_view.CONFIG.timeout = max(30, args.live_timeout)
     OPTIONS.real = args.real
     OPTIONS.copilot_model, OPTIONS.gh_user = args.copilot_model, args.gh_user
     OPTIONS.azure_model, OPTIONS.timeout = args.azure_model, args.real_timeout
@@ -1524,6 +1560,9 @@ def main(argv=None) -> int:
     address = urlunsplit(("http", f"127.0.0.1:{args.port}", "/", "", ""))
     mode = ("real runs ON: model calls on Play" if real_runs.availability(OPTIONS)["enabled"]
             else "offline, no model call")
+    if args.live:
+        mode += ("; live runs ON: model calls on Run live" if live_view.opted_in() else
+                 "; --live given, but SKILLC_ALLOW_MODEL_CALLS is not 1: live runs stay off")
     print(f"skillc check and monitor: {address}  ({mode}; Ctrl+C to stop)", flush=True)
     if not args.no_browser:
         threading.Timer(0.4, webbrowser.open, args=(address,)).start()

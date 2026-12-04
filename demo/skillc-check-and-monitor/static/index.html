@@ -650,10 +650,12 @@ footer .keys { color: var(--faint); }
 <link rel="stylesheet" href="cases.css">
 <link rel="stylesheet" href="paper.css">
 <link rel="stylesheet" href="formal.css">
+<link rel="stylesheet" href="live.css">
 <script src="building.js" defer></script>
 <script src="cases.js" defer></script>
 <script src="paper.js" defer></script>
 <script src="formal.js" defer></script>
+<script src="live.js" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -691,7 +693,7 @@ footer .keys { color: var(--faint); }
       <span>Decided before the agent runs, and held while it runs.</span>
     </div>
   </div>
-  <nav class="stepper" aria-label="Acts" title="Keys: 1 to 9 switch tabs; P plays; T changes the theme; Esc closes">
+  <nav class="stepper" aria-label="Acts" title="Keys: 1 to 9 and 0 switch tabs; P plays; T changes the theme; Esc closes">
     <button data-act="1" data-section="act-idea"><span class="n">1</span>Idea</button>
     <button data-act="2" data-section="act-logic"><span class="n">2</span>Text to logic</button>
     <button data-act="3" data-section="act-rules"><span class="n">3</span>Rules</button>
@@ -701,6 +703,7 @@ footer .keys { color: var(--faint); }
     <button data-act="7" data-section="act2"><span class="n">7</span>Static check</button>
     <button data-act="8" data-section="act3"><span class="n">8</span>Runtime monitor</button>
     <button data-act="9" data-section="act1"><span class="n">9</span>Your folders</button>
+    <button data-act="10" data-section="act-live" title="Key 0"><span class="n">10</span>Live run</button>
   </nav>
   <div class="tools">
     <button class="iconbtn" id="theme" title="Light or dark theme (T)" aria-label="Toggle theme"><svg width="20" height="20"><use href="#g-sun"/></svg></button>
@@ -792,6 +795,9 @@ footer .keys { color: var(--faint); }
 
   <!-- ================= REAL CASES (static/cases.js, cases.css; another engineer's) ================= -->
   <section class="act" id="act-cases" aria-label="Real cases"><div id="cases-root"></div></section>
+
+  <!-- ================= LIVE RUN (static/live.js, live.css; live_view.py) ================= -->
+  <section class="act" id="act-live" aria-label="Live run: one real case, with and without skillc"><div id="live-root"></div></section>
 
   <!-- ================= STATIC CHECK ================= -->
   <section class="act" id="act2" aria-label="Static check: deploying a digital twin service in a cloud tenant">
@@ -916,7 +922,7 @@ footer .keys { color: var(--faint); }
     Replayed: the agent sessions.
     <span id="foot-calls">No model is called. Nothing is executed.</span>
     <span id="foot-hosted" hidden>This is the hosted demo: real agent runs and the "this machine" task need the demo on your own computer.</span>
-    <span class="keys">Keys: 1 to 9 switch tabs, P plays, T theme, Esc closes.</span></p>
+    <span class="keys">Keys: 1 to 9 and 0 switch tabs, P plays, T theme, Esc closes.</span></p>
 </footer>
 
 <script>
@@ -958,7 +964,7 @@ try { const t = localStorage.getItem("cm-theme"); if (t) document.documentElemen
    8 Runtime monitor (act3), 9 Your folders (act1, the compaction act). S.act holds the
    section id. setAct takes the tab number or the section id. */
 const TABS = {1: "act-idea", 2: "act-logic", 3: "act-rules", 4: "act-theorems", 5: "act-building",
-  6: "act-cases", 7: "act2", 8: "act3", 9: "act1"};
+  6: "act-cases", 7: "act2", 8: "act3", 9: "act1", 10: "act-live"};
 function setAct(n, opts = {}) {
   const id = TABS[n] || (Object.values(TABS).includes(n) ? n : TABS[1]);
   S.act = id;
@@ -973,6 +979,7 @@ function setAct(n, opts = {}) {
     if (id === "act-logic" && window.SkillcPaper) window.SkillcPaper.show("logic");
     if (id === "act-rules") window.SkillcFormal && window.SkillcFormal.show('rules');
     if (id === "act-theorems") window.SkillcFormal && window.SkillcFormal.show('theorems');
+    if (id === "act-live" && window.SkillcLive) window.SkillcLive.show();
   } catch (e) { console.error(e); }
   if (!opts.keepScroll) window.scrollTo({top: 0, behavior: REDUCED ? "auto" : "smooth"});
 }
@@ -2112,7 +2119,7 @@ document.addEventListener("keydown", ev => {
   const tag = (ev.target.tagName || "").toLowerCase();
   if (tag === "input" || tag === "textarea" || tag === "select") return;
   if (ev.key === "Escape") { closePop(); return closeDrawer(); }
-  if (/^[1-9]$/.test(ev.key)) return setAct(+ev.key);
+  if (/^[0-9]$/.test(ev.key)) return setAct(ev.key === "0" ? 10 : +ev.key);
   if (ev.key === "t" || ev.key === "T") return toggleTheme();
   if (ev.key === "p" || ev.key === "P") {
     if ((S.act === "act-idea" || S.act === "act-logic") && window.SkillcPaper) window.SkillcPaper.togglePlay(S.act === "act-idea" ? "idea" : "logic");
@@ -2120,6 +2127,7 @@ document.addEventListener("keydown", ev => {
     else if (S.act === "act-building" && window.SkillcBuilding) window.SkillcBuilding.togglePlay();
     else if (S.act === "act2") playLane();
     else if (S.act === "act3") playMonitor();
+    else if (S.act === "act-live" && window.SkillcLive) window.SkillcLive.togglePlay();
   }
 });
 

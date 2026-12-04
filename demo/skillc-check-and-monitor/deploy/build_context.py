@@ -9,7 +9,8 @@ Copilot path of real_runs.py), static/, tasks/, compaction/ (Act 1's example), e
 name (Act 2 and 3 load them), cases_view.py and the case files it reads (case_files),
 building_view.py and the bundled building graphs the Building act reads
 (examples/building-twin: BUILDING_FILES), paper_view.py and paper/ (the Idea and Text to logic
-acts: Figure 2's data, with the recorded packs copied into it), and deploy/selfcheck.py as the demo's
+acts: Figure 2's data, with the recorded packs copied into it), live_view.py (the Live run tab;
+without runs/ its recorded run says it is not available), and deploy/selfcheck.py as the demo's
 selfcheck.py (the Dockerfile runs it). Never copies benchmark question sets, runs/ or docs/.
 OUT_DIR must not exist.
 """
@@ -85,6 +86,9 @@ def main(out: Path) -> int:
     if (DEMO / "cases_view.py").is_file():          # the Real cases act's server module
         shutil.copy2(DEMO / "cases_view.py", dest)
     shutil.copy2(DEMO / "paper_view.py", dest)      # the Idea and Text to logic acts
+    # the Live run tab: in the image it reports the recorded run as not available (runs/ and
+    # benchmark/ are never staged) and refuses live runs (they are local only)
+    shutil.copy2(DEMO / "live_view.py", dest)
     shutil.copy2(HERE / "selfcheck.py", dest / "selfcheck.py")
     # static/ holds every page file (index.html, building.*, cases.*, paper.*, formal.*);
     # paper/ holds the paper's Figure 2 data with the two recorded packs copied in
