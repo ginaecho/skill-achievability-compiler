@@ -154,14 +154,23 @@ def test_the_page_has_nine_tabs_and_links_the_act_files():
             "Static check", "Runtime monitor", "Your folders"]
     sections = ["act-idea", "act-logic", "act-rules", "act-theorems", "act-building",
                 "act-cases", "act2", "act3", "act1"]
+    # tabs 5 to 8 (Building, Real cases, Static check, Runtime monitor) are hidden for now:
+    # their buttons stay in the page with the `hidden` attribute, and "Your folders" shows as 5
+    hidden = {"act-building", "act-cases", "act2", "act3"}
+    shown = {"act1": 5}
     for i, (name, section) in enumerate(zip(tabs, sections), 1):
-        assert f'data-act="{i}" data-section="{section}"><span class="n">{i}</span>{name}<' in page
+        if section in hidden:
+            assert f'data-act="{i}" data-section="{section}" hidden><span class="n">{i}</span>{name}<' in page
+        elif section in shown:
+            assert f'data-act="{i}" data-section="{section}" title="Key {shown[section]}"><span class="n">{shown[section]}</span>{name}<' in page
+        else:
+            assert f'data-act="{i}" data-section="{section}"><span class="n">{i}</span>{name}<' in page
         assert f'id="{section}"' in page
     assert '<div id="cases-root"></div>' in page and 'href="cases.css"' in page
     assert '<script src="cases.js" defer></script>' in page
     assert '<script src="building.js" defer></script>' in page and 'href="building.css"' in page
     assert "window.SkillcCases) window.SkillcCases.show()" in page
-    assert "Keys: 1 to 9" in page and "deploying a digital twin service" in page
+    assert "Keys: 1 to 6" in page and "deploying a digital twin service" in page
     # the building is drawn from the server's data: no room of a bundled building is named
     js = (DEMO / "static" / "building.js").read_text(encoding="utf-8")
     for name in ("office_a", "vav_lab", "room111", "sp_meeting", "zone_library"):
