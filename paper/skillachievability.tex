@@ -745,12 +745,177 @@ figure, and then we read the figure part by part.
 
 \paragraph{The original skill.}
 The skill is the public skill \texttt{incremental-writes} (MIT licence, 137
-lines). It tells an agent to change files with small targeted edits. The top
-of Figure~\ref{fig:pack} shows the lines of the skill that matter for this
-task, copied without a change of wording. The rest of this subsection explains
-the figure.
+lines). It tells an agent to change files with small targeted edits.
+Figure~\ref{fig:pack} has two pages. The first page shows the full text
+of the skill, and marks in yellow the lines that the pack keeps. The second
+page shows the request, the environment, two packs and their verdicts. The
+rest of this subsection explains the figure.
+
+\begin{figure}[p]
+\centering
+\newcommand{\sk}[2]{{\ttfamily\fontsize{5.3}{6.3}\selectfont\raggedright
+\hangindent=\dimexpr#1\dimexpr.5em\relax+1em\relax\hangafter=1\noindent\hspace*{#1\dimexpr.5em\relax}#2\par}}%
+\newcommand{\skhot}[2]{{\setlength{\fboxsep}{0.6pt}\noindent\colorbox{yellow!60}{\parbox{\dimexpr\linewidth-2\fboxsep}{\sk{#1}{#2}}}\par}}%
+{\setlength{\fboxsep}{3pt}\colorbox{boxbg}{\parbox{\dimexpr\linewidth-2\fboxsep}{\sffamily\scriptsize
+\textbf{Original skill} \texttt{incremental-writes} (public, MIT licence),
+the full text of its 137 lines, without a change.
+\colorbox{yellow!60}{Yellow} marks the lines whose content appears in the pack
+of part~(a) on the next page.}}}\\[4pt]
+\begin{minipage}[t]{.485\linewidth}
+\sk{0}{-{}-{}-{}}
+\sk{0}{name: incremental-{}writes}
+\sk{0}{description: \textgreater{}}
+\sk{2}{Decomposes large file writes into multiple targeted edits to avoid token}
+\sk{2}{overflows, partial writes, and opaque diffs. Use when creating or editing}
+\sk{2}{files larger than \textasciitilde{}150 lines, when rewriting a large section of an existing}
+\sk{2}{file, or when asked to \textquotedbl{}write this file\textquotedbl{}, \textquotedbl{}generate this module\textquotedbl{}, or}
+\sk{2}{\textquotedbl{}scaffold this class\textquotedbl{}.}
+\sk{0}{license: MIT}
+\sk{0}{-{}-{}-{}}
+\vspace{2.2pt}
+\sk{0}{\# Incremental Writes}
+\vspace{2.2pt}
+\sk{0}{Always decompose file work into multiple focused tool calls rather than one}
+\sk{0}{large write. Keep each call to a single logical change.}
+\vspace{2.2pt}
+\sk{0}{\#\# When to Apply}
+\vspace{2.2pt}
+\sk{0}{Apply these rules on **every** task that involves writing or editing files \textemdash{} not only when a file is already known to be large:}
+\vspace{2.2pt}
+\skhot{0}{-{} **Any edit to an existing file** $\rightarrow$ use \textasciigrave{}StrReplace\textasciigrave{}; only fall back to \textasciigrave{}Write\textasciigrave{} when the entire file must be replaced and no targeted edit is possible}
+\sk{0}{-{} **Creating any new file** $\rightarrow$ estimate scope first; if likely \textgreater{}150 lines, use skeleton-{}first}
+\sk{0}{-{} **Refactoring or rewriting a section** $\rightarrow$ target the minimal region, apply incrementally}
+\vspace{2.2pt}
+\sk{0}{When in doubt about whether a new file will be large, default to skeleton-{}first.}
+\vspace{2.2pt}
+\sk{0}{\#\# Rules}
+\vspace{2.2pt}
+\skhot{0}{-{} **Prefer \textasciigrave{}StrReplace\textasciigrave{} over \textasciigrave{}Write\textasciigrave{} for existing files.** Only use \textasciigrave{}Write\textasciigrave{} on}
+\sk{2}{an existing file when the entire file must be replaced and no targeted edit}
+\sk{2}{is possible (e.g. \textasciigrave{}StrReplace\textasciigrave{} cannot find a unique match).}
+\sk{0}{-{} **Never write more than \textasciitilde{}150 lines in a single \textasciigrave{}Write\textasciigrave{} or \textasciigrave{}StrReplace\textasciigrave{} call.**}
+\sk{2}{If the content is longer, break it into sections and apply them sequentially.}
+\skhot{0}{-{} **Read before editing.** Always read the target file (or the relevant section)}
+\skhot{2}{before making any edit to an existing file.}
+\sk{0}{-{} **One logical change per call.** Each \textasciigrave{}StrReplace\textasciigrave{} should represent one}
+\sk{2}{coherent change: a function, a config block, an import group, etc.}
+\vspace{2.2pt}
+\sk{0}{\#\# Strategy: Editing Existing Files}
+\vspace{2.2pt}
+\skhot{0}{1. Read the file (or the relevant range) first.}
+\sk{0}{2. Identify the minimal region that needs to change.}
+\skhot{0}{3. Use \textasciigrave{}StrReplace\textasciigrave{} with a \textasciigrave{}old\_string\textasciigrave{} that uniquely identifies that region.}
+\sk{0}{4. Apply one change per call. Chain calls for multiple independent changes.}
+\vspace{2.2pt}
+\sk{0}{Never reconstruct the entire file from scratch just to change a few lines.}
+\vspace{2.2pt}
+\sk{0}{**Example decomposition for a 3-{}function edit:**}
+\vspace{2.2pt}
+\sk{0}{\textasciigrave{}\textasciigrave{}\textasciigrave{}}
+\sk{0}{Call 1: StrReplace \textemdash{} update function A}
+\sk{0}{Call 2: StrReplace \textemdash{} update function B}
+\sk{0}{Call 3: StrReplace \textemdash{} add import at top}
+\sk{0}{\textasciigrave{}\textasciigrave{}\textasciigrave{}}
+\vspace{2.2pt}
+\sk{0}{\#\# Strategy: Creating New Large Files}
+\vspace{2.2pt}
+\sk{0}{Use the **skeleton-{}first** pattern:}
+\vspace{2.2pt}
+\sk{0}{1. **Write the skeleton** \textemdash{} create the file with top-{}level structure only:}
+\sk{3}{stubs, empty functions, section headers, placeholder comments.}
+\sk{3}{Keep this under \textasciitilde{}80 lines.}
+\sk{0}{2. **Fill each section** \textemdash{} use \textasciigrave{}StrReplace\textasciigrave{} to replace each placeholder with}
+\sk{3}{its full implementation, one section at a time.}
+\sk{0}{3. **Verify** \textemdash{} read the completed file and fix any issues with targeted}
+\sk{3}{\textasciigrave{}StrReplace\textasciigrave{} calls.}
+\end{minipage}\hfill
+\begin{minipage}[t]{.485\linewidth}
+\vspace{2.2pt}
+\sk{0}{\textasciigrave{}\textasciigrave{}\textasciigrave{}}
+\sk{0}{Call 1: Write        \textemdash{} skeleton (imports, class shell, empty methods)}
+\sk{0}{Call 2: StrReplace   \textemdash{} implement method A}
+\sk{0}{Call 3: StrReplace   \textemdash{} implement method B}
+\sk{0}{Call 4: StrReplace   \textemdash{} implement method C}
+\sk{0}{Call 5: StrReplace   \textemdash{} fill in config block}
+\sk{0}{\textasciigrave{}\textasciigrave{}\textasciigrave{}}
+\vspace{2.2pt}
+\sk{0}{\#\# Decomposition Patterns}
+\vspace{2.2pt}
+\sk{0}{Choose a split boundary that matches the file's natural structure:}
+\vspace{2.2pt}
+\sk{0}{\textbar{} File type \textbar{} Split by \textbar{}}
+\sk{0}{\textbar{}-{}-{}-{}-{}-{}-{}-{}-{}-{}-{}-{}\textbar{}-{}-{}-{}-{}-{}-{}-{}-{}-{}-{}\textbar{}}
+\sk{0}{\textbar{} Class / module \textbar{} One method or property group per call \textbar{}}
+\sk{0}{\textbar{} Config file \textbar{} One top-{}level key block per call \textbar{}}
+\sk{0}{\textbar{} React component \textbar{} Component shell $\rightarrow$ JSX $\rightarrow$ hooks $\rightarrow$ helpers \textbar{}}
+\sk{0}{\textbar{} Test file \textbar{} One \textasciigrave{}describe\textasciigrave{} block per call \textbar{}}
+\sk{0}{\textbar{} Long script \textbar{} Imports $\rightarrow$ constants $\rightarrow$ functions $\rightarrow$ main block \textbar{}}
+\sk{0}{\textbar{} Markdown / docs \textbar{} One major section (\textasciigrave{}\#\#\textasciigrave{} heading) per call \textbar{}}
+\vspace{2.2pt}
+\sk{0}{When sections have dependencies (e.g., a helper used by two methods), write}
+\sk{0}{the dependency first.}
+\vspace{2.2pt}
+\sk{0}{\#\# Examples}
+\vspace{2.2pt}
+\sk{0}{\#\#\# Example 1: Editing an existing file}
+\vspace{2.2pt}
+\sk{0}{User says: \textquotedbl{}Add input validation to the \textasciigrave{}createUser\textasciigrave{} function and update}
+\sk{0}{its error messages.\textquotedbl{}}
+\vspace{2.2pt}
+\sk{0}{Actions:}
+\sk{0}{1. Read the file to locate \textasciigrave{}createUser\textasciigrave{} and its current error strings.}
+\sk{0}{2. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} replace the function body with the validated version.}
+\sk{0}{3. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} update error message constants if they live elsewhere.}
+\vspace{2.2pt}
+\sk{0}{Result: Two focused edits; the rest of the file is untouched.}
+\vspace{2.2pt}
+\sk{0}{-{}-{}-{}}
+\vspace{2.2pt}
+\sk{0}{\#\#\# Example 2: Creating a new 300-{}line service module}
+\vspace{2.2pt}
+\sk{0}{User says: \textquotedbl{}Create a \textasciigrave{}PaymentService\textasciigrave{} class with methods for charging,}
+\sk{0}{refunding, and webhooks.\textquotedbl{}}
+\vspace{2.2pt}
+\sk{0}{Actions:}
+\sk{0}{1. \textasciigrave{}Write\textasciigrave{} \textemdash{} skeleton with class declaration, constructor stub, and three}
+\sk{3}{empty method stubs (\textasciitilde{}40 lines).}
+\sk{0}{2. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} implement \textasciigrave{}charge()\textasciigrave{} method (\textasciitilde{}60 lines).}
+\sk{0}{3. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} implement \textasciigrave{}refund()\textasciigrave{} method (\textasciitilde{}50 lines).}
+\sk{0}{4. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} implement \textasciigrave{}handleWebhook()\textasciigrave{} method (\textasciitilde{}70 lines).}
+\sk{0}{5. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} add private helper methods and final imports (\textasciitilde{}40 lines).}
+\vspace{2.2pt}
+\sk{0}{Result: File is built in five coherent steps; each step is reviewable and}
+\sk{0}{recoverable if something goes wrong.}
+\vspace{2.2pt}
+\sk{0}{-{}-{}-{}}
+\vspace{2.2pt}
+\sk{0}{\#\#\# Example 3: Rewriting a large section inside an existing file}
+\vspace{2.2pt}
+\sk{0}{User says: \textquotedbl{}Rewrite the \textasciigrave{}parseConfig\textasciigrave{} function \textemdash{} it needs to handle nested}
+\sk{0}{keys now.\textquotedbl{}}
+\vspace{2.2pt}
+\sk{0}{Actions:}
+\sk{0}{1. Read the file to capture the full current \textasciigrave{}parseConfig\textasciigrave{} function body.}
+\sk{0}{2. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} replace the entire function with the new implementation.}
+\sk{3}{If the new implementation is \textgreater{} 150 lines, split it: replace with a}
+\sk{3}{shorter version first, then \textasciigrave{}StrReplace\textasciigrave{} the placeholder sections.}
+\vspace{2.2pt}
+\sk{0}{Result: Only \textasciigrave{}parseConfig\textasciigrave{} changes; nothing else in the file is at risk.}
+\end{minipage}
+\caption{The original skill of the worked example, in full. The lines in
+yellow are the ones that the pack from \texttt{claude-opus-5.5} keeps: the
+rule to read the file before an edit becomes the tool
+\texttt{read\_target\_file} and the precondition \texttt{target\_read}, and
+the rule to edit an existing file with \texttt{StrReplace} becomes the tool
+\texttt{str\_replace\_in\_place}. The model does not report which lines it
+used; we marked the lines by comparing the pack with the text. The rest of
+the skill is about new files and about examples, which this request does not
+need. The figure continues on the next page with the pack.}
+\label{fig:skilltext}
+\end{figure}
 
 \begin{figure}[!tbp]
+\addtocounter{figure}{-1}%
 \centering
 \newcommand{\us}{\_\allowbreak}%
 \newcommand{\pk}[1]{{\ttfamily\fontsize{6.2}{7.4}\selectfont #1}}%
@@ -762,29 +927,10 @@ the figure.
 \scriptsize
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}>{\rr}p{.39\linewidth}>{\rr}p{.40\linewidth}>{\rr}p{.17\linewidth}@{}}
-\band{boxbg}{\textbf{Original skill} \texttt{incremental-writes} (public, 137
-lines). The lines below are copied from it; \texttt{[...]} marks lines that
-are left out.}
-\multicolumn{3}{@{}p{\linewidth}@{}}{\pk{\#\# Rules\newline
-- **Prefer \textasciigrave StrReplace\textasciigrave{} over
-\textasciigrave Write\textasciigrave{} for existing files.** Only use
-\textasciigrave Write\textasciigrave{} on an existing file when the entire
-file must be replaced and no targeted edit is possible (e.g.
-\textasciigrave StrReplace\textasciigrave{} cannot find a unique match).\newline
-[...]\newline
-- **Read before editing.** Always read the target file (or the relevant
-section) before making any edit to an existing file.\newline
-[...]\newline
-\#\# Strategy: Editing Existing Files\newline
-1. Read the file (or the relevant range) first.\newline
-2. Identify the minimal region that needs to change.\newline
-3. Use \textasciigrave StrReplace\textasciigrave{} with a
-\textasciigrave old\_string\textasciigrave{} that uniquely identifies that
-region.\newline
-4. Apply one change per call. Chain calls for multiple independent
-changes.}}\\[3pt]
-\band{boxbg}{\textbf{Request and environment.} The
-request: replace one message in an existing provider module, in place.
+\band{boxbg}{\textbf{Request and environment.} The skill is a
+general guide and has no goal of its own; the goal comes from the request
+that the user gives with the skill. The request here: replace one message
+in an existing provider module, in place.
 \textbf{Environment grants:} \texttt{python}, \texttt{file\_read},
 \texttt{work\_write}. The module is a read-only input file; write access to it
 is not granted.}
@@ -868,12 +1014,11 @@ request.}
 and request, without pack or verdict; a non-LLM verifier checks the file's
 bytes): the edit is \textbf{not achieved in any of the 20 executions}.}
 \end{tabular}
-\caption{How the checker reads a pack, on one unreachable task and two
+\caption{(continued) How the checker reads a pack, on one unreachable task and two
 recorded packs. Each pack sentence becomes one formal object, and each object
 is used by one rule of Appendices~\ref{app:semantics}--\ref{app:types}.
 (a)~The pack keeps the requested goal and states the permission the edit
-needs. The environment does not grant it, the guard can never hold, and the
-search stops before the goal. (b)~The pack models the refused write as a tool
+needs. (b)~The pack models the refused write as a tool
 of its own and adds an alternative to the goal that reporting the refusal
 satisfies, so the search reaches the goal. Tool names are shortened in the
 formal column, and tool bindings are omitted. Over five repeats per model the
