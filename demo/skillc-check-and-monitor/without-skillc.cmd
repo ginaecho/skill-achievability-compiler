@@ -1,5 +1,5 @@
 @echo off
-rem Run the case WITHOUT skillc in this terminal: python live_cli.py without-skillc [arguments].
+rem The same as run-agent.cmd (kept as an alias): python live_cli.py without-skillc [arguments].
 rem Examples: without-skillc --case skill-creator   without-skillc --recorded
 rem It does not allow model calls by itself: set SKILLC_ALLOW_MODEL_CALLS=1 in this terminal first.
 setlocal

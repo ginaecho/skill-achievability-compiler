@@ -708,7 +708,7 @@
         ${block(cli.setup)}
         <div class="lv-cli-two">
           <div><p>Terminal 1, <b>with skillc</b>:</p>${block([cli.with])}</div>
-          <div><p>Terminal 2, <b>without skillc</b>:</p>${block([cli.without])}</div>
+          <div><p>Terminal 2, <b>The agent alone (claude-opus-5.5)</b>:</p>${block([cli.agent])}</div>
         </div>
         <p>Or with skillc in two typed steps: the model writes the pack, then the checker decides with no model (repeat it as often as you like):</p>
         ${block(cli.steps)}

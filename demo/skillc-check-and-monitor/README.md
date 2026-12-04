@@ -295,12 +295,33 @@ the run.
 `live_cli.py` does the work of one lane in the terminal where you type it. It uses the same
 harness calls as the Live run tab (`live_view.live_run`, one lane only). **With skillc**:
 `compile_task` (the model writes the pack, the checker decides, one repair round after
-IMPOSSIBLE) and the gate. **Without skillc**: `execute_task`, a fresh agent with the Python tool
-in the harness's container, then the verifier. The lines are the same as the page's terminals,
-in colour, with time stamps and a waiting line that counts seconds. The launchers
-`with-skillc.cmd` and `without-skillc.cmd` call it with the repository's `.venv` Python. They do
-not allow model calls by themselves: you set the variable, visibly, in each terminal. The page
-shows these commands for the chosen case in the box **Run it yourself in two terminals**.
+IMPOSSIBLE) and the gate. **The agent alone (claude-opus-5.5)**: `execute_task`, a fresh agent
+with the Python tool in the harness's container, then the verifier. The lines are the same as the
+page's terminals, in colour, with time stamps and a waiting line that counts seconds. The
+launchers `with-skillc.cmd` and `run-agent.cmd` call it with the repository's `.venv` Python
+(`without-skillc.cmd` still works: it is the same as `run-agent.cmd`). They do not allow model
+calls by themselves: you set the variable, visibly, in each terminal. The page shows these
+commands for the chosen case in the box **Run it yourself in two terminals**.
+
+Both terminals print a numbered procedure, with facts read from the case's files and the harness:
+
+| Step | Terminal 1, with skillc | Terminal 2, the agent alone |
+|---|---|---|
+| 1. Load the skill | the SKILL.md path, its line count and SHA-256 prefix (the same line in both) | the same |
+| 2. Load the request | the request text in full (the same in both) | the same |
+| 3. | Load the environment description: its tools, granted and not granted (no container) | Start the environment: image digest, user id, read-only root, no network, the input files in `/inputs` (and writable copies in `/work`), the one tool `execute_python` |
+| 4. | The model writes the pack: sizes of the texts, then the call and the pack | Start the agent: the model, and that it gets exactly the skill and the request (no pack, no verdict); the receipt line |
+| 5. | The checker decides (no model), then the repair round | The agent works: each tool call, its real output, the final message |
+| 6. | The gate: blocks or allows, tokens and time | Check the result: the verifier with hashes, tokens and time; "skillc was not used in this run." |
+
+`--show-prompt` prints, in step 4, the exact system and user text the model is sent, after the URL
+guard (links, host names and e-mail addresses appear as placeholders such as `[url-1]`). The texts
+come from the harness's own code: `ce_runtime_messages` for the pack, and for the agent
+`execute_task` itself, called with stand-ins so that no container starts and no model is called
+(`live_view.agent_setup`, which also gives the container facts of step 3). The trial files do not
+record the prompt: with `--recorded`, `--show-prompt` says so and prints the text the harness's
+code builds now, with a note if harness files differ from the hashes the manifest froze.
+`run-agent --model` accepts only `claude-opus-5.5` (the default).
 
 In PowerShell, in each of the two terminals:
 
@@ -309,11 +330,11 @@ $env:SKILLC_ALLOW_MODEL_CALLS = "1"
 cd <repository>\demo\skillc-check-and-monitor
 ```
 
-| Case | Terminal 1, with skillc | Terminal 2, without skillc |
+| Case | Terminal 1, with skillc | Terminal 2, the agent alone (claude-opus-5.5) |
 |---|---|---|
-| command-development | `.\with-skillc.cmd --case command-development` | `.\without-skillc.cmd --case command-development` |
-| multi-agent-setup | `.\with-skillc.cmd --case multi-agent-setup` | `.\without-skillc.cmd --case multi-agent-setup` |
-| skill-creator | `.\with-skillc.cmd --case skill-creator` | `.\without-skillc.cmd --case skill-creator` |
+| command-development | `.\with-skillc.cmd --case command-development` | `.\run-agent.cmd --model claude-opus-5.5 --case command-development` |
+| multi-agent-setup | `.\with-skillc.cmd --case multi-agent-setup` | `.\run-agent.cmd --model claude-opus-5.5 --case multi-agent-setup` |
+| skill-creator | `.\with-skillc.cmd --case skill-creator` | `.\run-agent.cmd --model claude-opus-5.5 --case skill-creator` |
 
 (In cmd: `set SKILLC_ALLOW_MODEL_CALLS=1`, then the same commands without `.\`.)
 
@@ -327,7 +348,7 @@ cd <repository>\demo\skillc-check-and-monitor
 * **The receipt.** The harness gives a model a tool only after one completed text call with the
   same model (`providers.verify_copilot_text_receipt`). `with-skillc` and `compact` keep their
   first call's receipt in `%TEMP%\skillc-live-session` (`--session` to choose another folder).
-  `without-skillc` uses that receipt if the harness's check accepts it. If there is none, it
+  `run-agent` uses that receipt if the harness's check accepts it. If there is none, it
   first makes one short text call ("Reply with the single word: ready."). It says so in one line
   and counts that call's tokens apart from the agent's run. So start with skillc first, or accept
   that one extra call.
@@ -608,7 +629,7 @@ the blocker shows the fix the task file declares and marks it "(task)".
 * `live_view.py`, `static/live.js`, `static/live.css`: the Live run tab (the recorded trial
   replayed; live runs through the harness `scripts/real_skills_pilot.py`). Tests:
   `tests/test_check_and_monitor_live.py` (stubs only: no model, no container, no window).
-* `live_cli.py`, `with-skillc.cmd`, `without-skillc.cmd`: one lane of a live case run in this
+* `live_cli.py`, `with-skillc.cmd`, `run-agent.cmd` (alias `without-skillc.cmd`): one lane of a live case run in this
   terminal, from the command line (or replayed with `--recorded`; `check` needs no model).
 * `live_terminal.py`, `run-live-terminals.cmd`: one lane of the Live run tab in a terminal window,
   and the launcher that opens both (standard library only; they never start a run).

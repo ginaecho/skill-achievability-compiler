@@ -1708,6 +1708,102 @@ def clean(run: Run, base: Path, host: str) -> dict:
                      f"{'were' if len(containers) != 1 else 'was'} removed.")}
 
 
+# --- what each lane gives the model, obtained from the harness's own code ---------------------
+
+class _Captured(Exception):
+    """Raised by the capture stubs: execute_task stops there, before any container or model."""
+
+
+_CAPTURE_LOCK = threading.Lock()
+
+
+def compaction_prompt(c: dict) -> tuple[str, str]:
+    """The system and user text compile_task sends for the pack (its first call), from the same
+    builder it uses: ce_runtime_messages(nl, runtime, version="p2g++")."""
+    pilot, _ = harness()
+    from skillc.frontend.runtime import Runtime
+    return pilot.ce_runtime_messages(c["nl"], Runtime.from_dict(c["runtime"]), version="p2g++")
+
+
+def agent_setup(c: dict) -> dict:
+    """What execute_task gives the container and the agent, obtained by calling execute_task
+    itself with two stand-ins, so nothing starts: (1) the harness's Sandbox class with its
+    `docker` method recording the `docker run` arguments and stopping there (no program runs);
+    (2) a Sandbox that starts nothing and a model session that records its arguments and stops
+    there (no model is called). The harness module is restored at the end."""
+    pilot, _ = harness()
+    from scripts import real_skills_runtime as rsr
+    seen: dict = {}
+
+    class Recording(rsr.Sandbox):
+        def start(self, inputs, writable):
+            seen["inputs"], seen["writable"] = sorted(inputs), list(writable)
+            return super().start(inputs, writable)
+
+        def docker(self, *args):
+            seen.setdefault("docker", list(args))
+            raise _Captured()
+
+    class Inert(rsr.Sandbox):
+        def start(self, inputs, writable):
+            self.container = "0" * 64
+
+        def stop(self):
+            self.stopped = True
+
+    def session(system, user, model, timeout, *, directory, token, server, text_receipt):
+        seen.update(system=system, user=user, model=model, timeout=timeout, server=server)
+        raise _Captured()
+
+    work = Path(tempfile.mkdtemp(prefix="skillc-live-capture-")).resolve()
+    with _CAPTURE_LOCK:
+        saved = pilot.Sandbox, pilot.copilot_mcp_session
+        try:
+            pilot.copilot_mcp_session = session
+            for n, cls in enumerate((Recording, Inert)):
+                pilot.Sandbox = cls
+                out = work / f"pass-{n}"
+                out.mkdir()
+                try:
+                    pilot.execute_task(c["case"], c["nl"], MODEL, out, "capture-only", "",
+                                       dict(c["original"]), work / "no-receipt",
+                                       **c["exec_options"])
+                except _Captured:
+                    pass
+        finally:
+            pilot.Sandbox, pilot.copilot_mcp_session = saved
+            shutil.rmtree(work, ignore_errors=True)
+    if "docker" not in seen or "system" not in seen:
+        raise RuntimeError("execute_task did not reach the container or the model as expected")
+    run = seen["docker"]
+    flags, image, i = {}, "", 1
+    while i < len(run):
+        a = run[i]
+        if a.startswith("--") and "=" not in a and a not in ("--detach", "--rm", "--read-only",
+                                                             "--interactive"):
+            flags.setdefault(a, []).append(run[i + 1])
+            i += 2
+            continue
+        if not a.startswith("--"):
+            image = a
+            break
+        flags.setdefault(a.split("=")[0], []).append(a.partition("=")[2] or True)
+        i += 1
+    return {"docker_run": run, "image": image, "flags": flags, "inputs": seen["inputs"],
+            "writable": seen["writable"], "system": seen["system"], "user": seen["user"],
+            "model": seen["model"], "timeout": seen["timeout"], "server": seen["server"],
+            "tool": dict(rsr.TOOL)}
+
+
+def as_sent(system: str, user: str) -> tuple[str, str, int]:
+    """The two texts as the provider sends them: after the URL guard (guarded_body), links,
+    host names and e-mail addresses are placeholders. Also the number of placeholders."""
+    from skillc.frontend.urlguard import guarded_body
+    body, table = guarded_body({"system": system, "user": user})
+    sent = json.loads(body)
+    return sent["system"], sent["user"], len(table)
+
+
 # --- terminal windows: the hub of shows, the per-lane stream, the window opener ---------------
 
 LANES = ("skillc", "alone")
@@ -1856,17 +1952,18 @@ def windows_support() -> dict:
 
 def cli_commands(key: str = DEFAULT_CASE) -> dict:
     """The PowerShell commands that run the case in two terminals with live_cli.py (through the
-    launchers with-skillc.cmd and without-skillc.cmd), for the page and the README."""
+    launchers with-skillc.cmd and run-agent.cmd), for the page and the README."""
     key = spec_of(key).key
     pack = Path(tempfile.gettempdir()).resolve() / "skillc-live-session" / f"{key}.pack.txt"
     setup = ['$env:SKILLC_ALLOW_MODEL_CALLS = "1"', f'cd "{HERE}"']
+    agent = f".\\run-agent.cmd --model {MODEL} --case {key}"
     return {"folder": str(HERE), "case": key, "setup": setup,
             "with": f".\\with-skillc.cmd --case {key}",
-            "without": f".\\without-skillc.cmd --case {key}",
+            "agent": agent,
             "steps": [f".\\with-skillc.cmd compact --case {key}",
                       f'.\\with-skillc.cmd check "{pack}" --case {key}'],
             "rehearse": [f'cd "{HERE}"', f".\\with-skillc.cmd --case {key} --recorded",
-                         f".\\without-skillc.cmd --case {key} --recorded"]}
+                         f"{agent} --recorded"]}
 
 
 def windows_status(hosted: bool) -> dict:

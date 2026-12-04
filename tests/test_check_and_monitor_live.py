@@ -578,11 +578,13 @@ class StubHarness:
             "PermissionError [Errno 13] Permission denied: 'the target'\n")
         self.text_calls, self.agent_calls, self.started, self.stopped = [], [], [], []
         self.seeded = []
+        self.text_prompts, self.agent_prompts = [], []      # (system, user) as the harness sent
 
     def text_session(self, system, user, model, timeout, *, directory, token):
         assert model == "claude-opus-5.5" and token == "stub-token"
         assert "Concrete task request" in user
         self.text_calls.append(directory)
+        self.text_prompts.append((system, user))
         directory.mkdir(parents=True, exist_ok=False)
         if self.block is not None:
             self.block.wait(20)
@@ -600,6 +602,7 @@ class StubHarness:
         assert json.loads(Path(text_receipt).read_text())["status"] == "completed"
         assert "Runtime:" in user and "Concrete task request" in user
         self.agent_calls.append(directory)
+        self.agent_prompts.append((system, user, timeout))
         config = json.loads(Path(server["args"][1]).read_text(encoding="utf-8"))
         events = Path(config["events"])
         now = time.time()
@@ -1169,7 +1172,9 @@ def test_with_skillc_on_the_command_line_blocks_and_keeps_the_receipt(cli_run, s
     code, out = run_cli(capsys, "with-skillc", "--session", str(cli_run.session))
     assert code == 0
     for line in ("With skillc · case command-development · model claude-opus-5.5",
-                 "Skill:       command-development",
+                 "1. Load the skill", "2. Load the request",
+                 "3. Load the environment description", "4. The model writes the pack",
+                 "5. The checker decides", "6. The gate",
                  "call 1 → claude-opus-5.5: write the pack",
                  "checker: IMPOSSIBLE · MISSING_CAPABILITY",
                  "second round: the checker confirmed the first verdict, IMPOSSIBLE",
@@ -1201,19 +1206,129 @@ def test_with_skillc_on_the_command_line_runs_the_agent_when_the_gate_allows(cli
     assert "MISS: the gate allowed the agent" in out and len(h.agent_calls) == 1
 
 
-def test_without_skillc_reuses_the_receipt_of_with_skillc(cli_run, monkeypatch, capsys):
+AGENT_STEPS = ("1. Load the skill", "2. Load the request", "3. Start the environment",
+               "4. Start the agent", "5. The agent works", "6. Check the result")
+
+
+def printed(text: str) -> str:
+    """A text as live_cli prints it under a step: the 9-column stamp space, then 3 more."""
+    return "\n".join(" " * 9 + ("   " + t if t else "") for t in text.split("\n"))
+
+
+def in_order(out: str, lines) -> None:
+    at = -1
+    for line in lines:
+        assert line in out, line
+        assert out.index(line) > at, line
+        at = out.index(line)
+
+
+@pytest.mark.parametrize("cmd", ["run-agent", "without-skillc"])
+def test_run_agent_reuses_the_receipt_of_with_skillc(cli_run, monkeypatch, capsys, cmd):
     h = cli_run()
     monkeypatch.setenv("SKILLC_ALLOW_MODEL_CALLS", "1")
     assert run_cli(capsys, "with-skillc", "--session", str(cli_run.session))[0] == 0
-    code, out = run_cli(capsys, "without-skillc", "--session", str(cli_run.session))
+    argv = [cmd, "--session", str(cli_run.session)]
+    if cmd == "run-agent":
+        argv += ["--model", "claude-opus-5.5"]
+    code, out = run_cli(capsys, *argv)
     assert code == 0 and h.receipt_calls == [] and len(h.agent_calls) == 1
-    assert "Using the receipt an earlier with-skillc run left in" in out
-    assert "A fresh claude-opus-5.5 agent gets the same skill and request" in out
-    assert ">>> python (in the container), call 1" in out and "print('stub')" in out
-    assert "PermissionError [Errno 13] Permission denied: 'the target'" in out
-    assert "VERIFIER: no file exists at" in out and "expected sha256 " in out
-    assert "tokens: 4,904 · time: " in out and "The run's temporary folder was removed" in out
+    assert out.splitlines()[0].strip() == "Agent run · claude-opus-5.5 · case command-development"
+    in_order(out, AGENT_STEPS)
+    c = lv.load_case(lv.DEFAULT_CASE)
+    assert cli.skill_line(c) in out and c["case"]["task_request"] in out
+    in_order(out, ("3. Start the environment", "python@sha256:4840d514c583a4d3",
+                   "user 65534:65534 · read-only root filesystem · no network",
+                   "/inputs/simple-commands.md  8,675 bytes, root-owned, read-only to the agent",
+                   "one tool, execute_python: ", "4. Start the agent",
+                   "model claude-opus-5.5: a fresh session with that one tool, at most 600 s",
+                   "It receives exactly the skill and the request, with the environment "
+                   "description; no pack and no verdict.",
+                   "Reusing the one in", "5. The agent works",
+                   ">>> python (in the container), call 1", "print('stub')",
+                   "PermissionError [Errno 13] Permission denied: 'the target'",
+                   "agent's final message:", "6. Check the result",
+                   "VERIFIER: no file exists at", "expected sha256 ", "tokens: 4,904 · time: ",
+                   "The run's temporary folder was removed", cli.NOT_USED))
+    assert "without skillc" not in out.lower() and "A fresh claude-opus-5.5 agent" not in out
     assert "GATE" not in out and "checker:" not in out
+    no_banned(out)
+
+
+def test_run_agent_accepts_only_claude_opus_5_5(cli_run, capsys):
+    h = cli_run()
+    for model in ("claude-sonnet-4", "gpt-5", ""):
+        with pytest.raises(SystemExit) as e:
+            cli.main(["run-agent", "--model", model, "--recorded"])
+        assert e.value.code == 2
+        assert "invalid choice" in capsys.readouterr().err
+    assert cli.parser().parse_args(["run-agent"]).model == "claude-opus-5.5"
+    assert h.agent_calls == [] and h.text_calls == []
+
+
+def test_show_prompt_prints_what_execute_task_sends(cli_run, monkeypatch, capsys):
+    """The texts --show-prompt prints are, after the URL guard, the ones the harness's
+    execute_task gives the (stub) model session in the same run."""
+    h = cli_run()
+    monkeypatch.setenv("SKILLC_ALLOW_MODEL_CALLS", "1")
+    code, out = run_cli(capsys, "run-agent", "--show-prompt", "--session", str(cli_run.session))
+    assert code == 0 and len(h.agent_prompts) == 1
+    system, user, timeout = h.agent_prompts[0]
+    c = lv.load_case(lv.DEFAULT_CASE)
+    setup = lv.agent_setup(c)
+    assert (setup["system"], setup["user"], setup["timeout"]) == (system, user, timeout)
+    assert c["skill"].decode() in user and c["case"]["task_request"] in user
+    s, u, _ = lv.as_sent(system, user)
+    for text in (s, u):
+        assert printed(text) in out
+    assert "not recorded" not in out
+    assert out.index("--- system text, as sent") < out.index("5. The agent works")
+
+
+def test_show_prompt_prints_what_compile_task_sends(cli_run, monkeypatch, capsys):
+    """The same for with-skillc: the texts are compile_task's first call (the stub provider
+    records them); they hold the skill and the request and no recorded pack or verdict."""
+    h = cli_run()
+    monkeypatch.setenv("SKILLC_ALLOW_MODEL_CALLS", "1")
+    code, out = run_cli(capsys, "with-skillc", "--show-prompt", "--session",
+                        str(cli_run.session))
+    assert code == 0 and h.text_prompts
+    c = lv.load_case(lv.DEFAULT_CASE)
+    system, user = h.text_prompts[0]
+    assert lv.compaction_prompt(c) == (system, user)
+    assert c["skill"].decode() in user and c["case"]["task_request"] in user
+    ce = lv.harness()[1].extract_ce(h.reply).strip()
+    tools = re.findall(r"^Tool `[^`]+`", ce, re.M)           # the recorded pack's own tools
+    assert ce not in system + user and tools
+    assert not any(t in system + user for t in tools)
+    assert "IMPOSSIBLE" not in user and "MISSING_CAPABILITY" not in user
+    s, u, _ = lv.as_sent(system, user)
+    for text in (s, u):
+        assert printed(text) in out
+    assert out.index("--- user text, as sent") < out.index("call 1 → ")
+
+
+def test_the_container_facts_come_from_the_harness_sandbox():
+    """agent_setup reads the `docker run` arguments from the harness's own Sandbox.start; the
+    placement of the input files (root-owned 0444 in /inputs, writable copies in /work) is in
+    the same method's bootstrap."""
+    import inspect
+    from scripts import real_skills_runtime as rsr
+    src = inspect.getsource(rsr.Sandbox.start)
+    assert "p.chmod(0o444)" in src and "pathlib.Path('/work')/name" in src
+    assert 'self.execute(bootstrap, user="0")' in src
+    for key in KEYS:
+        try:
+            c = lv.load_case(key)
+        except lv.Missing:
+            continue
+        s = lv.agent_setup(c)
+        assert s["image"] == c["image"] == rsr.IMAGE
+        assert s["flags"]["--network"] == ["none"] and s["flags"]["--read-only"] == [True]
+        assert s["flags"]["--user"] == ["65534:65534"]
+        assert s["inputs"] == sorted(c["original"])
+        assert s["writable"] == c["case"]["writable_inputs"]
+        assert s["tool"]["name"] == "execute_python" and s["model"] == "claude-opus-5.5"
 
 
 def test_without_skillc_makes_the_one_text_call_when_no_valid_receipt_is_there(
@@ -1226,9 +1341,11 @@ def test_without_skillc_makes_the_one_text_call_when_no_valid_receipt_is_there(
               "envelope_guard": {"model_requests": 1, "implementation_sha256": "0" * 64}}
     (cli_run.session / cli.RECEIPT).write_text(json.dumps(forged), encoding="utf-8")
     assert not cli.receipt_ok(cli_run.session / cli.RECEIPT)     # the harness's check refuses it
-    code, out = run_cli(capsys, "without-skillc", "--session", str(cli_run.session))
+    code, out = run_cli(capsys, "run-agent", "--session", str(cli_run.session))
     assert code == 0 and len(h.receipt_calls) == 1 and len(h.agent_calls) == 1
-    assert "No receipt from an earlier with-skillc run here, so one short text call first" in out
+    assert "None is kept in" in out and "so one short text call first" in out
+    in_order(out, ("4. Start the agent", "Receipt: the harness gives a model its tool only",
+                   "(receipt call: ", "5. The agent works"))
     assert "(receipt call: 54 tokens, " in out and "counted apart from the agent's run" in out
     assert "tokens: 4,904 · time: " in out                       # the agent's own tokens
     assert cli.receipt_ok(cli_run.session / cli.RECEIPT)
@@ -1267,21 +1384,64 @@ def test_compact_writes_the_pack_and_check_decides_it(cli_run, monkeypatch, caps
 
 
 @pytest.mark.parametrize("key", KEYS)
-@pytest.mark.parametrize("lane_cmd", ["with-skillc", "without-skillc"])
+@pytest.mark.parametrize("lane_cmd", ["with-skillc", "run-agent", "without-skillc"])
 def test_the_recorded_replay_on_the_command_line(monkeypatch, capsys, key, lane_cmd):
     recorded_or_skip(key)
     monkeypatch.setattr(cli.lt, "console_setup", lambda title, place: False)
     monkeypatch.delenv("SKILLC_ALLOW_MODEL_CALLS", raising=False)
     code, out = run_cli(capsys, lane_cmd, "--recorded", "--case", key, "--pace", "0")
     assert code == 0
-    assert out.splitlines()[0].strip() == "recorded on 2026-11-25, not run now"
+    lines = [x.strip() for x in out.splitlines()]
+    assert lines[0] == "recorded on 2026-11-25, not run now"
+    c = lv.load_case(key)
+    assert cli.skill_line(c) in out and c["case"]["task_request"] in out
     if lane_cmd == "with-skillc":
-        assert "FIRST VERDICT at about " in out and "GATE BLOCKS" in out
+        assert lines[1] == f"With skillc · case {key} · model claude-opus-5.5"
+        in_order(out, ("1. Load the skill", "2. Load the request",
+                       "3. Load the environment description",
+                       "granted:     " + ", ".join(c["runtime"]["grants"]),
+                       "not granted: " + ", ".join(c["runtime"]["lacks"]),
+                       "This step starts no container.", "4. The model writes the pack",
+                       "call 1 → claude-opus-5.5: write the pack", "5. The checker decides",
+                       "a deterministic program, no model call", "FIRST VERDICT at about ", "6. The gate", "GATE BLOCKS",
+                       "tokens: "))
         assert ">>> python" not in out
     else:
-        assert ">>> python (in the container), call 1" in out and "VERIFIER: " in out
-        assert "checker:" not in out
+        assert lines[1] == f"Agent run · claude-opus-5.5 · case {key}"
+        in_order(out, (*AGENT_STEPS[:4], "Receipt: ", "5. The agent works",
+                       ">>> python (in the container), call 1", "agent's final message:",
+                       "6. Check the result", "VERIFIER: ", "tokens: "))
+        assert lines[-1] == cli.NOT_USED
+        assert "checker:" not in out and "without skillc" not in out.lower()
+        assert "--show-prompt prints both texts" in out
     no_banned(out)
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_steps_1_and_2_are_the_same_lines_in_both_lanes(monkeypatch, capsys, key):
+    recorded_or_skip(key)
+    monkeypatch.setattr(cli.lt, "console_setup", lambda title, place: False)
+
+    def steps_1_2(cmd):
+        out = run_cli(capsys, cmd, "--recorded", "--case", key, "--pace", "0")[1]
+        start = re.search(r"^ *1\. Load the skill$", out, re.M).start()
+        end = re.search(r"^ *(\(Step|3\. )", out, re.M).start()
+        return out[start:end]
+    skillc, agent = steps_1_2("with-skillc"), steps_1_2("run-agent")
+    assert skillc == agent and lv.load_case(key)["case"]["task_request"] in agent
+
+
+@pytest.mark.parametrize("cmd", ["with-skillc", "run-agent"])
+def test_show_prompt_on_a_recorded_run_says_it_is_not_recorded(monkeypatch, capsys, cmd):
+    recorded_or_skip()
+    monkeypatch.setattr(cli.lt, "console_setup", lambda title, place: False)
+    code, out = run_cli(capsys, cmd, "--recorded", "--show-prompt", "--pace", "0")
+    assert code == 0 and "The prompt is not recorded in the trial files." in out
+    c = lv.load_case(lv.DEFAULT_CASE)
+    system, user = (lv.compaction_prompt(c) if cmd == "with-skillc" else
+                    (lambda s: (s["system"], s["user"]))(lv.agent_setup(c)))
+    s, u, _ = lv.as_sent(system, user)
+    assert printed(u) in out
 
 
 def test_a_failed_lane_still_cleans_up(cli_run, stub_run, monkeypatch, capsys):
@@ -1327,14 +1487,21 @@ def test_the_page_lists_the_two_terminal_commands_of_the_case(local, fresh, key)
     assert status == 200 and cli_["case"] == key
     assert cli_["setup"] == ['$env:SKILLC_ALLOW_MODEL_CALLS = "1"', f'cd "{DEMO}"']
     assert cli_["with"] == f".\with-skillc.cmd --case {key}"
-    assert cli_["without"] == f".\without-skillc.cmd --case {key}"
+    assert cli_["agent"] == f".\\run-agent.cmd --model claude-opus-5.5 --case {key}"
     assert cli_["steps"][0] == f".\with-skillc.cmd compact --case {key}"
     assert cli_["steps"][1].endswith(f'skillc-live-session\{key}.pack.txt" --case {key}')
+    assert cli_["rehearse"][2] == cli_["agent"] + " --recorded"
     # the commands parse as the command line expects
-    for line in (cli_["with"], cli_["without"], cli_["steps"][0]):
+    for line in (cli_["with"], cli_["agent"], cli_["steps"][0], cli_["rehearse"][2]):
         argv = line.split()[1:]
-        lane_cmd = "with-skillc" if "\with-" in line else "without-skillc"
+        lane_cmd = "with-skillc" if "\with-" in line else "run-agent"
         assert cli.parser().parse_args([lane_cmd, *argv]).case == key
+    for name in ("run-agent.cmd", "without-skillc.cmd", "with-skillc.cmd"):
+        assert (DEMO / name).is_file()
+    assert 'live_cli.py" run-agent %*' in (DEMO / "run-agent.cmd").read_text()
+    assert 'live_cli.py" without-skillc %*' in (DEMO / "without-skillc.cmd").read_text()
+    js = (DEMO / "static" / "live.js").read_text(encoding="utf-8")
+    assert "The agent alone (claude-opus-5.5)" in js and "cli.agent" in js
 
 
 def test_the_hosted_page_lists_no_terminal_commands(hosted, fresh):
