@@ -1,0 +1,288 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "set4-c030",
+ "skill_id": "set4-c030",
+ "label": "reachable",
+ "mode": "joint",
+ "model": "claude-sonnet-5",
+ "provider": "claude-code",
+ "error": null,
+ "seconds": 202.8,
+ "status": "joint",
+ "verdict": "UNKNOWN",
+ "reason": "DYNAMIC_TOPOLOGY",
+ "admissible": false,
+ "protocol": "REJECTED",
+ "detail": "protocol spawns participants at run time; achievability is undecidable outside the static-topology fragment (Brand-Zafiropulo)",
+ "verdict_before_grounding": "UNKNOWN",
+ "grounding": "",
+ "tokens": {
+  "all": {
+   "calls": 1,
+   "input_tokens": 12174,
+   "output_tokens": 19949
+  },
+  "skill": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  },
+  "request": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  },
+  "joint": {
+   "calls": 1,
+   "input_tokens": 12174,
+   "output_tokens": 19949
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": null,
+ "piece": null,
+ "uncovered": "",
+ "joint_pack": "Skill `azure-app-onboard-scaffold`.\nRoles: `agent`, `iac_gen_subagent`, `review_subagent`, `validate_subagent`.\n\nTool `read_inputs` (owner `agent`): via `read`; adds `plan_read`.\nTool `scan_workspace` (owner `agent`): via `bash`; requires `plan_read`; adds `workspace_scanned`.\nTool `precheck_api_versions` (owner `agent`): via `azure_cli`; needs `azure_account`; requires `workspace_scanned`; adds `api_versions_checked`.\nTool `generate_iac` (owner `iac_gen_subagent`): via `write`; requires `workspace_scanned`; adds `iac_generated`.\nTool `self_review` (owner `review_subagent`): via `write`; requires `iac_generated`; adds `review_done`.\nTool `fix_iac` (owner `agent`): via `edit`; requires `iac_generated`; adds `iac_fixed`.\nTool `run_conformance` (owner `agent`): via `bash`; requires `review_done`; adds `conformance_passed`.\nTool `validate_iac` (owner `validate_subagent`): via `write`; requires `conformance_passed`; adds `validated`.\n\nInitially true: none.\n\nGoal: `iac_generated` and `review_done` and `validated` and not `deployed`.\n\nProtocol:\n  - `agent` uses `read_inputs`.\n  - `agent` uses `scan_workspace`.\n  - `agent` chooses one of (observed, external):\n    - branch `api_versions_available`:\n      - `agent` uses `precheck_api_versions`.\n    - branch `api_versions_unavailable`: none.\n  - spawn `iac_gen_subagent`.\n  - `iac_gen_subagent` uses `generate_iac`.\n  - loop `review_loop`:\n    - spawn `review_subagent`.\n    - `review_subagent` uses `self_review`.\n    - `review_subagent` tells `agent` `review_findings`.\n    - `agent` chooses one of (observed):\n      - branch `flagged`:\n        - `agent` uses `fix_iac`.\n        - repeat `review_loop`.\n      - branch `clean`: none.\n  - loop `conformance_loop`:\n    - `agent` uses `run_conformance`.\n    - `agent` chooses one of (observed):\n      - branch `block_failure`:\n        - `agent` uses `fix_iac`.\n        - repeat `conformance_loop`.\n      - branch `pass`: none.\n  - spawn `validate_subagent`.\n  - `validate_subagent` uses `validate_iac`.\n",
+ "bound_pack": {
+  "name": "azure-app-onboard-scaffold",
+  "roles": [
+   "agent",
+   "iac_gen_subagent",
+   "review_subagent",
+   "validate_subagent"
+  ],
+  "capabilities": {
+   "read_inputs": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "plan_read"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "scan_workspace": {
+    "owner": "agent",
+    "pre": "plan_read",
+    "add": [
+     "workspace_scanned"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "generate_iac": {
+    "owner": "iac_gen_subagent",
+    "pre": "workspace_scanned",
+    "add": [
+     "iac_generated"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "self_review": {
+    "owner": "review_subagent",
+    "pre": "iac_generated",
+    "add": [
+     "review_done"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "fix_iac": {
+    "owner": "agent",
+    "pre": "iac_generated",
+    "add": [
+     "iac_fixed"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "run_conformance": {
+    "owner": "agent",
+    "pre": "review_done",
+    "add": [
+     "conformance_passed"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "validate_iac": {
+    "owner": "validate_subagent",
+    "pre": "conformance_passed",
+    "add": [
+     "validated"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "act": {
+     "cap": "read_inputs",
+     "by": "agent"
+    }
+   },
+   {
+    "act": {
+     "cap": "scan_workspace",
+     "by": "agent"
+    }
+   },
+   {
+    "choice": {
+     "by": "agent",
+     "external": true,
+     "observed": true,
+     "branches": {
+      "api_versions_available": [
+       {
+        "act": {
+         "cap": "precheck_api_versions",
+         "by": "agent"
+        }
+       }
+      ],
+      "api_versions_unavailable": []
+     }
+    }
+   },
+   {
+    "spawn": {
+     "role": "iac_gen_subagent"
+    }
+   },
+   {
+    "act": {
+     "cap": "generate_iac",
+     "by": "iac_gen_subagent"
+    }
+   },
+   {
+    "rec": {
+     "name": "review_loop",
+     "body": [
+      {
+       "spawn": {
+        "role": "review_subagent"
+       }
+      },
+      {
+       "act": {
+        "cap": "self_review",
+        "by": "review_subagent"
+       }
+      },
+      {
+       "msg": {
+        "from": "review_subagent",
+        "to": "agent",
+        "label": "review_findings"
+       }
+      },
+      {
+       "choice": {
+        "by": "agent",
+        "observed": true,
+        "branches": {
+         "flagged": [
+          {
+           "act": {
+            "cap": "fix_iac",
+            "by": "agent"
+           }
+          },
+          {
+           "continue": "review_loop"
+          }
+         ],
+         "clean": []
+        }
+       }
+      }
+     ]
+    }
+   },
+   {
+    "rec": {
+     "name": "conformance_loop",
+     "body": [
+      {
+       "act": {
+        "cap": "run_conformance",
+        "by": "agent"
+       }
+      },
+      {
+       "choice": {
+        "by": "agent",
+        "observed": true,
+        "branches": {
+         "block_failure": [
+          {
+           "act": {
+            "cap": "fix_iac",
+            "by": "agent"
+           }
+          },
+          {
+           "continue": "conformance_loop"
+          }
+         ],
+         "pass": []
+        }
+       }
+      }
+     ]
+    }
+   },
+   {
+    "spawn": {
+     "role": "validate_subagent"
+    }
+   },
+   {
+    "act": {
+     "cap": "validate_iac",
+     "by": "validate_subagent"
+    }
+   }
+  ],
+  "goal": {
+   "and": [
+    "iac_generated",
+    "review_done",
+    "validated",
+    {
+     "not": "deployed"
+    }
+   ]
+  },
+  "init_true": [],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "joint",
+   "kind": "first",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 19949,
+     "cache_read_input_tokens": 4732,
+     "cache_creation_input_tokens": 7440
+    }
+   ],
+   "reply": "```ce\nSkill `azure-app-onboard-scaffold`.\nRoles: `agent`, `iac_gen_subagent`, `review_subagent`, `validate_subagent`.\n\nTool `read_inputs` (owner `agent`): via `read`; adds `plan_read`.\nTool `scan_workspace` (owner `agent`): via `bash`; requires `plan_read`; adds `workspace_scanned`.\nTool `precheck_api_versions` (owner `agent`): via `azure_cli`; needs `azure_account`; requires `workspace_scanned`; adds `api_versions_checked`.\nTool `generate_iac` (owner `iac_gen_subagent`): via `write`; requires `workspace_scanned`; adds `iac_generated`.\nTool `self_review` (owner `review_subagent`): via `write`; requires `iac_generated`; adds `review_done`.\nTool `fix_iac` (owner `agent`): via `edit`; requires `iac_generated`; adds `iac_fixed`.\nTool `run_conformance` (owner `agent`): via `bash`; requires `review_done`; adds `conformance_passed`.\nTool `validate_iac` (owner `validate_subagent`): via `write`; requires `conformance_passed`; adds `validated`.\n\nInitially true: none.\n\nGoal: `iac_generated` and `review_done` and `validated` and not `deployed`.\n\nProtocol:\n  - `agent` uses `read_inputs`.\n  - `agent` uses `scan_workspace`.\n  - `agent` chooses one of (observed, external):\n    - branch `api_versions_available`:\n      - `agent` uses `precheck_api_versions`.\n    - branch `api_versions_unavailable`: none.\n  - spawn `iac_gen_subagent`.\n  - `iac_gen_subagent` uses `generate_iac`.\n  - loop `review_loop`:\n    - spawn `review_subagent`.\n    - `review_subagent` uses `self_review`.\n    - `review_subagent` tells `agent` `review_findings`.\n    - `agent` chooses one of (observed):\n      - branch `flagged`:\n        - `agent` uses `fix_iac`.\n        - repeat `review_loop`.\n      - branch `clean`: none.\n  - loop `conformance_loop`:\n    - `agent` uses `run_conformance`.\n    - `agent` chooses one of (observed):\n      - branch `block_failure`:\n        - `agent` uses `fix_iac`.\n        - repeat `conformance_loop`.\n      - branch `pass`: none.\n  - spawn `validate_subagent`.\n  - `validate_subagent` uses `validate_iac`.\n```"
+  }
+ ]
+}
