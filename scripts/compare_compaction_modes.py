@@ -81,7 +81,62 @@ def achieved_tasks() -> set[tuple[str, str]]:
     return out
 
 
-def load_cases() -> list[dict]:
+CLAUDE_ENV = ROOT / "benchmark" / "claude_env"
+NEW_REQUESTS = ROOT / "benchmark" / "compaction_requests" / "cases.json"
+SKILL_ONLY_SEED = 20261205
+SUITES = ("real-tasks", "new-requests", "skill-only")
+
+
+def load_skill_only() -> list[dict]:
+    """Documents of the blind sets 3 and 4 of `benchmark/claude_env`, decided on their
+    own goal (no request): every BLOCKED document and as many ACHIEVABLE ones, drawn
+    with a fixed seed.  The label is the annotators' verdict against the declared
+    runtime `claude-code-cloud`."""
+    import random
+    pool: dict[str, list] = {"BLOCKED": [], "ACHIEVABLE": []}
+    packaged = json.loads((ROOT / "src" / "skillc" / "data" / "runtimes" /
+                           "claude-code-cloud.json").read_text(encoding="utf-8"))
+    frozen = json.loads((CLAUDE_ENV / "set4" / "runtime.claude-code-cloud.json")
+                        .read_text(encoding="utf-8"))
+    for name, runtime in (("set3", packaged), ("set4", frozen)):
+        for truth in sorted((CLAUDE_ENV / name / "truth").glob("*.json")):
+            verdict = json.loads(truth.read_text(encoding="utf-8"))["verdict"]
+            doc = CLAUDE_ENV / name / "cases" / f"{truth.stem}.md"
+            pool[verdict].append({
+                "key": f"{name}-{truth.stem}", "skill_id": f"{name}-{truth.stem}",
+                "skill": doc.read_text(encoding="utf-8"), "request": None, "runtime": runtime,
+                "label": "unreachable" if verdict == "BLOCKED" else "reachable",
+                "label_basis": f"blind annotation, {name}", "barrier": None,
+                "source": {"sha256": sha(doc.read_bytes())}})
+    blocked = pool["BLOCKED"]
+    achievable = random.Random(SKILL_ONLY_SEED).sample(pool["ACHIEVABLE"], len(blocked))
+    return sorted(blocked + achievable, key=lambda c: c["key"])
+
+
+def load_new_requests() -> list[dict]:
+    """The authored requests of `benchmark/compaction_requests/cases.json`: several
+    requests per skill of the real-task set, each with that skill's frozen runtime and
+    a label fixed by its author before any model call."""
+    skills = {}
+    for c in load_real_tasks():
+        skills.setdefault(c["skill_id"], c)
+    out = []
+    for entry in json.loads(NEW_REQUESTS.read_text(encoding="utf-8"))["cases"]:
+        base = skills[entry["skill_id"]]
+        out.append({"key": entry["id"], "skill_id": entry["skill_id"], "skill": base["skill"],
+                    "source": base["source"], "request": entry["request"],
+                    "runtime": base["runtime"], "label": entry["label"],
+                    "label_basis": "authored: " + entry["argument"],
+                    "barrier": entry.get("barrier_kind")})
+    return sorted(out, key=lambda c: c["key"])
+
+
+def load_cases(suite: str = "real-tasks") -> list[dict]:
+    return {"real-tasks": load_real_tasks, "new-requests": load_new_requests,
+            "skill-only": load_skill_only}[suite]()
+
+
+def load_real_tasks() -> list[dict]:
     achieved = achieved_tasks()
     index: dict[str, Path] = {}
     cases: dict[str, dict] = {}
@@ -137,6 +192,10 @@ def decide(case: dict, mode: str, model: str, provider: str, cache: Path) -> dic
         return record
     verdict = abstain_ungrounded(out["verdict"], extracted=set(), pack=out["pack"],
                                  source_text=staged.join_text(case["skill"], case["request"]))
+    if out["verdict"].refuted and not verdict.refuted:
+        grounding = "refutation withdrawn by the grounding step"
+    else:
+        grounding = ""
     rounds = []
     if out["skill"] is not None:
         rounds += _rounds(out["skill"]["rounds"], "skill")
@@ -148,7 +207,7 @@ def decide(case: dict, mode: str, model: str, provider: str, cache: Path) -> dic
         error=None, seconds=round(time.monotonic() - started, 1), status=out["status"],
         verdict=verdict.label, reason=verdict.reason, admissible=verdict.admissible,
         protocol=verdict.protocol, detail=verdict.detail[:400],
-        verdict_before_grounding=out["verdict"].label,
+        verdict_before_grounding=out["verdict"].label, grounding=grounding,
         tokens={"all": out["tokens"],
                 **{s: _tokens([r for r in rounds if r["stage"] == s])
                    for s in ("skill", "request", "joint")}},
@@ -207,6 +266,7 @@ def mean(values: list) -> float | None:
 
 def summarize(out: Path, cases: list[dict]) -> dict:
     labels = {c["key"]: c["label"] for c in cases}
+    skills = {c["key"]: c["skill_id"] for c in cases}
     summary: dict = {"schema": SCHEMA, "cases": len(cases),
                      "labels": {v: list(labels.values()).count(v) for v in sorted(set(labels.values()))},
                      "models": {}}
@@ -242,6 +302,10 @@ def summarize(out: Path, cases: list[dict]) -> dict:
                     status={s: sum(r["status"] == s for r in ok)
                             for s in ("composed", "fallback", "abstained")},
                     skill_pack_reused=sum(r["skill_pack_cached"] for r in ok),
+                    skills_compacted=len(compacted),
+                    skill_stage_total={
+                        "input": sum(r["tokens"]["skill"]["input_tokens"] for r in compacted),
+                        "output": sum(r["tokens"]["skill"]["output_tokens"] for r in compacted)},
                     skill_stage_per_skill={
                         "input": mean([r["tokens"]["skill"]["input_tokens"] for r in compacted]),
                         "output": mean([r["tokens"]["skill"]["output_tokens"] for r in compacted])},
@@ -271,6 +335,7 @@ def summarize(out: Path, cases: list[dict]) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--list", action="store_true", help="print the cases and their labels")
+    ap.add_argument("--suite", choices=SUITES, default="real-tasks")
     ap.add_argument("--out", type=Path, help="run folder (records are kept and resumed)")
     ap.add_argument("--provider", default="claude-code", choices=providers.PROVIDERS)
     ap.add_argument("--model", action="append", default=[])
@@ -279,7 +344,7 @@ def main() -> int:
                     help="only cases whose key contains TEXT (repeatable)")
     ap.add_argument("--summarize", action="store_true", help="only rebuild summary.json")
     args = ap.parse_args()
-    cases = load_cases()
+    cases = load_cases(args.suite)
     if args.only:
         cases = [c for c in cases if any(t in c["key"] for t in args.only)]
     if args.list:
@@ -306,7 +371,9 @@ def main() -> int:
                      for m in args.model for group in by_skill.values()]
             for job in jobs:
                 job.result()
-    print(json.dumps(summarize(args.out, load_cases()), indent=1))
+    summary = summarize(args.out, load_cases(args.suite))
+    print(json.dumps({m: {k: v for k, v in d.items() if k != "same_outcome"}
+                      for m, d in summary["models"].items()}, indent=1))
     return 0
 
 

@@ -32,7 +32,7 @@ def composed_outcome(record: dict, case: dict) -> str:
         return "no valid piece"
     p = record["piece"]
     parsed = parse_ce_detailed(record["skill_pack"])
-    piece = staged.RequestPiece(goal=p["goal"], given=p["given"], takes=p["takes"])
+    piece = staged.RequestPiece(goal=p["goal"], given=p["given"], takes=p["takes"])  # first run: no Uses/Tool
     bound = bind_runtime(staged.compose(parsed.pack, piece), parsed.bindings,
                          Runtime.from_dict(case["runtime"]))
     v = abstain_ungrounded(check(bound.pack), extracted=set(), pack=bound.pack,

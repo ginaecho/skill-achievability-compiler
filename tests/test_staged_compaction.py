@@ -130,7 +130,7 @@ def test_a_request_may_use_only_names_the_pack_declares(pack):
 
 def test_a_request_cannot_give_itself_a_deliverable_or_a_grant(pack):
     validate_request(RequestPiece(given=["is_python_project"]), pack.pack)
-    with pytest.raises(RequestError, match="a Tool of the pack adds it"):
+    with pytest.raises(RequestError, match="a Tool adds it"):
         validate_request(RequestPiece(given=["tests_pass"]), pack.pack)
     with pytest.raises(RequestError, match="environment grants"):
         validate_request(RequestPiece(given=["needs:cloud_account"]), pack.pack)
@@ -186,6 +186,90 @@ def test_compose_drops_goal_markers_when_the_goal_changes():
     out = compose(p.pack, RequestPiece(goal="y"))
     assert [next(iter(s)) for s in out["protocol"]] == ["act", "act"]
     assert compose(p.pack, RequestPiece(goal="x")) == p.pack
+
+
+# --------------------------------------------------------------------------
+# The request's own logic: Uses and Tool lines
+# --------------------------------------------------------------------------
+
+REPORT = ("Request.\nGoal: `site_built` and `report_saved`.\nGiven: none.\nTakes: none.\n"
+          "Uses: `build_site`.\n"
+          "Tool `save_report` (owner `agent`): via `bash`; requires `site_built`; "
+          "adds `report_saved`.\nNot covered: none.\n")
+UPLOAD = REPORT.replace("via `bash`;", "via `bash`; needs `storage_credential`;")
+
+
+def decided_piece(pack, piece):
+    bound = bind_runtime(compose(pack.pack, piece),
+                         staged.compose_bindings(pack.bindings, piece), load_runtime(RUNTIME))
+    return check(bound.pack)
+
+
+def test_a_request_declares_its_own_tool_in_ce(pack):
+    piece = parse_request(REPORT)
+    assert piece.uses == ["build_site"] and list(piece.tools) == ["save_report"]
+    assert piece.tools["save_report"]["pre"] == "site_built"
+    assert piece.bindings["save_report"]["via"] == "bash"
+    out = compose(pack.pack, piece)
+    assert out["protocol"][-1] == {"act": {"cap": "save_report", "by": "agent"}}
+    assert out["capabilities"]["build_site"] == pack.pack["capabilities"]["build_site"]
+    assert decided_piece(pack, piece).admissible
+
+
+def test_what_the_request_itself_needs_reaches_the_checker(pack):
+    refuted = decided_piece(pack, parse_request(UPLOAD))        # no such credential here
+    assert refuted.label == "IMPOSSIBLE" and refuted.reason == "BLOCKED_GUARD"
+
+
+def test_steps_the_request_does_not_use_become_skippable():
+    p = parse_ce_detailed(
+        "Skill `s`.\nRoles: `agent`.\n"
+        "Tool `install_cli` (owner `agent`): via `desktop_installer`; adds `cli_installed`.\n"
+        "Tool `write_code` (owner `agent`): via `bash`; adds `code_written`.\n"
+        "Goal: `code_written`.\nProtocol:\n"
+        "  - `agent` uses `install_cli`.\n  - `agent` uses `write_code`.\n")
+    rt = load_runtime(RUNTIME)
+    # the skill's own protocol needs a tool this runtime lacks
+    assert not check(bind_runtime(p.pack, p.bindings, rt).pack).admissible
+    piece = parse_request("Goal: `code_written`.\nUses: `write_code`.\n")
+    out = compose(p.pack, piece)
+    first = out["protocol"][0]["choice"]
+    assert set(first["branches"]) == {"run_install_cli", "skip_install_cli"}
+    assert out["protocol"][1] == {"act": {"cap": "write_code", "by": "agent"}}
+    assert check(bind_runtime(out, p.bindings, rt).pack).admissible
+    # a request that does use the missing tool is still refuted
+    needs_cli = parse_request("Goal: `cli_installed`.\nUses: `install_cli`.\n")
+    assert check(bind_runtime(compose(p.pack, needs_cli), p.bindings, rt).pack).refuted
+    # without a Uses line nothing is made skippable
+    assert compose(p.pack, parse_request("Goal: default.\n")) == p.pack
+
+
+@pytest.mark.parametrize("line, said", [
+    ("Tool `build_site` (owner `agent`): via `bash`; adds `x`.", "already a Tool of the pack"),
+    ("Tool `t` (owner `agent`): adds `x`.", "no 'via' clause"),
+    ("Tool `t` (owner `agent`): via `bash`.", "adds nothing"),
+    ("Tool `t` (owner `robot`): via `bash`; adds `x`.", "no Role of the pack"),
+    ("Tool `t` (owner `agent`): via `bash`; requires `ghost`; adds `x`.", "requires `ghost`"),
+    ("Uses: `ghost_tool`.", "no Tool of the pack"),
+])
+def test_request_tools_are_checked_against_the_pack(pack, line, said):
+    with pytest.raises(RequestError, match=said):
+        validate_request(parse_request("Goal: default.\n" + line + "\n"), pack.pack)
+
+
+def test_a_request_cannot_give_what_its_own_tool_adds(pack):
+    piece = parse_request(REPORT.replace("Given: none.", "Given: `report_saved`."))
+    with pytest.raises(RequestError, match="a Tool adds it"):
+        validate_request(piece, pack.pack)
+
+
+def test_the_request_prompt_lists_the_runtime(model):
+    model.piece = REPORT
+    out = decide_request(SKILL, "Build it and save a size report.", RUNTIME, mode="staged")
+    system = model.calls[1][1]
+    assert "RUNTIME `developer-sandbox`" in system and "`reply`" in system
+    assert out["status"] == "composed" and out["verdict"].admissible
+    assert "save_report" in out["pack"]["capabilities"]
 
 
 # --------------------------------------------------------------------------

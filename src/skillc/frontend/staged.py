@@ -19,21 +19,33 @@ piece is the problem (the goal, the facts the request states, the branches it
 decides).  The checker, the CE parser and `bind_runtime` are the same code the
 joint mode uses; `compose` is the only new deterministic step.
 
-A request piece is a four-line document (prompt: `prompts.REQUEST_SYSTEM`):
+A request piece is a short document (prompt: `prompts.REQUEST_SYSTEM`):
 
     Request.
-    Goal: `site_built` and `site_deployed`.     (or: Goal: default.)
+    Goal: `site_built` and `report_saved`.      (or: Goal: default.)
     Given: `is_python_project`.                 (or: Given: none.)
-    Takes: `deploy`.                            (or: Takes: none.)
+    Takes: `python_project`.                    (or: Takes: none.)
+    Uses: `build_site`.                         (or: Uses: none.)
+    Tool `save_report` (owner `agent`): via `bash`; needs `work_write`; requires `site_built`; adds `report_saved`.
     Not covered: none.                          (or: Not covered: TEXT.)
+
+`Uses` names the pack Tools this request's work needs; the pack's other steps
+become skippable for this request, so a step the skill has for other requests
+and this runtime cannot run is not held against it.  A `Tool` line is the
+request's own logic block: work it needs that no pack Tool does, with the same
+`via` / `needs` / `requires` / `adds` clauses, so that what the request itself
+requires of the runtime (a credential, the network, a protected file) reaches
+the checker.  Request Tools run after the pack's protocol.
 
 What keeps the split honest:
 
-* The request piece may use only names the skill pack declares
-  (`validate_request`).  An invented predicate, variable or branch label is
-  rejected, with one located retry.
+* Apart from the predicates its own Tools add, the request piece may use only
+  names the skill pack declares (`validate_request`).  An invented predicate,
+  variable, Tool or branch label is rejected, with one located retry.
 * A `Given` fact may not be a predicate some Tool adds, and never an
   environment grant: a request cannot hand itself a deliverable or a resource.
+* A request Tool may not replace a pack Tool, and is bound to the runtime by
+  the same `bind_runtime` as every pack Tool.
 * When the request asks for something the pack has no name for (`Not
   covered`, or a piece that stays invalid), nobody can tell whether the skill
   lacks it or the skill compaction dropped it.  That is never turned into
@@ -104,6 +116,9 @@ class RequestPiece:
     given: list[str] = field(default_factory=list)    # facts the request states
     takes: list[str] = field(default_factory=list)    # branch labels it decides
     uncovered: str = ""                               # what the pack has no name for
+    uses: list[str] | None = None                     # pack Tools it needs (None: not said)
+    tools: dict = field(default_factory=dict)         # its own Tools: name -> capability
+    bindings: dict = field(default_factory=dict)      # their via / needs
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -113,8 +128,10 @@ DEFAULT_PIECE = RequestPiece()
 
 _REQUEST_FENCE = re.compile(r"```[ \t]*request[ \t]*\n(.*?)\n?[ \t]*```", re.S | re.I)
 _ANY_FENCE = re.compile(r"```[ \t]*[A-Za-z0-9_-]*[ \t]*\n(.*?)\n?[ \t]*```", re.S)
-_STATEMENT = re.compile(r"^(Goal|Given|Takes|Not covered)\s*:\s*(.*)$", re.I)
-_KEYS = {"goal": "Goal", "given": "Given", "takes": "Takes", "not covered": "Not covered"}
+_STATEMENT = re.compile(r"^(Goal|Given|Takes|Uses|Not covered)\s*:\s*(.*)$", re.I)
+_KEYS = {"goal": "Goal", "given": "Given", "takes": "Takes", "uses": "Uses",
+         "not covered": "Not covered"}
+_TOOL = re.compile(r"^Tool\s+`")
 
 
 def extract_request(reply: str) -> str:
@@ -144,6 +161,18 @@ def _names(body: str, line: int, what: str) -> list[str]:
                            f"commas and ending with a period, or 'none.' ({e.message})") from e
 
 
+def _tool(line: str, no: int) -> tuple[str, dict, dict]:
+    """One 'Tool `X` ...' line through the CE parser: (name, capability, binding)."""
+    try:
+        parsed = parse_ce_detailed(f"Skill `request`.\n{line}\nGoal: true.\nProtocol: none.\n")
+    except CEError as e:
+        raise RequestError(f"line {no}: not a Tool statement ({e.message}); write it as "
+                           "the pack writes its Tools") from e
+    (name, cap), = parsed.pack["capabilities"].items()
+    binding = {k: v for k, v in parsed.bindings.get(name, {}).items() if k != "line"}
+    return name, cap, binding
+
+
 def parse_request(text: str) -> RequestPiece:
     """Parse a request document.  Syntax only: `validate_request` checks the
     names against a skill pack."""
@@ -153,10 +182,16 @@ def parse_request(text: str) -> RequestPiece:
         line = raw.strip()
         if not line or line.startswith("#") or line.rstrip(".").lower() == "request":
             continue
+        if _TOOL.match(line):
+            name, cap, binding = _tool(line, no)
+            if name in piece.tools:
+                raise RequestError(f"line {no}: duplicate Tool `{name}`")
+            piece.tools[name], piece.bindings[name] = cap, binding
+            continue
         m = _STATEMENT.match(line)
         if not m:
-            raise RequestError(f"line {no}: expected 'Goal:', 'Given:', 'Takes:' or "
-                               f"'Not covered:', found {line[:60]!r}")
+            raise RequestError(f"line {no}: expected 'Goal:', 'Given:', 'Takes:', 'Uses:', "
+                               f"'Tool' or 'Not covered:', found {line[:60]!r}")
         key, body = _KEYS[m.group(1).lower()], m.group(2).strip()
         if key in seen:
             raise RequestError(f"line {no}: duplicate '{key}:' (first on line {seen[key]})")
@@ -168,6 +203,8 @@ def parse_request(text: str) -> RequestPiece:
             piece.given = _names(body, no, key)
         elif key == "Takes":
             piece.takes = _names(body, no, key)
+        elif key == "Uses":
+            piece.uses = _names(body, no, key)
         else:
             said = body.rstrip(".").strip()
             piece.uncovered = "" if said.lower() == "none" else said
@@ -217,8 +254,33 @@ def validate_request(piece: RequestPiece, pack: dict) -> None:
     states as given something a request cannot give."""
     v = vocabulary(pack)
     errors = []
+    own = {p for cap in piece.tools.values() for p in cap.get("add") or []}
+    known = v["predicates"] | own | set(piece.given)
+    roles = set(pack.get("roles") or [])
+    for name, cap in piece.tools.items():
+        if name in (pack.get("capabilities") or {}):
+            errors.append(f"Tool `{name}` is already a Tool of the pack: name it under "
+                          "'Uses' instead of declaring it again")
+        if not (piece.bindings.get(name) or {}).get("via"):
+            errors.append(f"Tool `{name}` has no 'via' clause: say which RUNTIME tool "
+                          "performs it")
+        if cap.get("owner") not in (None, "?") and roles and cap["owner"] not in roles:
+            errors.append(f"Tool `{name}` is owned by `{cap['owner']}`, which is no Role "
+                          f"of the pack (its roles: {_listed(roles)})")
+        if not cap.get("add"):
+            errors.append(f"Tool `{name}` adds nothing: give it the predicate it "
+                          "establishes and use that predicate in the Goal")
+        unknown = atoms(cap.get("pre", True)) - known
+        if unknown:
+            errors.append(f"Tool `{name}` requires {_listed(unknown)}, which neither the "
+                          "pack nor a Tool of this request declares")
+    if piece.uses is not None:
+        unknown = set(piece.uses) - set(pack.get("capabilities") or {})
+        if unknown:
+            errors.append(f"'Uses' names {_listed(unknown)}, which is no Tool of the pack "
+                          f"(its Tools: {_listed(set(pack.get('capabilities') or {}))})")
     if piece.goal is not None:
-        unknown = atoms(piece.goal) - v["predicates"] - set(piece.given)
+        unknown = atoms(piece.goal) - known
         if unknown:
             errors.append(f"the Goal uses {_listed(unknown)}, which the pack does not "
                           f"declare (its predicates: {_listed(v['predicates'])})")
@@ -230,8 +292,8 @@ def validate_request(piece: RequestPiece, pack: dict) -> None:
         if ":" in name:
             errors.append(f"`{name}` cannot be given: what the environment grants is not "
                           "for a request to state")
-        elif name in v["added"]:
-            errors.append(f"`{name}` cannot be given: a Tool of the pack adds it, so it "
+        elif name in v["added"] or name in own:
+            errors.append(f"`{name}` cannot be given: a Tool adds it, so it "
                           "is produced, not stated")
         elif name not in v["predicates"]:
             errors.append(f"the given fact `{name}` is not a predicate of the pack")
@@ -278,11 +340,38 @@ def _restrict(steps: list, takes: set) -> list:
     return out
 
 
+def _skippable(steps: list, keep: set) -> list:
+    """Every act of a Tool outside `keep` becomes the agent's own observed
+    choice between running it and skipping it."""
+    out = []
+    for s in steps:
+        (kind, body), = s.items()
+        if kind == "act" and body["cap"] not in keep:
+            out.append({"choice": {"by": body["by"], "observed": True, "branches": {
+                f"run_{body['cap']}": [s], f"skip_{body['cap']}": []}}})
+            continue
+        if kind == "choice":
+            body = {**body, "branches": {lbl: _skippable(br, keep)
+                                         for lbl, br in body["branches"].items()}}
+        elif kind == "rec":
+            body = {**body, "body": _skippable(body["body"], keep)}
+        out.append({kind: body})
+    return out
+
+
+def compose_bindings(bindings: dict, piece: RequestPiece) -> dict:
+    """The runtime bindings of a composed pack: the skill pack's, then the
+    request Tools' own."""
+    return {**bindings, **piece.bindings}
+
+
 def compose(pack: dict, piece: RequestPiece) -> dict:
     """The pack for one request: the skill pack with the request's goal, the
-    facts it states added to the initial state, and each choice it decides
-    restricted to the branches it takes.  Deterministic; the result passes the
-    same schema gate as every pack.  Tools, guards and effects are untouched."""
+    facts it states added to the initial state, each choice it decides
+    restricted to the branches it takes, the steps it does not use made
+    skippable, and its own Tools appended to the protocol.  Deterministic; the
+    result passes the same schema gate as every pack.  The pack's own Tools,
+    guards and effects are untouched."""
     validate_request(piece, pack)
     out = deepcopy(pack)
     if piece.goal is not None and piece.goal != out["goal"]:
@@ -298,6 +387,16 @@ def compose(pack: dict, piece: RequestPiece) -> dict:
         out["protocol"] = _restrict(out["protocol"], takes)
         if out.get("skills"):
             out["skills"] = {r: _restrict(s, takes) for r, s in out["skills"].items()}
+    if piece.uses is not None and not out.get("skills"):
+        # declared role behaviours fix the shape of the protocol: left as they are
+        out["protocol"] = _skippable(out["protocol"], set(piece.uses))
+    first = (out.get("roles") or ["agent"])[0]
+    for name, cap in piece.tools.items():
+        owner = cap.get("owner") if cap.get("owner") not in (None, "?") else first
+        out["capabilities"][name] = {**deepcopy(cap), "owner": owner}
+        out["protocol"] = [*out["protocol"], {"act": {"cap": name, "by": owner}}]
+        if owner not in out.get("roles", []):
+            out["roles"] = [*out.get("roles", []), owner]
     validate_pack(out)
     return out
 
@@ -371,9 +470,9 @@ def compact_skill(skill: str, runtime, *, model: str | None = None,
 # Step 2: the request, read against the skill pack
 # --------------------------------------------------------------------------
 
-def read_request(ce_text: str, pack: dict, request: str, *, model: str | None = None,
-                 provider: str | None = None, retries: int = 1,
-                 timeout: int = 600) -> dict:
+def read_request(ce_text: str, pack: dict, request: str, *, runtime=None,
+                 model: str | None = None, provider: str | None = None,
+                 retries: int = 1, timeout: int = 600) -> dict:
     """Step 2: one request stated in the names of the skill pack `pack`
     (whose CE document is `ce_text`).
 
@@ -381,7 +480,7 @@ def read_request(ce_text: str, pack: dict, request: str, *, model: str | None = 
     a retry with the error, at most `retries` times.  Returns {"ok", "piece",
     "error", "rounds"}; "ok" False means no round produced a valid piece."""
     selected = providers.resolve_provider(provider)
-    system, user = request_messages(ce_text, request)
+    system, user = request_messages(ce_text, request, runtime)
     out: dict = {"ok": False, "piece": None, "error": None, "rounds": []}
     prompt = user
     for _ in range(retries + 1):
@@ -483,8 +582,8 @@ def decide_request(skill: str, request: str | None, runtime, *, mode: str | None
         base = sk["parsed"].pack
         piece = DEFAULT_PIECE
         if request and request.strip():
-            rq = read_request(sk["ce_text"], base, request, model=model, provider=provider,
-                              timeout=timeout)
+            rq = read_request(sk["ce_text"], base, request, runtime=rt, model=model,
+                              provider=provider, timeout=timeout)
             out["request"] = rq
             out["usage"] += _usage(rq["rounds"])
             if rq["ok"]:
@@ -508,7 +607,8 @@ def decide_request(skill: str, request: str | None, runtime, *, mode: str | None
             # A skill pack holds every optional branch, also those this runtime
             # cannot run; binding prunes the agent's own branches that only a
             # withdrawn or blocked Tool could run, when a runnable one remains.
-            bound = bind_runtime(compose(base, piece), sk["parsed"].bindings, rt)
+            bound = bind_runtime(compose(base, piece),
+                                 compose_bindings(sk["parsed"].bindings, piece), rt)
             out.update(status="composed", bound=bound, pack=bound.pack,
                        verdict=check(bound.pack))
     out["tokens"] = token_totals(out["usage"])
