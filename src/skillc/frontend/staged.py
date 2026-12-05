@@ -29,8 +29,8 @@ A request piece is a short document (prompt: `prompts.REQUEST_SYSTEM`):
     Tool `save_report` (owner `agent`): via `bash`; needs `work_write`; requires `site_built`; adds `report_saved`.
     Not covered: none.                          (or: Not covered: TEXT.)
 
-`Uses` names the pack Tools this request's work needs; the pack's other steps
-become skippable for this request, so a step the skill has for other requests
+`Uses` names the pack Tools this request's work needs; the pack's other steps,
+unless a used step depends on them, are left out for this request, so a step the skill has for other requests
 and this runtime cannot run is not held against it.  A `Tool` line is the
 request's own logic block: work it needs that no pack Tool does, with the same
 `via` / `needs` / `requires` / `adds` clauses, so that what the request itself
@@ -69,7 +69,7 @@ from typing import Any
 
 from ..checker import Verdict, check
 from ..formula import atoms, numeric_vars
-from ..pack import assumed_atoms, iter_steps, validate_pack
+from ..pack import PackError, assumed_atoms, iter_steps, validate_pack
 from . import providers
 from .ce import CEError, ParseResult, parse_ce_detailed
 from .prompts import (REQUEST_RETRY_PROMPT, ce_runtime_messages, ce_skill_messages,
@@ -340,21 +340,41 @@ def _restrict(steps: list, takes: set) -> list:
     return out
 
 
-def _skippable(steps: list, keep: set) -> list:
-    """Every act of a Tool outside `keep` becomes the agent's own observed
-    choice between running it and skipping it."""
+def _needed(pack: dict, piece: RequestPiece) -> set:
+    """The pack Tools a request depends on: those it uses, then, to a fixpoint,
+    every Tool that adds a condition which the goal, a kept Tool or a request
+    Tool requires and which does not hold at the start."""
+    caps = pack["capabilities"]
+    holds = set(pack.get("init_true", [])) | set(piece.given)
+    keep = set(piece.uses or ())
+    wanted = set(atoms(pack["goal"] if piece.goal is None else piece.goal))
+    for cap in piece.tools.values():
+        wanted |= set(atoms(cap.get("pre", True)))
+    while True:
+        for name in keep:
+            wanted |= set(atoms(caps[name].get("pre", True)))
+        more = {name for name, cap in caps.items()
+                if name not in keep and (set(cap.get("add", [])) & (wanted - holds))}
+        if not more:
+            return keep
+        keep |= more
+
+
+def _only(steps: list, keep: set) -> list:
+    """The protocol without the acts of Tools outside `keep`."""
     out = []
     for s in steps:
         (kind, body), = s.items()
         if kind == "act" and body["cap"] not in keep:
-            out.append({"choice": {"by": body["by"], "observed": True, "branches": {
-                f"run_{body['cap']}": [s], f"skip_{body['cap']}": []}}})
             continue
-        if kind == "choice":
-            body = {**body, "branches": {lbl: _skippable(br, keep)
+        if kind in ("choice", "select", "branch"):
+            body = {**body, "branches": {lbl: _only(br, keep)
                                          for lbl, br in body["branches"].items()}}
         elif kind == "rec":
-            body = {**body, "body": _skippable(body["body"], keep)}
+            body = {**body, "body": _only(body["body"], keep)}
+            if not any(k in step for step in iter_steps(body["body"])
+                       for k in ("act", "msg", "spawn")):
+                continue                      # a loop with nothing left to repeat
         out.append({kind: body})
     return out
 
@@ -368,8 +388,8 @@ def compose_bindings(bindings: dict, piece: RequestPiece) -> dict:
 def compose(pack: dict, piece: RequestPiece) -> dict:
     """The pack for one request: the skill pack with the request's goal, the
     facts it states added to the initial state, each choice it decides
-    restricted to the branches it takes, the steps it does not use made
-    skippable, and its own Tools appended to the protocol.  Deterministic; the
+    restricted to the branches it takes, the steps it neither uses nor depends
+    on left out, and its own Tools appended to the protocol.  Deterministic; the
     result passes the same schema gate as every pack.  The pack's own Tools,
     guards and effects are untouched."""
     validate_request(piece, pack)
@@ -389,7 +409,13 @@ def compose(pack: dict, piece: RequestPiece) -> dict:
             out["skills"] = {r: _restrict(s, takes) for r, s in out["skills"].items()}
     if piece.uses is not None and not out.get("skills"):
         # declared role behaviours fix the shape of the protocol: left as they are
-        out["protocol"] = _skippable(out["protocol"], set(piece.uses))
+        sliced = {**out, "protocol": _only(out["protocol"], _needed(out, piece))}
+        try:
+            validate_pack(sliced)
+        except PackError:      # what is left is no valid protocol: keep every step
+            pass
+        else:
+            out = sliced
     first = (out.get("roles") or ["agent"])[0]
     for name, cap in piece.tools.items():
         owner = cap.get("owner") if cap.get("owner") not in (None, "?") else first

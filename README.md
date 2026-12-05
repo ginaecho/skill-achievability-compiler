@@ -281,8 +281,10 @@ The figures below are **modelled upper bounds from the token model, not measurem
   skill alone once and keeps that pack (`--pack-cache`, default `.skillc/packs`), then reads each
   request against the pack and composes the two deterministically, so a later request pays only
   for itself. A request the skill pack has no name for is never refuted: it is decided by joint
-  compaction (`--on-uncovered fallback`, the default) or answered `UNKNOWN` (`abstain`). The staged
-  mode has not yet been measured against the joint one; see `src/skillc/frontend/staged.py`.
+  compaction (`--on-uncovered fallback`, the default) or answered `UNKNOWN` (`abstain`). Measured on
+  84 requests over 21 skills with two models, staged used about half the input tokens and admitted
+  37 of 42 reachable requests against 39 for joint; for a document with no request, joint stays
+  better. See [`runs/20261205_compaction_modes_v2/REPORT.md`](runs/20261205_compaction_modes_v2/REPORT.md).
 * **Modeled savings for a median real skill** (tokens wasted by a prevented run ÷ tokens spent
   checking; a modelled upper bound):
 

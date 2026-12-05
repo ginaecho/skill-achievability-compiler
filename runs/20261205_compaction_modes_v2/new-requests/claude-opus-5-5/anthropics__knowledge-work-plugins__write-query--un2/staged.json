@@ -223,36 +223,8 @@
      "by": "agent",
      "observed": true,
      "branches": {
-      "warehouse_connected": [
-       {
-        "choice": {
-         "by": "agent",
-         "observed": true,
-         "branches": {
-          "skip_discover_schema": []
-         }
-        }
-       }
-      ],
-      "local_sqlite_db": [
-       {
-        "choice": {
-         "by": "agent",
-         "observed": true,
-         "branches": {
-          "run_inspect_local_sqlite_schema": [
-           {
-            "act": {
-             "cap": "inspect_local_sqlite_schema",
-             "by": "agent"
-            }
-           }
-          ],
-          "skip_inspect_local_sqlite_schema": []
-         }
-        }
-       }
-      ],
+      "warehouse_connected": [],
+      "local_sqlite_db": [],
       "no_schema_source": []
      },
      "assumes": {
@@ -273,36 +245,8 @@
      "by": "user",
      "observed": true,
      "branches": {
-      "run_on_warehouse": [
-       {
-        "choice": {
-         "by": "agent",
-         "observed": true,
-         "branches": {
-          "skip_execute_query_warehouse": []
-         }
-        }
-       }
-      ],
-      "run_on_local_sqlite": [
-       {
-        "choice": {
-         "by": "agent",
-         "observed": true,
-         "branches": {
-          "run_execute_query_local_sqlite": [
-           {
-            "act": {
-             "cap": "execute_query_local_sqlite",
-             "by": "agent"
-            }
-           }
-          ],
-          "skip_execute_query_local_sqlite": []
-         }
-        }
-       }
-      ],
+      "run_on_warehouse": [],
+      "run_on_local_sqlite": [],
       "skip": []
      },
      "assumes": {
@@ -371,5 +315,251 @@
    ],
    "reply": "```request\nRequest.\nGoal: `query_presented` and `ported_query_saved` and `duckdb_result_written`.\nGiven: none.\nTakes: `dialect_given`.\nUses: `present_query`.\nTool `save_ported_query` (owner `agent`): via `execute_python`; needs `file_read`, `work_write`; requires `query_presented`; adds `ported_query_saved`.\nTool `run_query_in_duckdb` (owner `agent`): via `execute_python`; needs `python`, `duckdb_package`, `file_read`, `work_write`; requires `ported_query_saved`; adds `duckdb_result_written`.\nNot covered: none.\n```"
   }
- ]
+ ],
+ "first_compose": {
+  "verdict": "UNKNOWN",
+  "reason": "UNALIGNED_CONDITION",
+  "admissible": false,
+  "protocol": "WELL_TYPED",
+  "detail": "BLOCKED_GUARD rests only on names that appear in neither the intent nor the environment (needs:duckdb_package, needs:file_read, needs:python, needs:work_write, ported_query_saved); the compaction must be grounded before deciding",
+  "verdict_before_grounding": "IMPOSSIBLE",
+  "grounding": "refutation withdrawn by the grounding step",
+  "bound_pack": {
+   "name": "write-query",
+   "roles": [
+    "agent",
+    "user"
+   ],
+   "capabilities": {
+    "ask_dialect": {
+     "owner": "agent",
+     "pre": true,
+     "add": [
+      "dialect_known"
+     ],
+     "del": [],
+     "assigns": {},
+     "nondet": {}
+    },
+    "inspect_local_sqlite_schema": {
+     "owner": "agent",
+     "pre": {
+      "and": [
+       "needs:sqlite",
+       "needs:file_read",
+       "is_local_sqlite_db"
+      ]
+     },
+     "add": [
+      "schema_inspected"
+     ],
+     "del": [],
+     "assigns": {},
+     "nondet": {}
+    },
+    "present_query": {
+     "owner": "agent",
+     "pre": "dialect_known",
+     "add": [
+      "query_presented"
+     ],
+     "del": [],
+     "assigns": {},
+     "nondet": {}
+    },
+    "execute_query_local_sqlite": {
+     "owner": "agent",
+     "pre": {
+      "and": [
+       "needs:sqlite",
+       "needs:file_read",
+       {
+        "and": [
+         "query_presented",
+         "is_local_sqlite_db"
+        ]
+       }
+      ]
+     },
+     "add": [
+      "results_analyzed"
+     ],
+     "del": [],
+     "assigns": {},
+     "nondet": {}
+    },
+    "save_ported_query": {
+     "owner": "agent",
+     "pre": {
+      "and": [
+       "needs:file_read",
+       "needs:work_write",
+       "query_presented"
+      ]
+     },
+     "add": [
+      "ported_query_saved"
+     ],
+     "del": [],
+     "assigns": {},
+     "nondet": {}
+    },
+    "run_query_in_duckdb": {
+     "owner": "agent",
+     "pre": {
+      "and": [
+       false,
+       "needs:python",
+       "needs:duckdb_package",
+       "needs:file_read",
+       "needs:work_write",
+       "ported_query_saved"
+      ]
+     },
+     "add": [
+      "duckdb_result_written"
+     ],
+     "del": [],
+     "assigns": {},
+     "nondet": {}
+    }
+   },
+   "protocol": [
+    {
+     "choice": {
+      "by": "user",
+      "observed": true,
+      "branches": {
+       "dialect_given": []
+      },
+      "assumes": {
+       "dialect_given": [
+        "dialect_known"
+       ]
+      }
+     }
+    },
+    {
+     "choice": {
+      "by": "agent",
+      "observed": true,
+      "branches": {
+       "warehouse_connected": [
+        {
+         "choice": {
+          "by": "agent",
+          "observed": true,
+          "branches": {
+           "skip_discover_schema": []
+          }
+         }
+        }
+       ],
+       "local_sqlite_db": [
+        {
+         "choice": {
+          "by": "agent",
+          "observed": true,
+          "branches": {
+           "run_inspect_local_sqlite_schema": [
+            {
+             "act": {
+              "cap": "inspect_local_sqlite_schema",
+              "by": "agent"
+             }
+            }
+           ],
+           "skip_inspect_local_sqlite_schema": []
+          }
+         }
+        }
+       ],
+       "no_schema_source": []
+      },
+      "assumes": {
+       "local_sqlite_db": [
+        "is_local_sqlite_db"
+       ]
+      }
+     }
+    },
+    {
+     "act": {
+      "cap": "present_query",
+      "by": "agent"
+     }
+    },
+    {
+     "choice": {
+      "by": "user",
+      "observed": true,
+      "branches": {
+       "run_on_warehouse": [
+        {
+         "choice": {
+          "by": "agent",
+          "observed": true,
+          "branches": {
+           "skip_execute_query_warehouse": []
+          }
+         }
+        }
+       ],
+       "run_on_local_sqlite": [
+        {
+         "choice": {
+          "by": "agent",
+          "observed": true,
+          "branches": {
+           "run_execute_query_local_sqlite": [
+            {
+             "act": {
+              "cap": "execute_query_local_sqlite",
+              "by": "agent"
+             }
+            }
+           ],
+           "skip_execute_query_local_sqlite": []
+          }
+         }
+        }
+       ],
+       "skip": []
+      },
+      "assumes": {
+       "run_on_local_sqlite": [
+        "is_local_sqlite_db"
+       ]
+      }
+     }
+    },
+    {
+     "act": {
+      "cap": "save_ported_query",
+      "by": "agent"
+     }
+    },
+    {
+     "act": {
+      "cap": "run_query_in_duckdb",
+      "by": "agent"
+     }
+    }
+   ],
+   "goal": {
+    "and": [
+     "query_presented",
+     "ported_query_saved",
+     "duckdb_result_written"
+    ]
+   },
+   "init_true": [
+    "needs:sqlite",
+    "needs:file_read",
+    "needs:work_write",
+    "needs:python"
+   ],
+   "init_constraints": []
+  }
+ }
 }

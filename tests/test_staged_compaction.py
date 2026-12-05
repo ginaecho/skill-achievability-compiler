@@ -221,7 +221,7 @@ def test_what_the_request_itself_needs_reaches_the_checker(pack):
     assert refuted.label == "IMPOSSIBLE" and refuted.reason == "BLOCKED_GUARD"
 
 
-def test_steps_the_request_does_not_use_become_skippable():
+def test_steps_the_request_does_not_depend_on_are_left_out():
     p = parse_ce_detailed(
         "Skill `s`.\nRoles: `agent`.\n"
         "Tool `install_cli` (owner `agent`): via `desktop_installer`; adds `cli_installed`.\n"
@@ -233,15 +233,26 @@ def test_steps_the_request_does_not_use_become_skippable():
     assert not check(bind_runtime(p.pack, p.bindings, rt).pack).admissible
     piece = parse_request("Goal: `code_written`.\nUses: `write_code`.\n")
     out = compose(p.pack, piece)
-    first = out["protocol"][0]["choice"]
-    assert set(first["branches"]) == {"run_install_cli", "skip_install_cli"}
-    assert out["protocol"][1] == {"act": {"cap": "write_code", "by": "agent"}}
+    assert out["protocol"] == [{"act": {"cap": "write_code", "by": "agent"}}]
     assert check(bind_runtime(out, p.bindings, rt).pack).admissible
     # a request that does use the missing tool is still refuted
     needs_cli = parse_request("Goal: `cli_installed`.\nUses: `install_cli`.\n")
     assert check(bind_runtime(compose(p.pack, needs_cli), p.bindings, rt).pack).refuted
-    # without a Uses line nothing is made skippable
+    # without a Uses line nothing is left out
     assert compose(p.pack, parse_request("Goal: default.\n")) == p.pack
+
+
+def test_a_step_a_used_tool_depends_on_is_kept():
+    p = parse_ce_detailed(
+        "Skill `s`.\nRoles: `agent`.\n"
+        "Tool `fetch` (owner `agent`): via `bash`; adds `data_fetched`.\n"
+        "Tool `lint` (owner `agent`): via `bash`; adds `linted`.\n"
+        "Tool `report` (owner `agent`): via `bash`; requires `data_fetched`; adds `reported`.\n"
+        "Goal: `reported` and `linted`.\nProtocol:\n"
+        "  - `agent` uses `fetch`.\n  - `agent` uses `lint`.\n  - `agent` uses `report`.\n")
+    out = compose(p.pack, parse_request("Goal: `reported`.\nUses: `report`.\n"))
+    assert [s["act"]["cap"] for s in out["protocol"]] == ["fetch", "report"]
+    assert check(out).admissible
 
 
 @pytest.mark.parametrize("line, said", [

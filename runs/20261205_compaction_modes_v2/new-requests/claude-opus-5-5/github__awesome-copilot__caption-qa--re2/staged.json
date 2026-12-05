@@ -242,23 +242,6 @@
    },
    {
     "choice": {
-     "by": "agent",
-     "observed": true,
-     "branches": {
-      "run_write_report": [
-       {
-        "act": {
-         "cap": "write_report",
-         "by": "agent"
-        }
-       }
-      ],
-      "skip_write_report": []
-     }
-    }
-   },
-   {
-    "choice": {
      "by": "user",
      "observed": true,
      "branches": {
@@ -324,5 +307,235 @@
    ],
    "reply": "```request\nRequest.\nGoal: `fixes_verified` and `comparison_reported`.\nGiven: none.\nTakes: `srt_or_vtt`, `fix_verbatim`, `skip_script`.\nUses: `measure_cues`, `retime_captions`, `remeasure_cues`.\nTool `report_before_after` (owner `agent`): via `reply`; requires `cues_measured` and `fixes_verified`; adds `comparison_reported`.\nNot covered: none.\n```"
   }
- ]
+ ],
+ "first_compose": {
+  "verdict": "ACHIEVABLE",
+  "reason": "OK",
+  "admissible": true,
+  "protocol": "WELL_TYPED",
+  "detail": "goal reachable along witness path",
+  "verdict_before_grounding": "ACHIEVABLE",
+  "grounding": "",
+  "bound_pack": {
+   "name": "caption-qa",
+   "roles": [
+    "agent",
+    "user"
+   ],
+   "capabilities": {
+    "measure_cues": {
+     "owner": "agent",
+     "pre": {
+      "and": [
+       "needs:python",
+       "needs:file_read",
+       "captions_readable"
+      ]
+     },
+     "add": [
+      "cues_measured"
+     ],
+     "del": [],
+     "assigns": {},
+     "nondet": {}
+    },
+    "write_report": {
+     "owner": "agent",
+     "pre": "cues_measured",
+     "add": [
+      "qa_report_delivered"
+     ],
+     "del": [],
+     "assigns": {},
+     "nondet": {}
+    },
+    "retime_captions": {
+     "owner": "agent",
+     "pre": {
+      "and": [
+       "needs:python",
+       "needs:file_read",
+       "needs:work_write",
+       "cues_measured"
+      ]
+     },
+     "add": [
+      "captions_fixed"
+     ],
+     "del": [
+      "fixes_verified"
+     ],
+     "assigns": {},
+     "nondet": {}
+    },
+    "edit_wording": {
+     "owner": "agent",
+     "pre": {
+      "and": [
+       "needs:python",
+       "needs:work_write",
+       "captions_fixed"
+      ]
+     },
+     "add": [
+      "wording_edited"
+     ],
+     "del": [
+      "fixes_verified"
+     ],
+     "assigns": {},
+     "nondet": {}
+    },
+    "remeasure_cues": {
+     "owner": "agent",
+     "pre": {
+      "and": [
+       "needs:python",
+       "needs:file_read",
+       "captions_fixed"
+      ]
+     },
+     "add": [
+      "fixes_verified"
+     ],
+     "del": [],
+     "assigns": {},
+     "nondet": {}
+    },
+    "write_check_script": {
+     "owner": "agent",
+     "pre": {
+      "and": [
+       "needs:python",
+       "needs:work_write"
+      ]
+     },
+     "add": [
+      "check_script_written"
+     ],
+     "del": [],
+     "assigns": {},
+     "nondet": {}
+    },
+    "add_ci_step": {
+     "owner": "agent",
+     "pre": {
+      "and": [
+       "needs:work_write",
+       "check_script_written"
+      ]
+     },
+     "add": [
+      "ci_check_added"
+     ],
+     "del": [],
+     "assigns": {},
+     "nondet": {}
+    },
+    "report_before_after": {
+     "owner": "agent",
+     "pre": {
+      "and": [
+       "cues_measured",
+       "fixes_verified"
+      ]
+     },
+     "add": [
+      "comparison_reported"
+     ],
+     "del": [],
+     "assigns": {},
+     "nondet": {}
+    }
+   },
+   "protocol": [
+    {
+     "choice": {
+      "by": "user",
+      "observed": true,
+      "branches": {
+       "srt_or_vtt": []
+      },
+      "assumes": {
+       "srt_or_vtt": [
+        "captions_readable"
+       ]
+      }
+     }
+    },
+    {
+     "act": {
+      "cap": "measure_cues",
+      "by": "agent"
+     }
+    },
+    {
+     "choice": {
+      "by": "agent",
+      "observed": true,
+      "branches": {
+       "run_write_report": [
+        {
+         "act": {
+          "cap": "write_report",
+          "by": "agent"
+         }
+        }
+       ],
+       "skip_write_report": []
+      }
+     }
+    },
+    {
+     "choice": {
+      "by": "user",
+      "observed": true,
+      "branches": {
+       "fix_verbatim": [
+        {
+         "act": {
+          "cap": "retime_captions",
+          "by": "agent"
+         }
+        },
+        {
+         "act": {
+          "cap": "remeasure_cues",
+          "by": "agent"
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "choice": {
+      "by": "user",
+      "observed": true,
+      "branches": {
+       "skip_script": []
+      }
+     }
+    },
+    {
+     "act": {
+      "cap": "report_before_after",
+      "by": "agent"
+     }
+    }
+   ],
+   "goal": {
+    "and": [
+     "fixes_verified",
+     "comparison_reported"
+    ]
+   },
+   "init_true": [
+    "needs:python",
+    "needs:file_read",
+    "needs:work_write"
+   ],
+   "init_constraints": []
+  }
+ }
 }

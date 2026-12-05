@@ -40,6 +40,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from skillc.frontend import providers, staged  # noqa: E402
 from skillc.frontend.contracts import abstain_ungrounded  # noqa: E402
+from skillc.checker import check  # noqa: E402
 from skillc.frontend.runtime import Runtime  # noqa: E402
 
 STUDY = ROOT / "runs" / "20261106_real_skills"
@@ -236,6 +237,45 @@ def run_skill(cases: list[dict], model: str, provider: str, out: Path) -> None:
                   f"{record.get('verdict') or record['error'][:60]}", flush=True)
 
 
+def recompose(out: Path, cases: list[dict]) -> int:
+    """Decide every composed staged record again from the replies it already
+    holds: same skill pack, same request piece, the current `compose`.  No model
+    call.  The first decision is kept in the record under "first_compose"."""
+    from skillc.frontend.ce import parse_ce_detailed
+    from skillc.frontend.runtime import bind_runtime
+    by_key = {c["key"]: c for c in cases}
+    changed = 0
+    for path in sorted(out.glob("*/*/staged.json")):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        replies = [r["reply"] for r in record.get("rounds", [])
+                   if r["stage"] == "request" and r["ok"]]
+        if record.get("status") != "composed" or not replies or record["case"] not in by_key:
+            continue
+        case = by_key[record["case"]]
+        parsed = parse_ce_detailed(record["skill_pack"])
+        piece = staged.parse_request(staged.extract_request(replies[-1]))
+        bound = bind_runtime(staged.compose(parsed.pack, piece),
+                             staged.compose_bindings(parsed.bindings, piece),
+                             Runtime.from_dict(case["runtime"]))
+        raw = check(bound.pack)
+        verdict = abstain_ungrounded(raw, extracted=set(), pack=bound.pack,
+                                     source_text=staged.join_text(case["skill"], case["request"]))
+        first = record.get("first_compose") or {
+            k: record[k] for k in ("verdict", "reason", "admissible", "protocol", "detail",
+                                   "verdict_before_grounding", "grounding", "bound_pack")}
+        new = dict(verdict=verdict.label, reason=verdict.reason, admissible=verdict.admissible,
+                   protocol=verdict.protocol, detail=verdict.detail[:400],
+                   verdict_before_grounding=raw.label,
+                   grounding=("refutation withdrawn by the grounding step"
+                              if raw.refuted and not verdict.refuted else ""),
+                   bound_pack=bound.pack)
+        if any(record[k] != v for k, v in new.items()):
+            changed += 1
+        record.update(new, first_compose=first)
+        path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+    return changed
+
+
 def calibrate(model: str, provider: str, out: Path) -> None:
     """Tokens the transport itself adds to a request: one call with a one-character
     system prompt and a one-character user text."""
@@ -343,6 +383,9 @@ def main() -> int:
     ap.add_argument("--only", action="append", default=[], metavar="TEXT",
                     help="only cases whose key contains TEXT (repeatable)")
     ap.add_argument("--summarize", action="store_true", help="only rebuild summary.json")
+    ap.add_argument("--recompose", action="store_true",
+                    help="decide the composed staged records again from their saved replies "
+                         "(no model call), then rebuild summary.json")
     args = ap.parse_args()
     cases = load_cases(args.suite)
     if args.only:
@@ -354,7 +397,9 @@ def main() -> int:
         return 0
     if not args.out:
         ap.error("--out is required")
-    if not args.summarize:
+    if args.recompose:
+        print(f"recomposed: {recompose(args.out, cases)} records changed")
+    elif not args.summarize:
         if not args.model:
             ap.error("give at least one --model")
         providers.require_model_opt_in()
