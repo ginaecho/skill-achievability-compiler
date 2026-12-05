@@ -67,7 +67,7 @@ def collect() -> tuple[list[dict], dict[str, str], dict[str, dict]]:
         seen.add(src["id"])
         skills.append({"id": src["id"], "kind": "skill", "repository": src["repository"],
                        "commit": src["commit"], "path_in_repo": src["path_in_repo"],
-                       "license": src["license"], "taken_from": "real2 (real-skill tasks)"})
+                       "license": src["license"], "taken_from": "sources/skill_packages (real-skill tasks)"})
         texts[src["id"]] = c["skill"].replace("\r\n", "\n")
     skills.sort(key=lambda s: s["id"].lower())
     for s in skills:

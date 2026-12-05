@@ -33,12 +33,12 @@ repository, 70% from documents with a fenced code block and 30% without (the
 rule select_cases.py uses).  Each document is assigned one of three runtimes by
 a hash of its id, so the assignment does not depend on skillc.
 
-    python benchmark/unified_skills/sources/real2/select_real2.py --clones /path/to/clones
+    python benchmark/unified_skills/sources/skill_packages/select_real2.py --clones /path/to/clones
 
-writes benchmark/unified_skills/sources/real2/cases.json and a copy of each skill's whole folder at the
+writes benchmark/unified_skills/sources/skill_packages/cases.json and a copy of each skill's whole folder at the
 pinned commit (SKILL.md, bundled scripts, references and templates; files over
 2 MB are listed but not copied) plus its licence, under
-benchmark/unified_skills/sources/real2/sources/<id>/.  A skill is copied as it is installed: with its
+benchmark/unified_skills/sources/skill_packages/sources/<id>/.  A skill is copied as it is installed: with its
 folder come (a) the shared files of the plugin it belongs to (the plugin
 directory without its skill folders) and (b) every other file or skill folder
 of its repository that SKILL.md refers to by a relative path, resolved from the

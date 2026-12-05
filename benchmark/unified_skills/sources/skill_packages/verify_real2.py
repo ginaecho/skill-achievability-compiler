@@ -1,6 +1,6 @@
-"""Independent check of benchmark/unified_skills/sources/real2/cases.json (runs/20261031_real2/PLAN.md, amendment 1).
+"""Independent check of benchmark/unified_skills/sources/skill_packages/cases.json (runs/20261031_real2/PLAN.md, amendment 1).
 
-    python benchmark/unified_skills/sources/real2/verify_real2.py /path/to/clones
+    python benchmark/unified_skills/sources/skill_packages/verify_real2.py /path/to/clones
 
 Checks: 300 unique ids; every case is a real skill (not a test fixture or a blank
 template); every support file matches the pinned commit;, names and hashes; every copied file matches the pinned commit;
@@ -15,9 +15,9 @@ import hashlib, json, re, subprocess, sys, collections
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 CL = Path(sys.argv[1])
-sys.path.insert(0, str(ROOT / "benchmark/unified_skills/sources/real2"))
+sys.path.insert(0, str(ROOT / "benchmark/unified_skills/sources/skill_packages"))
 import select_real2 as S
-d = json.loads((ROOT / "benchmark/unified_skills/sources/real2/cases.json").read_text())
+d = json.loads((ROOT / "benchmark/unified_skills/sources/skill_packages/cases.json").read_text())
 cases = d["cases"]
 prob = collections.defaultdict(list)
 print("n", len(cases), "unique ids", len({c["id"] for c in cases}),
@@ -32,7 +32,7 @@ for c in cases:
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cdir, capture_output=True, text=True).stdout.strip()
     if head != c["commit"]: prob["commit_mismatch"].append(c["case"])
     base = c["path_in_repo"].rsplit("/", 1)[0]
-    src = ROOT / "benchmark/unified_skills/sources/real2/sources" / c["id"]
+    src = ROOT / "benchmark/unified_skills/sources/skill_packages/sources" / c["id"]
     for f in c["files"]:
         nfiles += 1
         local = (src / f["path"]).read_bytes()
@@ -67,7 +67,7 @@ print("files checked", nfiles)
 ids, names, hashes, index = S.used_sets()
 for p in sorted((ROOT / "benchmark/unified_skills/sources/claude_env").glob("**/cases/*.md")):
     index.add(S.shingles(p.read_text(errors="replace")))
-sh = {c["case"]: S.shingles((ROOT / "benchmark/unified_skills/sources/real2/sources" / c["id"] / "SKILL.md").read_text(errors="replace")) for c in cases}
+sh = {c["case"]: S.shingles((ROOT / "benchmark/unified_skills/sources/skill_packages/sources" / c["id"] / "SKILL.md").read_text(errors="replace")) for c in cases}
 worst = []
 for c in cases:
     if c["id"] in ids: prob["used_id"].append(c["case"])
@@ -83,7 +83,7 @@ for i in range(len(ks)):
         if j >= S.NEAR: prob["near_within"].append((ks[i], k, round(j, 2)))
 print("max Jaccard vs used", round(max(worst), 3), "max within set", round(wmax, 3))
 # same skill in other words: name-masked TF-IDF cosine, vs earlier documents and within the set
-tfs = {c["case"]: S.terms(S.masked((ROOT / "benchmark/unified_skills/sources/real2/sources" / c["id"] / "SKILL.md")
+tfs = {c["case"]: S.terms(S.masked((ROOT / "benchmark/unified_skills/sources/skill_packages/sources" / c["id"] / "SKILL.md")
                                    .read_text(errors="replace"), c["id"].split("__")[-1].lower()))
        for c in cases}
 # weights as in the draw: over the earlier documents and the whole eligible pool
@@ -115,6 +115,6 @@ print("support files", sum(len(c.get("support_files", [])) for c in cases), "in"
 print("fenced", sum(c["fenced"] for c in cases), "bundled", sum(len(c["files"]) > 1 for c in cases),
       "not_copied", sum(bool(c["files_not_copied"]) for c in cases))
 print("runtime rule ok", all(c["runtime"] == S.runtime_for(c["id"]) for c in cases))
-urls = sum(bool(re.search(r"https?://|www\.", (ROOT / "benchmark/unified_skills/sources/real2/sources" / c["id"] / "SKILL.md").read_text(errors="replace"))) for c in cases)
+urls = sum(bool(re.search(r"https?://|www\.", (ROOT / "benchmark/unified_skills/sources/skill_packages/sources" / c["id"] / "SKILL.md").read_text(errors="replace"))) for c in cases)
 print("skills with links", urls)
 print("PROBLEMS", {k: (len(v), v[:5]) for k, v in prob.items()} or "none")

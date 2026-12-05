@@ -44,7 +44,7 @@ from skillc.checker import check  # noqa: E402
 from skillc.frontend.runtime import Runtime  # noqa: E402
 
 STUDY = ROOT / "runs" / "20261106_real_skills"
-SOURCES = ROOT / "benchmark" / "unified_skills" / "sources" / "real2" / "sources"
+SOURCES = ROOT / "benchmark" / "unified_skills" / "sources" / "skill_packages" / "sources"
 MODES = ("joint", "staged")
 SCHEMA = "skillc.compaction_modes/1"
 
