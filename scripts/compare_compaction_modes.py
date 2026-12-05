@@ -88,7 +88,7 @@ CLAUDE_ENV = ROOT / "benchmark" / "unified_skills" / "history" / "cloud_session_
 UNIFIED = ROOT / "benchmark" / "unified_skills"
 NEW_REQUESTS = UNIFIED / "history" / "container_requests" / "cases.json"
 SKILL_ONLY_SEED = 20261205
-SUITES = ("real-tasks", "new-requests", "skill-only", "unified")
+SUITES = ("real-tasks", "new-requests", "skill-only", "unified", "unified-sample")
 
 
 def load_skill_only() -> list[dict]:
@@ -137,7 +137,8 @@ def load_new_requests() -> list[dict]:
 
 def load_cases(suite: str = "real-tasks") -> list[dict]:
     return {"real-tasks": load_real_tasks, "new-requests": load_new_requests,
-            "skill-only": load_skill_only, "unified": load_unified}[suite]()
+            "skill-only": load_skill_only, "unified": load_unified,
+            "unified-sample": load_unified_sample}[suite]()
 
 
 def load_unified() -> list[dict]:
@@ -170,6 +171,29 @@ def load_unified() -> list[dict]:
                                 "label": given["label"], "label_basis": given["basis"],
                                 "barrier": given.get("barrier_kind")})
     return out
+
+
+def load_unified_sample(per_cell: int = 25, seed: int = 20261205) -> list[dict]:
+    """A balanced draw from the unified benchmark: in each environment, `per_cell` cases for
+    each of skill alone reachable, skill alone unreachable, request reachable and request
+    unreachable (400 cases with the defaults).  Within a cell every case is a different
+    skill.  The draw is fixed by `seed`."""
+    import random
+    cells: dict[tuple, list] = {}
+    for c in load_unified():
+        cells.setdefault((c["environment"], c["request"] is None, c["label"]), []).append(c)
+    rng = random.Random(seed)
+    out = []
+    for key in sorted(cells):
+        pool = sorted(cells[key], key=lambda c: c["key"])
+        rng.shuffle(pool)
+        seen, picked = set(), []
+        for c in pool:
+            if c["skill_id"] not in seen and len(picked) < per_cell:
+                seen.add(c["skill_id"])
+                picked.append(c)
+        out += picked
+    return sorted(out, key=lambda c: c["key"])
 
 
 def load_real_tasks() -> list[dict]:
