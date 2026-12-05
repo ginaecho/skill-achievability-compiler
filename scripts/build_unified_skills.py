@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -195,7 +196,6 @@ BASIS = "judgement of one independent annotator from the description of the envi
 def merge(folder: Path) -> None:
     """Take the annotators' files.  A label that earlier work established is kept; the
     annotator's label for the same cell is only counted as agreement or disagreement."""
-    from skillc.frontend.urlguard import find_urls
     known = {s["id"] for s in load(OUT / "skills.json")["skills"]}
     book = load(OUT / "labels.json")
     labels = book["labels"]
@@ -218,7 +218,10 @@ def merge(folder: Path) -> None:
             if sid not in known:
                 problems.append(f"{path.name}: unknown skill {sid!r}")
                 continue
-            if find_urls(json.dumps(entry)):
+            # A web address or an e-mail is refused.  Names that only look like a host to the
+            # guard (a file such as Dockerfile.build, the product name ASP.NET) are accepted:
+            # the guard still replaces them by a placeholder in any request sent to a model.
+            if re.search(r"https?://|www\.|[\w.-]+@[\w-]+\.\w", json.dumps(entry)):
                 problems.append(f"{path.name}: {sid} contains a link")
                 continue
             own = labels.setdefault(sid, {"primary_task": None, "by_environment": {}})

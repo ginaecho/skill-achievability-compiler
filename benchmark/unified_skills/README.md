@@ -106,6 +106,25 @@ cell, the two are compared in `label_agreement.json`.
 
 ## How many labels exist
 
+State of 2026-12-05, after the annotation pass. 2,724 requests exist for 681 skills.
+
+| Environment | Skill alone: reachable | unreachable | inconclusive | no label | Requests: reachable | unreachable | no label |
+|---|---|---|---|---|---|---|---|
+| `claude-code-cloud` | 509 | 187 | 0 | 7 | 1,362 | 1,362 | 0 |
+| `developer-sandbox` | 520 | 145 | 14 | 24 | 1,713 | 999 | 12 |
+| `offline-workstation` | 381 | 292 | 8 | 22 | 1,055 | 1,657 | 12 |
+| `office-assistant` | 321 | 359 | 3 | 20 | 896 | 1,816 | 12 |
+
+Together 13,574 cases have a `reachable` or `unreachable` label. `inconclusive` is the outcome
+of a blind execution that neither achieved nor was clearly blocked; such cells are not cases.
+
+Check of the annotators against measured labels (`label_agreement.json`): on the 654 skill-alone
+cells that already had a measured label, the annotator gave the same label in 583 (89%). In 56
+of the 71 disagreements the annotator said `reachable` where the measurement said
+`unreachable`: judging from a description misses barriers that only show up when the task is
+tried. On the 804 existing requests re-labelled in the cloud session there was no
+disagreement; these requests state their barrier in the text, so this is an easy check.
+
 Run `python3 scripts/build_unified_skills.py` to print the current counts.
 
 ## How to use it
@@ -129,6 +148,10 @@ Add `--only @offline-workstation` to keep one environment.
 - Requests were written against the cloud session, so the split between achievable and
   impossible is even only there.
 - Annotators saw the main file and the names of support files, not their content.
-- The skills in `on_hold.json` have no requests.
+- The 24 skills in `on_hold.json` were not annotated, and one more has no new requests: an
+  automated safety check stopped the annotator, and the work was not repeated.
+- The cloud session description forbids external writes while its Notion connector lists page
+  creation. One annotator read this as a barrier for three Notion skills; the description is
+  ambiguous here.
 - One version of each skill is kept. Earlier runs that used another commit of the same skill
   keep their own frozen copy under `runs/`.
