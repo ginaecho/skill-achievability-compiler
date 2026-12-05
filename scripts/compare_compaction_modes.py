@@ -32,7 +32,7 @@ import json
 import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -365,7 +365,7 @@ def main() -> int:
         by_skill: dict[str, list] = {}
         for c in cases:
             by_skill.setdefault(c["skill_id"], []).append(c)
-        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+        with ProcessPoolExecutor(max_workers=args.workers) as pool:  # Z3 is not safe across threads
             jobs = [pool.submit(calibrate, m, args.provider, args.out) for m in args.model]
             jobs += [pool.submit(run_skill, group, m, args.provider, args.out)
                      for m in args.model for group in by_skill.values()]
