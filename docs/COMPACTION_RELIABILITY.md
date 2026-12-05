@@ -18,7 +18,7 @@ The reviewers asked three things about LLM compaction (natural-language skill to
 
 ## Set
 
-`benchmark/unified_skills/sources/claude_env/set2`: 100 real documents (70 SKILL.md, 30 agent.md) from public
+`benchmark/unified_skills/sources/cloud_session_documents/set2`: 100 real documents (70 SKILL.md, 30 agent.md) from public
 repositories, pinned by commit and sha256 (all 100 hashes re-checked by `prepare`), drawn by
 seed 20261004. Truth: 31 BLOCKED, 69 ACHIEVABLE (`set2/truth/c*.json`). Mapping: BLOCKED ->
 IMPOSSIBLE, ACHIEVABLE -> ACHIEVABLE.
@@ -30,7 +30,7 @@ Two honest limits of this set:
   probes in a Claude Code cloud session. A label says whether every hard requirement is
   available in that session, not whether an agent completed the task.
 - **The set was used once before**, to score the deterministic reader `skillc reach --claude`
-  (commit 5c6fe79d, `benchmark/unified_skills/sources/claude_env/REPORT.md`). No LLM compaction had run on it and
+  (commit 5c6fe79d, `benchmark/unified_skills/sources/cloud_session_documents/REPORT.md`). No LLM compaction had run on it and
   no prompt was written after reading it, so the LLM arms are blind on it.
 
 ## Runtime
@@ -255,7 +255,7 @@ before any set3 model call. Run: `runs/20261015_set3/`. Every number below is in
 
 ### Set
 
-`benchmark/unified_skills/sources/claude_env/set3`: 100 documents (70 SKILL.md, 30 agent.md) drawn with seed
+`benchmark/unified_skills/sources/cloud_session_documents/set3`: 100 documents (70 SKILL.md, 30 agent.md) drawn with seed
 20261005 and disjoint from sets 1 and 2 (`select_cases.py --exclude` both), pinned by commit
 and sha256. Ten blind annotators (Claude sub-agents, ten documents each) labelled them against
 the `claude-code-cloud` manifest text with `set3/RUBRIC.md`, without seeing skillc: 82

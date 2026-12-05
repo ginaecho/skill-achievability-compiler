@@ -135,7 +135,7 @@ answers.
 * A credential that is set is assumed valid for the task.
 * A connector waiting for sign-in is not usable.
 
-The evaluation on 100 real documents is in `benchmark/unified_skills/sources/claude_env/REPORT.md`.
+The evaluation on 100 real documents is in `benchmark/unified_skills/sources/cloud_session_documents/REPORT.md`.
 
 ## What is decided, and how
 

@@ -26,7 +26,7 @@ my error in describing the environment: the session has the tool. I corrected
 the list before skillc's scored run and set the truth to ACHIEVABLE; the change
 is recorded in the file. No other truth was changed.
 
-## Results (frozen front-end; `python benchmark/unified_skills/sources/claude_env/score.py`)
+## Results (frozen front-end; `python benchmark/unified_skills/sources/cloud_session_documents/score.py`)
 
 |                    | skillc BLOCKED | skillc ACHIEVABLE |
 |--------------------|---------------:|------------------:|

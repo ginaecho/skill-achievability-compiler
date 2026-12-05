@@ -7,7 +7,7 @@ template); every support file matches the pinned commit;, names and hashes; ever
 every file of the skill folder is copied or listed; every skill is user-facing; no id,
 name or hash of an earlier test or training document; Jaccard of 5-word shingles below
 0.5 against every earlier document (the gc/data_train_test corpora and the
-benchmark/unified_skills/sources/claude_env case texts) and within the set; and name-masked TF-IDF cosine
+benchmark/unified_skills/sources/cloud_session_documents case texts) and within the set; and name-masked TF-IDF cosine
 below 0.40 against the same documents and within the set (no skill is the same
 skill as another in other words).
 """
@@ -65,7 +65,7 @@ for c in cases:
 print("files checked", nfiles)
 # 2 near copies vs used (train/test branch + claude_env case texts) and within set
 ids, names, hashes, index = S.used_sets()
-for p in sorted((ROOT / "benchmark/unified_skills/sources/claude_env").glob("**/cases/*.md")):
+for p in sorted((ROOT / "benchmark/unified_skills/sources/cloud_session_documents").glob("**/cases/*.md")):
     index.add(S.shingles(p.read_text(errors="replace")))
 sh = {c["case"]: S.shingles((ROOT / "benchmark/unified_skills/sources/skill_packages/sources" / c["id"] / "SKILL.md").read_text(errors="replace")) for c in cases}
 worst = []

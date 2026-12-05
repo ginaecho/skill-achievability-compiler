@@ -9,7 +9,7 @@ from skillc.env.manifest import (REASON, ManifestFacts, evaluate, load_manifest_
 from skillc.env.nl import intent_from_text
 
 ROOT = Path(__file__).resolve().parents[1]
-SET3 = ROOT / "benchmark" / "unified_skills" / "sources" / "claude_env" / "set3" / "cases"
+SET3 = ROOT / "benchmark" / "unified_skills" / "sources" / "cloud_session_documents" / "set3" / "cases"
 
 BARE = ManifestFacts.from_dict({"name": "bare", "tools": {"bash": "run commands"},
                                 "grants": ["shell"], "software": "installable"})

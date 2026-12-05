@@ -8,7 +8,7 @@ by commit and sha256.  A document is eligible only if
   * neither its id (owner__repo__skill), its skill name, nor its content
     (sha256) occurs in any earlier test or training set: the benchmark/ corpora
     on branch gc/data_train_test (ce_sources*, slm_silver, compaction_sources)
-    and benchmark/unified_skills/sources/claude_env (cases, set2, set3, set4);
+    and benchmark/unified_skills/sources/cloud_session_documents (cases, set2, set3, set4);
   * it shares less than half of its five-word phrases (Jaccard of 5-gram
     shingles) with every earlier document and with every other drawn document,
     so a renamed or lightly edited copy of a used skill is excluded;
@@ -309,10 +309,10 @@ def used_sets() -> tuple[set[str], set[str], set[str], NearIndex]:
                                        paths[k].split("/")[-2].split("__")[-1].lower())))
         i = nl + 1 + size + 1
         k += 1
-    for p in sorted((ROOT / "benchmark/unified_skills/sources/claude_env").glob("**/cases/*.md")):
+    for p in sorted((ROOT / "benchmark/unified_skills/sources/cloud_session_documents").glob("**/cases/*.md")):
         used_terms.append(terms(p.read_text(errors="replace").lower()))
-    for f in ["benchmark/unified_skills/sources/claude_env/cases.json"] + [
-            f"benchmark/unified_skills/sources/claude_env/{s}/cases.json" for s in ("set2", "set3", "set4")]:
+    for f in ["benchmark/unified_skills/sources/cloud_session_documents/cases.json"] + [
+            f"benchmark/unified_skills/sources/cloud_session_documents/{s}/cases.json" for s in ("set2", "set3", "set4")]:
         p = ROOT / f
         if p.exists():
             for c in json.loads(p.read_text())["cases"]:

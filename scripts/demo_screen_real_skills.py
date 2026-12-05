@@ -170,7 +170,7 @@ def earlier_truth(data_ref: str, cohort: list[dict]) -> dict[str, list[dict]]:
                              "truth_reason": lab.get("reason"), "skillc": maj,
                              "skillc_repeats": vs, "agree": _agree(lab["label"], maj)})
     # claude_env (Claude Code cloud session; annotated truth), joined by sha256
-    ce = ROOT / "benchmark" / "unified_skills" / "sources" / "claude_env"
+    ce = ROOT / "benchmark" / "unified_skills" / "sources" / "cloud_session_documents"
     if (ce / "cases.json").is_file():
         res = {r["case"]: r for r in json.loads((ce / "results" / "skillc.json").read_text(
             encoding="utf-8"))}

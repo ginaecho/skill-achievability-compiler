@@ -27,7 +27,7 @@ Each input text goes through the Addendum E pipeline of `scripts/reliability.py`
 
 ## Data, and why set2
 
-The data is the 100 documents of `benchmark/unified_skills/sources/claude_env/set2`. Truth verdict BLOCKED
+The data is the 100 documents of `benchmark/unified_skills/sources/cloud_session_documents/set2`. Truth verdict BLOCKED
 counts as IMPOSSIBLE.
 
 Set2 has been used before. The pipeline was developed after set2 was read. So the

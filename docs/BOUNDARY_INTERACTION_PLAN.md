@@ -20,7 +20,7 @@ No label comes from a model's judgement.
 
 ## 2. Material
 
-- Base documents: the 100 documents of `benchmark/unified_skills/sources/claude_env/set2/cases`.
+- Base documents: the 100 documents of `benchmark/unified_skills/sources/cloud_session_documents/set2/cases`.
 - Base truth: `set2/truth/c*.json`. Each file lists requirements (kind, name,
   any_of, hard, status from a live probe in a real session), a verdict
   (ACHIEVABLE or BLOCKED) and the blocking requirements. BLOCKED maps to the

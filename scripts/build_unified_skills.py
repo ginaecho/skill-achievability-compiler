@@ -3,7 +3,7 @@
 one runtime, and for every skill the same kinds of case.
 
 Sources, both already in this repository:
-  * `benchmark/unified_skills/sources/claude_env/set3` and `set4`: 200 files with an annotated verdict for the
+  * `benchmark/unified_skills/sources/cloud_session_documents/set3` and `set4`: 200 files with an annotated verdict for the
     file on its own against the `claude-code-cloud` runtime;
   * the 21 skills of the real-skill tasks (`runs/20261106_real_skills`), 5 of which are
     also among the 200.
@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 OUT = ROOT / "benchmark" / "unified_skills"
-ENV = ROOT / "benchmark" / "unified_skills" / "sources" / "claude_env"
+ENV = ROOT / "benchmark" / "unified_skills" / "sources" / "cloud_session_documents"
 KINDS = ("network", "credential", "host-tool", "platform", "hardware", "connector", "other")
 
 
@@ -51,12 +51,12 @@ def collect() -> tuple[list[dict], dict[str, str], dict[str, dict]]:
                            "repository": e["repo_url"].split("github.com/")[-1],
                            "commit": e["commit"],
                            "path_in_repo": e["path_in_repo"].replace("\\", "/"),
-                           "license": e["license"], "taken_from": f"claude_env/{name}/{e['case']}"})
+                           "license": e["license"], "taken_from": f"sources/cloud_session_documents/{name}/{e['case']}"})
             texts[e["id"]] = text
             labels[e["id"]] = {
                 "label": "unreachable" if truth["verdict"] == "BLOCKED" else "reachable",
                 "primary_task": truth["primary_task"], "blocking": truth["blocking"],
-                "basis": f"blind annotation of claude_env/{name}/{e['case']}"}
+                "basis": f"blind annotation of sources/cloud_session_documents/{name}/{e['case']}"}
     import compare_compaction_modes as C
     have = {s["id"].lower() for s in skills}
     seen = set()

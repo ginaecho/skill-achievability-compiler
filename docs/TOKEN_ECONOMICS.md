@@ -34,7 +34,7 @@ Experiment C of the review-response plan
 (`runs/20261015_review_response/PLAN.md`). Real model calls, simulated tool
 results grounded in the annotators' verified observations.
 
-**Set.** 62 documents from `benchmark/unified_skills/sources/claude_env/set2`: all 31 whose truth
+**Set.** 62 documents from `benchmark/unified_skills/sources/cloud_session_documents/set2`: all 31 whose truth
 verdict is BLOCKED, and 31 ACHIEVABLE documents taken in `sha256("cost:"+case)`
 order. The texts (sha256), the selection and every prompt were frozen in
 `runs/20261015_cost/main/frozen.json` before the first scored call. The truth

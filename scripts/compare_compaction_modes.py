@@ -82,7 +82,7 @@ def achieved_tasks() -> set[tuple[str, str]]:
     return out
 
 
-CLAUDE_ENV = ROOT / "benchmark" / "unified_skills" / "sources" / "claude_env"
+CLAUDE_ENV = ROOT / "benchmark" / "unified_skills" / "sources" / "cloud_session_documents"
 UNIFIED = ROOT / "benchmark" / "unified_skills"
 NEW_REQUESTS = UNIFIED / "earlier_container_requests" / "cases.json"
 SKILL_ONLY_SEED = 20261205
@@ -90,7 +90,7 @@ SUITES = ("real-tasks", "new-requests", "skill-only", "unified")
 
 
 def load_skill_only() -> list[dict]:
-    """Documents of the blind sets 3 and 4 of `benchmark/unified_skills/sources/claude_env`, decided on their
+    """Documents of the blind sets 3 and 4 of `benchmark/unified_skills/sources/cloud_session_documents`, decided on their
     own goal (no request): every BLOCKED document and as many ACHIEVABLE ones, drawn
     with a fixed seed.  The label is the annotators' verdict against the declared
     runtime `claude-code-cloud`."""
