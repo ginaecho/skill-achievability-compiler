@@ -44,7 +44,7 @@ from skillc.checker import check  # noqa: E402
 from skillc.frontend.runtime import Runtime  # noqa: E402
 
 STUDY = ROOT / "runs" / "20261106_real_skills"
-SOURCES = ROOT / "benchmark" / "real2" / "sources"
+SOURCES = ROOT / "benchmark" / "unified_skills" / "sources" / "real2" / "sources"
 MODES = ("joint", "staged")
 SCHEMA = "skillc.compaction_modes/1"
 
@@ -82,7 +82,7 @@ def achieved_tasks() -> set[tuple[str, str]]:
     return out
 
 
-CLAUDE_ENV = ROOT / "benchmark" / "claude_env"
+CLAUDE_ENV = ROOT / "benchmark" / "unified_skills" / "sources" / "claude_env"
 UNIFIED = ROOT / "benchmark" / "unified_skills"
 NEW_REQUESTS = UNIFIED / "earlier_container_requests" / "cases.json"
 SKILL_ONLY_SEED = 20261205
@@ -90,7 +90,7 @@ SUITES = ("real-tasks", "new-requests", "skill-only", "unified")
 
 
 def load_skill_only() -> list[dict]:
-    """Documents of the blind sets 3 and 4 of `benchmark/claude_env`, decided on their
+    """Documents of the blind sets 3 and 4 of `benchmark/unified_skills/sources/claude_env`, decided on their
     own goal (no request): every BLOCKED document and as many ACHIEVABLE ones, drawn
     with a fixed seed.  The label is the annotators' verdict against the declared
     runtime `claude-code-cloud`."""

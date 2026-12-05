@@ -1,6 +1,6 @@
 """Run `skillc reach --claude` on every case and keep its verdict and probe.
 
-    python benchmark/claude_env/run_skillc.py [--set benchmark/claude_env/set2] [--out DIR]
+    python benchmark/unified_skills/sources/claude_env/run_skillc.py [--set benchmark/unified_skills/sources/claude_env/set2] [--out DIR]
 
 Exit 0 / 3 (achievable, or achievable under assumptions) count as ACHIEVABLE;
 exit 1 as BLOCKED.  The session's tool names and connected connectors are

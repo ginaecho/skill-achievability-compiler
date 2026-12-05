@@ -8,7 +8,7 @@ by commit and sha256.  A document is eligible only if
   * neither its id (owner__repo__skill), its skill name, nor its content
     (sha256) occurs in any earlier test or training set: the benchmark/ corpora
     on branch gc/data_train_test (ce_sources*, slm_silver, compaction_sources)
-    and benchmark/claude_env (cases, set2, set3, set4);
+    and benchmark/unified_skills/sources/claude_env (cases, set2, set3, set4);
   * it shares less than half of its five-word phrases (Jaccard of 5-gram
     shingles) with every earlier document and with every other drawn document,
     so a renamed or lightly edited copy of a used skill is excluded;
@@ -33,12 +33,12 @@ repository, 70% from documents with a fenced code block and 30% without (the
 rule select_cases.py uses).  Each document is assigned one of three runtimes by
 a hash of its id, so the assignment does not depend on skillc.
 
-    python benchmark/real2/select_real2.py --clones /path/to/clones
+    python benchmark/unified_skills/sources/real2/select_real2.py --clones /path/to/clones
 
-writes benchmark/real2/cases.json and a copy of each skill's whole folder at the
+writes benchmark/unified_skills/sources/real2/cases.json and a copy of each skill's whole folder at the
 pinned commit (SKILL.md, bundled scripts, references and templates; files over
 2 MB are listed but not copied) plus its licence, under
-benchmark/real2/sources/<id>/.  A skill is copied as it is installed: with its
+benchmark/unified_skills/sources/real2/sources/<id>/.  A skill is copied as it is installed: with its
 folder come (a) the shared files of the plugin it belongs to (the plugin
 directory without its skill folders) and (b) every other file or skill folder
 of its repository that SKILL.md refers to by a relative path, resolved from the
@@ -65,7 +65,7 @@ CAP = 30
 BRANCH = "origin/gc/data_train_test"
 RUNTIMES = ("developer-sandbox", "offline-workstation", "office-assistant")
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parents[3]
 FENCE = re.compile(r"^[ \t]*```", re.M)
 NEAR = 0.5                       # Jaccard of 5-word shingles that counts as a copy
 SAME = 0.40                      # TF-IDF cosine, own names masked, that counts as the same skill
@@ -309,10 +309,10 @@ def used_sets() -> tuple[set[str], set[str], set[str], NearIndex]:
                                        paths[k].split("/")[-2].split("__")[-1].lower())))
         i = nl + 1 + size + 1
         k += 1
-    for p in sorted((ROOT / "benchmark/claude_env").glob("**/cases/*.md")):
+    for p in sorted((ROOT / "benchmark/unified_skills/sources/claude_env").glob("**/cases/*.md")):
         used_terms.append(terms(p.read_text(errors="replace").lower()))
-    for f in ["benchmark/claude_env/cases.json"] + [
-            f"benchmark/claude_env/{s}/cases.json" for s in ("set2", "set3", "set4")]:
+    for f in ["benchmark/unified_skills/sources/claude_env/cases.json"] + [
+            f"benchmark/unified_skills/sources/claude_env/{s}/cases.json" for s in ("set2", "set3", "set4")]:
         p = ROOT / f
         if p.exists():
             for c in json.loads(p.read_text())["cases"]:

@@ -45,7 +45,7 @@ from skillc.frontend.urlguard import assert_clean, scrub  # noqa: E402
 
 EXPERIMENT = "ce-input"
 PLAN = "docs/CE_INPUT_PLAN.md"
-SET2 = ROOT / "benchmark" / "claude_env" / "set2"
+SET2 = ROOT / "benchmark" / "unified_skills" / "sources" / "claude_env" / "set2"
 INPUT_ARMS = ("P", "S", "Q")
 REWRITE_ARMS = ("S", "Q")
 REWRITE_MODEL = "gpt-5.4"

@@ -40,7 +40,7 @@ PLAN = RUNS / "20261015_review_response" / "PLAN.md"
 SET2_RUN = RUNS / "20261015_reliability"
 SET3_RUN = RUNS / "20261015_set3"
 SCOUT_JUDGE = RUNS / "20261015_hosts" / "scout" / "judge"
-SET3_CASES = ROOT / "benchmark" / "claude_env" / "set3" / "cases"
+SET3_CASES = ROOT / "benchmark" / "unified_skills" / "sources" / "claude_env" / "set3" / "cases"
 MODEL = "Decision-1"
 MIN_INTERVAL = 60.0 / 40          # 40 requests per minute
 THRESHOLD = 0.5                   # noul probability >= 0.5 is yes (fixed by Addendum D)

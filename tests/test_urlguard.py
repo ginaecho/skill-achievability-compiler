@@ -114,7 +114,7 @@ def test_azure_request_body_carries_no_url_and_reply_is_restored(monkeypatch):
 
 @pytest.mark.parametrize("folder", ["cases", "set2/cases", "set3/cases", "set4/cases"])
 def test_every_benchmark_document_scrubs_clean(folder):
-    root = Path(__file__).parent.parent / "benchmark" / "claude_env" / folder
+    root = Path(__file__).parent.parent / "benchmark" / "unified_skills" / "sources" / "claude_env" / folder
     docs = sorted(root.glob("*.md"))
     if not docs:
         pytest.skip(f"no documents under {root}")

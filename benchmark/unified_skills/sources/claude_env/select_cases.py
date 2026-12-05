@@ -15,10 +15,10 @@ comes from documents that contain a fenced code block and 30% from those that
 do not -- a criterion that does not depend on skillc -- so the set exercises
 runtime requirements while keeping prose-only documents represented.
 
-    python benchmark/claude_env/select_cases.py --agents-root /path/to/clones
+    python benchmark/unified_skills/sources/claude_env/select_cases.py --agents-root /path/to/clones
     # a further, disjoint test set:
-    python benchmark/claude_env/select_cases.py --seed 20261004 --out benchmark/claude_env/set2 \
-        --exclude benchmark/claude_env/cases.json
+    python benchmark/unified_skills/sources/claude_env/select_cases.py --seed 20261004 --out benchmark/unified_skills/sources/claude_env/set2 \
+        --exclude benchmark/unified_skills/sources/claude_env/cases.json
 """
 from __future__ import annotations
 

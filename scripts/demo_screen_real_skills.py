@@ -109,11 +109,11 @@ def locate(case: dict, cache: Path, data_ref: str) -> tuple[bytes | None, dict]:
             tried.append("cache: no file entry in bundle")
     else:
         tried.append("cache: no bundle")
-    local = ROOT / "benchmark" / "real2" / "sources" / case["id"] / "SKILL.md"
+    local = ROOT / "benchmark" / "unified_skills" / "sources" / "real2" / "sources" / case["id"] / "SKILL.md"
     if local.is_file():
         raw = local.read_bytes()
         if _sha(raw) == case["sha256"]:
-            return raw, {"where": "benchmark/real2/sources"}
+            return raw, {"where": "benchmark/unified_skills/sources/real2/sources"}
         tried.append("real2: sha256 mismatch")
     origin = case.get("origin", "")
     if ":" in origin and re.fullmatch(r"[0-9a-f]{40}", origin.split(":", 1)[0]):
@@ -170,7 +170,7 @@ def earlier_truth(data_ref: str, cohort: list[dict]) -> dict[str, list[dict]]:
                              "truth_reason": lab.get("reason"), "skillc": maj,
                              "skillc_repeats": vs, "agree": _agree(lab["label"], maj)})
     # claude_env (Claude Code cloud session; annotated truth), joined by sha256
-    ce = ROOT / "benchmark" / "claude_env"
+    ce = ROOT / "benchmark" / "unified_skills" / "sources" / "claude_env"
     if (ce / "cases.json").is_file():
         res = {r["case"]: r for r in json.loads((ce / "results" / "skillc.json").read_text(
             encoding="utf-8"))}

@@ -295,7 +295,7 @@ unscored smoke sample used 2 (5,605 / 4,224 / 1,988).
 
 ## Microsoft Scout
 
-**Input.** The 70 `kind: skill` entries of `benchmark/claude_env/set2/cases.json`, each file
+**Input.** The 70 `kind: skill` entries of `benchmark/unified_skills/sources/claude_env/set2/cases.json`, each file
 `set2/cases/<case>.md` in full. The runtime is `scout-desktop`, and the method is P2g with 1
 sample, one retry and one guarded repair. There is no truth for this runtime, so no accuracy
 is claimed.

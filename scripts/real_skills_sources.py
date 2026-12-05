@@ -15,7 +15,7 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from benchmark.real2.select_real2 import REFS  # noqa: E402
+from benchmark.unified_skills.sources.real2.select_real2 import REFS  # noqa: E402
 
 HISTORICAL = (
     "runs/20260928_i2l/jb",
@@ -106,15 +106,15 @@ def freeze(ref: str, destination: Path) -> None:
             previous = chosen.setdefault(sid, source)
             if previous["sha256"] != source["sha256"] and source not in alternatives:
                 alternatives.append(source)
-    newer = json.loads((ROOT / "benchmark" / "real2" / "cases.json").read_text(
+    newer = json.loads((ROOT / "benchmark" / "unified_skills" / "sources" / "real2" / "cases.json").read_text(
         encoding="utf-8"))["cases"]
     for source in newer:
         sid = source["id"]
         if sid in chosen:
             raise ValueError(f"Newer input unexpectedly reuses source identifier: {sid}")
-        raw = (ROOT / "benchmark" / "real2" / "sources" / sid / "SKILL.md").read_bytes()
+        raw = (ROOT / "benchmark" / "unified_skills" / "sources" / "real2" / "sources" / sid / "SKILL.md").read_bytes()
         chosen[sid] = choose_source([source], raw)
-        chosen[sid]["origin"] = "benchmark/real2/cases.json"
+        chosen[sid]["origin"] = "benchmark/real2/cases.json"   # the path recorded in the frozen manifests
     if len(chosen) != 719 or len({s["sha256"] for s in chosen.values()}) != 719:
         raise ValueError("The agreed cohort must contain 719 IDs and distinct texts")
     result = {

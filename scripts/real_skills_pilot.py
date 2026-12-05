@@ -199,7 +199,7 @@ def freeze(run: Path, cache: Path) -> None:
     sources = {c["id"]: c for c in cohort["cases"]}
     commit = subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    original = public_file(commit, "benchmark/real2/select_real2.py")
+    original = public_file(commit, "benchmark/real2/select_real2.py")  # the path at that pinned commit
     module = ast.parse(original)
     node = next(n for n in module.body if isinstance(n, ast.FunctionDef) and n.name == "masked")
     excerpt = ast.get_source_segment(original.decode(), node)

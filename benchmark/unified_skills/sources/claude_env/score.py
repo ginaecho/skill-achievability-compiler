@@ -1,6 +1,6 @@
 """Score skillc's verdicts against the blind, execution-verified ground truth.
 
-    python benchmark/claude_env/score.py [--set DIR] [--results FILE]
+    python benchmark/unified_skills/sources/claude_env/score.py [--set DIR] [--results FILE]
 """
 from __future__ import annotations
 

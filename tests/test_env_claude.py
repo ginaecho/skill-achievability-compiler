@@ -216,7 +216,7 @@ def test_cli_intent_and_reach(tmp_path, env, capsys):
 
 
 # --------------------------------------------------------------------------
-# Fixes found by the first evaluation (benchmark/claude_env/REPORT.md)
+# Fixes found by the first evaluation (benchmark/unified_skills/sources/claude_env/REPORT.md)
 # --------------------------------------------------------------------------
 
 INSTALL_TABLE = textwrap.dedent("""\

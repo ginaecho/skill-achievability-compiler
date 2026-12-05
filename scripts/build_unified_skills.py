@@ -3,7 +3,7 @@
 one runtime, and for every skill the same kinds of case.
 
 Sources, both already in this repository:
-  * `benchmark/claude_env/set3` and `set4`: 200 files with an annotated verdict for the
+  * `benchmark/unified_skills/sources/claude_env/set3` and `set4`: 200 files with an annotated verdict for the
     file on its own against the `claude-code-cloud` runtime;
   * the 21 skills of the real-skill tasks (`runs/20261106_real_skills`), 5 of which are
     also among the 200.
@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 OUT = ROOT / "benchmark" / "unified_skills"
-ENV = ROOT / "benchmark" / "claude_env"
+ENV = ROOT / "benchmark" / "unified_skills" / "sources" / "claude_env"
 KINDS = ("network", "credential", "host-tool", "platform", "hardware", "connector", "other")
 
 

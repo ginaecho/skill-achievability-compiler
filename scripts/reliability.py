@@ -15,7 +15,7 @@
                      judge-prep and judge-score read frozen.json["experiment"] and
                      dispatch to the set3 code at the end of this file
 
-  prepare --set benchmark/claude_env/set4 --out OUT   PLAN.md Addendum E (arms P2g+,
+  prepare --set benchmark/unified_skills/sources/claude_env/set4 --out OUT   PLAN.md Addendum E (arms P2g+,
                      P2g++, Rllm, Rdet, Rdet2, D; unions U1 = P2g+ ∪ Rdet and
                      U2 = P2g++ ∪ Rdet2 ∪ Rllm derived by score); --arm / --samples
                      restrict a development run; run --dry-run lists pending jobs
@@ -62,7 +62,7 @@ from skillc.frontend.providers import extract_json_object, metered  # noqa: E402
 from skillc.frontend.runtime import bind_runtime, load_runtime, repair_violations  # noqa: E402
 from skillc.pack import PackError, validate_pack  # noqa: E402
 
-SET2 = ROOT / "benchmark" / "claude_env" / "set2"
+SET2 = ROOT / "benchmark" / "unified_skills" / "sources" / "claude_env" / "set2"
 RUNTIME = "claude-code-cloud"
 MANIFEST = ROOT / "src" / "skillc" / "data" / "runtimes" / f"{RUNTIME}.json"
 GPT, DS = "gpt-5.4", "DeepSeek-V4-Pro"
@@ -176,7 +176,7 @@ def prepare(out: Path) -> None:
     write_json(out / "frozen.json", {
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "plan": "runs/20261015_review_response/PLAN.md#experiment-r",
-        "set": "benchmark/claude_env/set2", "seed": meta["seed"],
+        "set": "benchmark/unified_skills/sources/claude_env/set2", "seed": meta["seed"],
         "runtime": RUNTIME, "runtime_sha256": sha(MANIFEST.read_bytes()),
         "arms": {a: {"kind": k, "model": m, "samples": n} for a, (k, m, n) in ARMS.items()},
         "bind": {"prune": False, "library": None, "software": False},
@@ -902,7 +902,7 @@ def judge_score(out: Path) -> None:
 # other commands read frozen.json["experiment"] and dispatch here.  Nothing above this
 # line changes behaviour for an experiment-R directory.
 
-SET3 = ROOT / "benchmark" / "claude_env" / "set3"
+SET3 = ROOT / "benchmark" / "unified_skills" / "sources" / "claude_env" / "set3"
 # arm -> (kind, model, samples, CE prompt version, located-error retries)
 ARMS3 = {"P2g": ("ce", GPT, 3, "p2g", 1), "P2g+": ("ce", GPT, 3, "p2g+", 2),
          "D": ("direct", GPT, 1, None, 0), "Rdet": ("rdet", None, 1, None, 0)}
@@ -945,7 +945,7 @@ def prepare3(out: Path) -> None:
             if kind == "rdet":
                 jobs.append({"case": c["case"], "arm": arm, "model": None, "sample": 0,
                              "round": 1, "kind": "rdet",
-                             "input": f"benchmark/claude_env/set3/cases/{c['case']}.md",
+                             "input": f"benchmark/unified_skills/sources/claude_env/set3/cases/{c['case']}.md",
                              "input_sha256": h,
                              "output": f"outputs/{arm}/{c['case']}__s0.json"})
                 continue
@@ -963,7 +963,7 @@ def prepare3(out: Path) -> None:
         "experiment": "set3",
         "plan": "runs/20261015_review_response/PLAN.md Addendum C (arms, C1..C3), Addendum B "
                 "(F-a..F-f, B1..B3), amendments F-f and F-h",
-        "set": "benchmark/claude_env/set3", "seed": meta["seed"],
+        "set": "benchmark/unified_skills/sources/claude_env/set3", "seed": meta["seed"],
         "runtime": RUNTIME, "runtime_sha256": sha(MANIFEST.read_bytes()),
         "arms": {a: {"kind": k, "model": m, "samples": n, "prompt_version": v,
                      "located_error_retries": r,
@@ -1678,7 +1678,7 @@ def _set_dir(name: str) -> Path:
     p = Path(name)
     if not p.is_absolute():
         p = ROOT / p if (ROOT / p).exists() or "/" in name or "\\" in name \
-            else ROOT / "benchmark" / "claude_env" / name
+            else ROOT / "benchmark" / "unified_skills" / "sources" / "claude_env" / name
     return p
 
 
@@ -2327,7 +2327,7 @@ def main() -> None:
     pr.add_argument("--out", type=Path, dest="out_opt")
     pr.add_argument("--set", default="set2",
                     help="set2: experiment R (default); set3: PLAN.md Addendum C; any other "
-                         "set directory (e.g. benchmark/claude_env/set4): PLAN.md Addendum E")
+                         "set directory (e.g. benchmark/unified_skills/sources/claude_env/set4): PLAN.md Addendum E")
     e_options(pr)
     fu = sub.add_parser("full", help="Addendum E: prepare (if needed), run and score")
     fu.add_argument("out", type=Path, nargs="?")

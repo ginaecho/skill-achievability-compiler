@@ -8,7 +8,7 @@ observations.
   python scripts/measure_cost.py run     runs/20261015_cost/v1 [--only c001,c004] [--arm ungated|gated]
   python scripts/measure_cost.py score   runs/20261015_cost/v1
 
-Set: the 31 BLOCKED documents of benchmark/claude_env/set2 and 31 ACHIEVABLE ones
+Set: the 31 BLOCKED documents of benchmark/unified_skills/sources/claude_env/set2 and 31 ACHIEVABLE ones
 taken in sha256("cost:"+case) order.
 
 Arm (a) ungated: gpt-5.4 is asked to carry out the document's task in the
@@ -57,7 +57,7 @@ from skillc.frontend.runtime import bind_runtime, load_runtime  # noqa: E402
 from skillc.pack import PackError  # noqa: E402
 from skillc.tokens import FAILURE_PROFILES, economics  # noqa: E402
 
-SET2 = ROOT / "benchmark" / "claude_env" / "set2"
+SET2 = ROOT / "benchmark" / "unified_skills" / "sources" / "claude_env" / "set2"
 RUNTIME_NAME = "claude-code-cloud"
 MODEL = "gpt-5.4"
 MAX_TURNS = 12
