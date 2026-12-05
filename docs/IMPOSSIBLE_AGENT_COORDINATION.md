@@ -1,5 +1,7 @@
 # Impossible Agent Coordination
 
+[Documentation index](README.md)
+
 `skillc` does more than check whether a skill invokes available tools. It can
 statically validate goal reachability, guarded preconditions, numeric
 constraints, and interactions among a main agent and subagents.
@@ -8,6 +10,16 @@ The following skill declares every capability it needs. Its goal is reachable,
 but its coordination cannot be realized: one agent must react to a choice that
 it cannot observe. `skillc` reports this as a protocol rejection, not as an
 impossible goal (see [verdict coverage](VERDICT_COVERAGE.md)).
+
+## Contents
+
+- [Natural-language skill](#natural-language-skill)
+- [Why the declared interaction is rejected](#why-the-declared-interaction-is-rejected)
+- [Repair](#repair)
+- [Does compaction require an LLM?](#does-compaction-require-an-llm)
+- [Protocol cases in the benchmark corpus](#protocol-cases-in-the-benchmark-corpus)
+- [With and without `skillc`](#with-and-without-skillc)
+- [Decision boundary](#decision-boundary)
 
 ## Natural-language skill
 

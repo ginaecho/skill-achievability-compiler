@@ -1,5 +1,7 @@
 # Hosts end to end: compacted packs instead of authored ones
 
+[Documentation index](README.md)
+
 Experiment H of `runs/20261015_review_response/PLAN.md`. Before this run, every host result
 (Agent 365, the Agent Framework finance agent, Scout) was computed on packs we wrote by hand.
 Here gpt-5.4 (Azure AI Foundry `foundary-tzuc06`, deployment `gpt-5.4`) writes the packs from
@@ -9,6 +11,16 @@ counterexample-guided repair (`CE_REPAIR_PROMPT`) guarded by `repair_violations`
 compacted packs then go through the same offline checks as the authored ones. All prompts
 and replies are under `runs/20261015_hosts/<part>/`, with sha256s in `frozen.json`. We read
 two raw replies per part before the full run, and no prompt changed after that.
+
+## Contents
+
+- [Summary](#summary)
+- [Agent 365](#agent-365)
+- [Microsoft Agent Framework (finance hosted agent)](#microsoft-agent-framework-finance-hosted-agent)
+- [Microsoft Scout](#microsoft-scout)
+- [Cost](#cost)
+- [What this shows and what it does not](#what-this-shows-and-what-it-does-not)
+- [Reproduction](#reproduction)
 
 ## Summary
 

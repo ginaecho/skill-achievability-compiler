@@ -1,5 +1,7 @@
 # Pillar 3 primary-source review
 
+[Documentation index](../README.md)
+
 Research-only audit of `paper/skillachievability.tex` and the accompanying artifact, produced
 2026-08-26. Scope: (1) fit to the Pillar 3 themes, (2) verification of every bibliography entry
 marked `[verify]` against primary sources, (3) stress-testing the novelty and related-work claims
@@ -21,6 +23,16 @@ homepages, and direct download + text extraction of competitor PDFs. Search engi
 to *locate* sources; every claim below is anchored to a primary artifact.
 
 ---
+
+## Contents
+
+- [1. Fit to the Pillar 3 themes](#1-fit-to-the-pillar-3-themes)
+- [2. Bibliography entries marked `[verify]`](#2-bibliography-entries-marked-verify)
+- [3. Novelty stress test — the material finding](#3-novelty-stress-test--the-material-finding)
+- [4. Artifact and evidence accuracy (reproduced locally)](#4-artifact-and-evidence-accuracy-reproduced-locally)
+- [5. Overclaims, ranked by reviewer risk](#5-overclaims-ranked-by-reviewer-risk)
+- [6. Prioritised recommendations](#6-prioritised-recommendations)
+- [7. Gaps, uncertainties, and unverified items](#7-gaps-uncertainties-and-unverified-items)
 
 ## 1. Fit to the Pillar 3 themes
 

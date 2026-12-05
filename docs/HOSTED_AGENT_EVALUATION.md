@@ -1,11 +1,24 @@
 # Does skillc help hosted multi-agent deployments? An evaluation plan
 
+[Documentation index](README.md)
+
 **Status:** plan, 2026-10-07. Companion to `docs/HOSTED_AGENT.md` and
 `docs/HOSTED_AGENT_IMPLEMENTATION_PLAN.md`. The question is not "does
 skillc run" but "what goes better, by how much, against what people would
 otherwise do". That needs a comparison with controls, on outcomes the
 operator cares about, with enough repetitions to separate signal from model
 noise.
+
+## Contents
+
+- [1. The claims, each with the comparison that can falsify it](#1-the-claims-each-with-the-comparison-that-can-falsify-it)
+- [2. Datasets (cases)](#2-datasets-cases)
+- [3. Arms (what we compare against)](#3-arms-what-we-compare-against)
+- [4. Metrics, collected from traces, not from the agents' own claims](#4-metrics-collected-from-traces-not-from-the-agents-own-claims)
+- [5. Statistics](#5-statistics)
+- [6. Stages](#6-stages)
+- [7. Threats to validity, and what we do about them](#7-threats-to-validity-and-what-we-do-about-them)
+- [8. What "useful" would look like in one table](#8-what-useful-would-look-like-in-one-table)
 
 ## 1. The claims, each with the comparison that can falsify it
 

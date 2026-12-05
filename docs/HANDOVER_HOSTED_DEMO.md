@@ -1,5 +1,7 @@
 # Handover: the question demo with a real model, and a web URL for it
 
+[Documentation index](README.md)
+
 Written 2026-12-02 by the agent that worked in a cloud session, for the agent that continues on
 the owner's Windows laptop. Branch: `claude/gifted-albattani-a2wu26`. Read `CLAUDE.md` first; its
 two rules (no URL in any model prompt, test only in a sandbox) apply to everything below.
@@ -16,6 +18,14 @@ two rules (no URL in any model prompt, test only in a sandbox) apply to everythi
 > unchanged (`SKILLC_DEMO_REAL_RUNS=1`, `SKILLC_ALLOW_MODEL_CALLS=1`, `AZURE_OPENAI_ENDPOINT`).
 > Sections 2.2, 3 and 4 below describe the earlier question act and are kept as history; the
 > steps that record or check the demo's questions no longer apply.
+
+## Contents
+
+- [1. What the owner wants](#1-what-the-owner-wants)
+- [2. What has been done (all pushed)](#2-what-has-been-done-all-pushed)
+- [3. What to do next](#3-what-to-do-next)
+- [4. Open questions for the owner](#4-open-questions-for-the-owner)
+- [5. Where things are](#5-where-things-are)
 
 ## 1. What the owner wants
 

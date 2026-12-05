@@ -1,11 +1,25 @@
 # SkillC knowledge graph: from words to guarded actions
 
+[Documentation index](README.md)
+
 Source baseline: `dd157dbd`, synchronized with the local prompt refactor on 28 October 2026.
 Open [the interactive HTML guide](KNOWLEDGE_GRAPH.html) for a directed graph
 with clickable, line-numbered Python source panels, concrete user intents,
 LLM CE/JSON compaction and the searchable module directory. It works offline
 without installing anything. The embedded source excerpts are exact for this
 snapshot; the illustrative model reply is stubbed, not a live-model recording.
+
+## Contents
+
+- [1. User intents: what the person actually asks](#1-user-intents-what-the-person-actually-asks)
+- [2. Knowledge graph](#2-knowledge-graph)
+- [3. How natural language becomes logic blocks](#3-how-natural-language-becomes-logic-blocks)
+- [4. Worked example: draft, approve, send](#4-worked-example-draft-approve-send)
+- [5. What the checker really decides](#5-what-the-checker-really-decides)
+- [6. From a checked plan to a protected action](#6-from-a-checked-plan-to-a-protected-action)
+- [7. Code directory: every Python module in `src/skillc`](#7-code-directory-every-python-module-in-srcskillc)
+- [8. Applications: reuse the core, deepen the contracts](#8-applications-reuse-the-core-deepen-the-contracts)
+- [9. Where to change what](#9-where-to-change-what)
 
 ## 1. User intents: what the person actually asks
 

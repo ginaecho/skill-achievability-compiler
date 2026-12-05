@@ -1,5 +1,19 @@
 # 🛑 Before Any Execution Token Is Wasted
 
+[Documentation index](../README.md)
+
+## Contents
+
+- [🚨 Why agents need a compiler](#-why-agents-need-a-compiler)
+- [🧭 Method at a glance](#-method-at-a-glance)
+- [🔍 What SkillC catches](#-what-skillc-catches)
+- [🛡️ Why the verdict is trustworthy](#-why-the-verdict-is-trustworthy)
+- [🧮 It is a theorem, not a prediction](#-it-is-a-theorem-not-a-prediction)
+- [📊 Measured impact](#-measured-impact)
+- [🔌 Built to go anywhere](#-built-to-go-anywhere)
+- [🏗️ Project architecture](#-project-architecture)
+- [🎯 In one line](#-in-one-line)
+
 ### ⚙️ SkillC is the achievability compiler for agent skills
 
 AI agents burn tokens pursuing goals they can never achieve. A tool is missing.

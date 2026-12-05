@@ -1,7 +1,25 @@
 # CE-input experiment: pre-registration
 
+[Documentation index](README.md)
+
 Written on 2026-11-30, before any model call for this experiment.
 Code: `scripts/ce_input.py`. Tests: `tests/test_ce_input.py`.
+
+## Contents
+
+- [Question](#question)
+- [Arms](#arms)
+- [Data, and why set2](#data-and-why-set2)
+- [Models and samples](#models-and-samples)
+- [Frozen prompts](#frozen-prompts)
+- [Preservation check and judge](#preservation-check-and-judge)
+- [Metrics](#metrics)
+- [Paired tests](#paired-tests)
+- [Hypotheses](#hypotheses)
+- [What counts as no effect](#what-counts-as-no-effect)
+- [Cost estimate](#cost-estimate)
+- [Threats to validity](#threats-to-validity)
+- [Amendment 1 (2026-11-30, before any scored result)](#amendment-1-2026-11-30-before-any-scored-result)
 
 ## Question
 

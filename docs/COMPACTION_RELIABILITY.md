@@ -1,9 +1,26 @@
 # Compaction reliability and baselines (experiment R)
 
+[Documentation index](README.md)
+
 Plan: `runs/20261015_review_response/PLAN.md` "Experiment R", written before any model call.
 Run: `runs/20261015_reliability/`; every number is in its `metrics.json`, rows in `results.json`.
 The set3 validation of the compaction fixes (P2g against P2g+, Rdet, P2g+ ∪ Rdet, D) is in the
 section "set3: P2g against P2g+" below; its run is `runs/20261015_set3/`.
+
+## Contents
+
+- [Question](#question)
+- [Set](#set)
+- [Runtime](#runtime)
+- [Arms](#arms)
+- [Results](#results)
+- [Pre-registered criteria](#pre-registered-criteria)
+- [What the numbers say](#what-the-numbers-say)
+- [What they do not say](#what-they-do-not-say)
+- [Caveats](#caveats)
+- [Fidelity (blind judge, R5)](#fidelity-blind-judge-r5)
+- [set3: P2g against P2g+](#set3-p2g-against-p2g)
+- [Reproduce](#reproduce)
 
 ## Question
 

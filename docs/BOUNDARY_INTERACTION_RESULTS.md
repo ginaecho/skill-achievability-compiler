@@ -1,9 +1,22 @@
 # Boundary and interaction benchmark: results
 
+[Documentation index](README.md)
+
 Run finished 2026-12-01. Plan (written before the run):
 `docs/BOUNDARY_INTERACTION_PLAN.md`. Raw report:
 `runs/20261130_boundary_interaction/REPORT.md`. Script: `scripts/bi_benchmark.py`.
 Cases: `benchmark/boundary_interaction/`.
+
+## Contents
+
+- [The question](#the-question)
+- [The answer](#the-answer)
+- [How to read the numbers](#how-to-read-the-numbers)
+- [The unchanged documents (reference)](#the-unchanged-documents-reference)
+- [The 13 tests](#the-13-tests)
+- [What the results mean](#what-the-results-mean)
+- [Cost](#cost)
+- [Limits](#limits)
 
 ## The question
 

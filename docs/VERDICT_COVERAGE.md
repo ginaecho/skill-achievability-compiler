@@ -1,5 +1,7 @@
 # Verdict coverage
 
+[Documentation index](README.md)
+
 A `skillc` verdict reports two separate results:
 
 - **Goal reachability**: the `verdict` label (`ACHIEVABLE`, `IMPOSSIBLE` or
@@ -10,6 +12,16 @@ A `skillc` verdict reports two separate results:
 The checker never turns a protocol rejection into `IMPOSSIBLE`. Each verdict
 names the formal result behind it: `coverage` for the goal and
 `protocol_coverage` for typing. This page says what those tags mean.
+
+## Contents
+
+- [Which result covers which verdict](#which-result-covers-which-verdict)
+- [Refutations by the requirement reader](#refutations-by-the-requirement-reader)
+- [A missing tool on a branch the goal does not need](#a-missing-tool-on-a-branch-the-goal-does-not-need)
+- [Why a protocol rejection is not a goal refutation](#why-a-protocol-rejection-is-not-a-goal-refutation)
+- [What a deployment gate should use](#what-a-deployment-gate-should-use)
+- [Verdict schema v2](#verdict-schema-v2)
+- [Corpus labels](#corpus-labels)
 
 ## Which result covers which verdict
 

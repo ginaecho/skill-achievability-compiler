@@ -1,5 +1,7 @@
 # The hosted-agent watcher: self-probe at start, re-probe on a timer, gate on the merge
 
+[Documentation index](README.md)
+
 **Status:** WP6 of `docs/HOSTED_AGENT_IMPLEMENTATION_PLAN.md`, branch `gc/hosted_agent`.
 Code: `src/skillc/env/selfprobe.py` (the data-plane probe, `merge_hosted`,
 `hosted_probe_factory`), `src/skillc/env/watch.py` (unchanged: `watch_once`
@@ -16,6 +18,13 @@ Only the sandbox can observe the data plane, and only the platform can grant
 the control plane. The watcher keeps both halves fresh and the gate judges the
 merge. Nothing here calls a model, and nothing contacts a host, program or
 module the caller did not name.
+
+## Contents
+
+- [1. The self-probe at container start](#1-the-self-probe-at-container-start)
+- [2. `env watch --once` on a timer: an Azure Container Apps Job](#2-env-watch---once-on-a-timer-an-azure-container-apps-job)
+- [3. From two halves to one `skillc gate --env`](#3-from-two-halves-to-one-skillc-gate---env)
+- [4. What stays assumed](#4-what-stays-assumed)
 
 ## 1. The self-probe at container start
 

@@ -1,6 +1,15 @@
 # Agent 365: ten source-backed cases and SkillC improvements
 
+[Documentation index](README.md)
+
 Date: **2026-10-13**. Branch: `gc/A365`.
+
+## Contents
+
+- [Delivered](#delivered)
+- [What was fixed](#what-was-fixed)
+- [Observed results](#observed-results)
+- [What SkillC can and cannot establish](#what-skillc-can-and-cannot-establish)
 
 ## Delivered
 

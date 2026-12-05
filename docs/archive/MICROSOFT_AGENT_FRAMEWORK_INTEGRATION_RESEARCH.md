@@ -1,6 +1,17 @@
 # Microsoft Agent Framework Integration Research (for SkillC proposal)
 
+[Documentation index](../README.md)
+
 > Status: **PROPOSAL ONLY**. SkillC (`check(pack, scope='goal')` → `Verdict{label, pack_digest, reason, decision_scope, refutation_scope, witness, deferred_obligations}`, and the narrower `plan_contract`) is **not implemented or tested against Microsoft Agent Framework in the inspected SkillC repository**. A separate parent-side audit of the repository found only an integration-opportunity note at `docs/HACKATHON_INTRODUCTION.md:259-264`; no `agent_framework` imports, middleware classes, or workflow code exist in the codebase today. This document records verified Agent Framework (Python) documentation/source-code capabilities and proposes — but does not claim to have built or tested — integration points. Sources are restricted to `learn.microsoft.com` and `github.com/microsoft/agent-framework`.
+
+## Contents
+
+- [Summary](#summary)
+- [Verified API Surfaces](#verified-api-surfaces)
+- [Failure-Policy Matrix](#failure-policy-matrix)
+- [Proposed Integration Flow](#proposed-integration-flow)
+- [Explicit Gaps / What Agent Framework Does NOT Provide](#explicit-gaps--what-agent-framework-does-not-provide)
+- [Source List](#source-list)
 
 ## Summary
 

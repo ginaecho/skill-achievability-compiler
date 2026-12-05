@@ -1,10 +1,20 @@
 # Decision-1 on the compaction layer (PLAN.md Addendum D)
 
+[Documentation index](README.md)
+
 Run directory: `runs/20261015_decision1/` (prompts, outputs, `frozen.json`, `metrics.json`,
 `filter_units.json`, `run.log`). Script: `scripts/decision1.py` (`judge`, `verdict`,
 `filter`, `score`). Client: `skillc.frontend.providers.decision()`, tested in
 `tests/test_decision_provider.py`. Pre-registration: `runs/20261015_review_response/PLAN.md`,
 Addendum D (its sha256 is in `frozen.json` and `metrics.json`).
+
+## Contents
+
+- [What the model is](#what-the-model-is)
+- [X1: Decision-1 as fidelity judge](#x1-decision-1-as-fidelity-judge)
+- [X2: Decision-1 as direct verdict (arm D-dec)](#x2-decision-1-as-direct-verdict-arm-d-dec)
+- [X3: hardness filter on set3 refutations (exploratory)](#x3-hardness-filter-on-set3-refutations-exploratory)
+- [Criteria summary](#criteria-summary)
 
 ## What the model is
 

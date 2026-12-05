@@ -1,6 +1,16 @@
 # Before Any Execution Token Is Wasted
 
+[Documentation index](../README.md)
+
 A little proof. A smarter start.
+
+## Contents
+
+- [🚨 Why agents need a compiler](#-why-agents-need-a-compiler)
+- [🔍 What SkillC catches](#-what-skillc-catches)
+- [🛡️ Why the verdict is trustworthy](#-why-the-verdict-is-trustworthy)
+- [📊 Measured impact](#-measured-impact)
+- [🔌 Built to go anywhere](#-built-to-go-anywhere)
 
 ### ⚙️ SkillC is the achievability compiler for agent skills
 

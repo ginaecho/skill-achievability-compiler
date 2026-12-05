@@ -1,5 +1,7 @@
 # P2g: runtime-bound CE compaction with a guarded repair
 
+[Documentation index](README.md)
+
 > **Data:** the experiment data this document cites (`runs/`, `benchmark/`) is kept on the
 > branch [`gc/data_train_test`](https://github.com/ginaecho/skill-achievability-compiler/tree/gc/data_train_test),
 > not on `main`. Check out that branch to reproduce the numbers or run the experiment scripts.
@@ -8,6 +10,12 @@ P2g is the recommended way to decide whether a real skill is ACHIEVABLE or
 IMPOSSIBLE in a given runtime. The model writes the skill as
 [Controlled English](CONTROLLED_ENGLISH.md). The binding to the runtime is
 deterministic, and so is the check.
+
+## Contents
+
+- [Method](#method)
+- [Results on three independent test sets](#results-on-three-independent-test-sets)
+- [What P2g still gets wrong](#what-p2g-still-gets-wrong)
 
 ## Method
 

@@ -1,9 +1,19 @@
 # SkillC in Microsoft Scout: parity with the Agent 365 adapter
 
+[Documentation index](README.md)
+
 Date: **2026-10-13**. The Scout integration (`skillc monitor mcp`, served as MCP tools)
 now offers the runtime capabilities added for Agent 365 workflows
 ([A365 security](AGENT365_SECURITY.md)). Both share the same monitor core and the
 same `skillc.security.ApprovalGate`; only the adapter differs.
+
+## Contents
+
+- [Summary](#summary)
+  - [Why Scout is weaker than A365](#why-scout-is-weaker-than-a365)
+- [Capability matrix](#capability-matrix)
+- [Enforcement differences (important)](#enforcement-differences-important)
+- [Install and configure](#install-and-configure)
 
 ## Summary
 

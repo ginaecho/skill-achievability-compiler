@@ -1,5 +1,7 @@
 # Building digital twin: what can a verifier establish? (`skillc twin`)
 
+[Documentation index](README.md)
+
 A DEIM verifier, such as a set-point verifier or a schedule-update verifier, needs
 evidence from the building graph before it can judge an operational change.
 `skillc twin` reads an uploaded building graph and decides, for each target, whether
@@ -19,6 +21,14 @@ $ skillc twin check building.trig --scenario setpoint --json    # skillc.twin/1
 
 Exit codes: `0` every target is achievable from the graph; `3` achievable, but only
 with evidence declared by `--source`; `1` at least one target is impossible; `2` error.
+
+## Contents
+
+- [No RDF file? A scribble, a description or a picture](#no-rdf-file-a-scribble-a-description-or-a-picture)
+- [Explore a graph, then paste a workflow](#explore-a-graph-then-paste-a-workflow)
+- [Adding a recognised need (for developers)](#adding-a-recognised-need-for-developers)
+- [How it decides](#how-it-decides)
+- [Limits](#limits)
 
 ## No RDF file? A scribble, a description or a picture
 

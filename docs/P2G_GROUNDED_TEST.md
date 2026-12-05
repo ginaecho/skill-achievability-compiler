@@ -1,5 +1,7 @@
 # P2g-grounded: an attempted improvement of P2g (negative result)
 
+[Documentation index](README.md)
+
 > **Data:** the experiment data this document cites (`runs/`, `benchmark/`) is kept on the
 > branch [`gc/data_train_test`](https://github.com/ginaecho/skill-achievability-compiler/tree/gc/data_train_test),
 > not on `main`. Check out that branch to reproduce the numbers or run the experiment scripts.
@@ -10,6 +12,14 @@
   - The plan was committed in 6a41b68, before any compaction on the test set.
 - **Data:** `runs/20261001_gr/`.
 - **Scoring:** `python scripts/score_div.py --base runs/20261001_gr runs/20261001_gr/gr_ce_rt runs/20261001_gr/gr_ce_gr`
+
+## Contents
+
+- [What was changed](#what-was-changed)
+- [Development result (div, 170 pairs; in-sample for the design)](#development-result-div-170-pairs-in-sample-for-the-design)
+- [Fresh blind test (120 new pairs)](#fresh-blind-test-120-new-pairs)
+- [Lessons](#lessons)
+- [Caveats](#caveats)
 
 ## What was changed
 
