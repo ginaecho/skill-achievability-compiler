@@ -223,7 +223,7 @@ def skill_bytes(case: dict) -> tuple[bytes, dict]:
     else the git object the manifest names as its origin (read with `git show`, locally)."""
     src = case["skill_source"]
     want = src["sha256"]
-    copy = ROOT / "benchmark" / "unified_skills" / "sources" / "skill_packages" / "sources" / case["id"] / "SKILL.md"
+    copy = ROOT / "benchmark" / "unified_skills" / "skills" / case["id"] / "SKILL.md"
     if copy.is_file() and digest(copy.read_bytes()) == want:
         return copy.read_bytes(), recorded(copy, "")
     commit, _, path = str(src.get("origin", "")).partition(":")

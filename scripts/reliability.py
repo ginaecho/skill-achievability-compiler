@@ -15,7 +15,7 @@
                      judge-prep and judge-score read frozen.json["experiment"] and
                      dispatch to the set3 code at the end of this file
 
-  prepare --set benchmark/unified_skills/sources/cloud_session_documents/set4 --out OUT   PLAN.md Addendum E (arms P2g+,
+  prepare --set benchmark/unified_skills/history/cloud_session_documents/set4 --out OUT   PLAN.md Addendum E (arms P2g+,
                      P2g++, Rllm, Rdet, Rdet2, D; unions U1 = P2g+ ∪ Rdet and
                      U2 = P2g++ ∪ Rdet2 ∪ Rllm derived by score); --arm / --samples
                      restrict a development run; run --dry-run lists pending jobs
@@ -49,6 +49,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+from skill_documents import document  # noqa: E402
 
 from skillc import check  # noqa: E402
 from skillc.baselines import invoked_tools, planner_only, tool_lint  # noqa: E402
@@ -62,7 +64,7 @@ from skillc.frontend.providers import extract_json_object, metered  # noqa: E402
 from skillc.frontend.runtime import bind_runtime, load_runtime, repair_violations  # noqa: E402
 from skillc.pack import PackError, validate_pack  # noqa: E402
 
-SET2 = ROOT / "benchmark" / "unified_skills" / "sources" / "cloud_session_documents" / "set2"
+SET2 = ROOT / "benchmark" / "unified_skills" / "history" / "cloud_session_documents" / "set2"
 RUNTIME = "claude-code-cloud"
 MANIFEST = ROOT / "src" / "skillc" / "data" / "runtimes" / f"{RUNTIME}.json"
 GPT, DS = "gpt-5.4", "DeepSeek-V4-Pro"
@@ -156,8 +158,8 @@ def prepare(out: Path) -> None:
     meta = read_json(SET2 / "cases.json")
     cases, jobs = [], []
     for c in meta["cases"]:
-        text = (SET2 / "cases" / f"{c['case']}.md").read_text(encoding="utf-8")
-        h = sha((SET2 / "cases" / f"{c['case']}.md").read_bytes())
+        text = document(SET2, c['case']).read_text(encoding="utf-8")
+        h = sha(document(SET2, c['case']).read_bytes())
         if h != c["sha256"]:
             raise ValueError(f"{c['case']}: text sha256 {h} != cases.json {c['sha256']}")
         cases.append({"case": c["case"], "id": c["id"], "kind": c["kind"],
@@ -176,7 +178,7 @@ def prepare(out: Path) -> None:
     write_json(out / "frozen.json", {
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "plan": "runs/20261015_review_response/PLAN.md#experiment-r",
-        "set": "benchmark/unified_skills/sources/cloud_session_documents/set2", "seed": meta["seed"],
+        "set": "benchmark/unified_skills/history/cloud_session_documents/set2", "seed": meta["seed"],
         "runtime": RUNTIME, "runtime_sha256": sha(MANIFEST.read_bytes()),
         "arms": {a: {"kind": k, "model": m, "samples": n} for a, (k, m, n) in ARMS.items()},
         "bind": {"prune": False, "library": None, "software": False},
@@ -840,7 +842,7 @@ def judge_prep(out: Path) -> None:
         ce = render_ce(d["pre_binding"], d["bindings"], d.get("live_goal"))
         write_json(jd / "items" / f"{c['case']}.json", {
             "case": c["case"], "kind": c["kind"],
-            "source_text": (SET2 / "cases" / f"{c['case']}.md").read_text(encoding="utf-8"),
+            "source_text": document(SET2, c['case']).read_text(encoding="utf-8"),
             "ce": ce,
             "runtime": {"name": rt["name"], "description": rt["description"],
                         "tools": rt["tools"]},
@@ -902,7 +904,7 @@ def judge_score(out: Path) -> None:
 # other commands read frozen.json["experiment"] and dispatch here.  Nothing above this
 # line changes behaviour for an experiment-R directory.
 
-SET3 = ROOT / "benchmark" / "unified_skills" / "sources" / "cloud_session_documents" / "set3"
+SET3 = ROOT / "benchmark" / "unified_skills" / "history" / "cloud_session_documents" / "set3"
 # arm -> (kind, model, samples, CE prompt version, located-error retries)
 ARMS3 = {"P2g": ("ce", GPT, 3, "p2g", 1), "P2g+": ("ce", GPT, 3, "p2g+", 2),
          "D": ("direct", GPT, 1, None, 0), "Rdet": ("rdet", None, 1, None, 0)}
@@ -932,7 +934,7 @@ def prepare3(out: Path) -> None:
     meta = read_json(SET3 / "cases.json")
     cases, jobs = [], []
     for c in meta["cases"]:
-        src = SET3 / "cases" / f"{c['case']}.md"
+        src = document(SET3, c['case'])
         text, h = src.read_text(encoding="utf-8"), text_sha(src)
         if sha(text) != h:
             raise ValueError(f"{c['case']}: read_text() does not give the pinned bytes")
@@ -945,7 +947,7 @@ def prepare3(out: Path) -> None:
             if kind == "rdet":
                 jobs.append({"case": c["case"], "arm": arm, "model": None, "sample": 0,
                              "round": 1, "kind": "rdet",
-                             "input": f"benchmark/unified_skills/sources/cloud_session_documents/set3/cases/{c['case']}.md",
+                             "input": src.relative_to(ROOT).as_posix(),
                              "input_sha256": h,
                              "output": f"outputs/{arm}/{c['case']}__s0.json"})
                 continue
@@ -963,7 +965,7 @@ def prepare3(out: Path) -> None:
         "experiment": "set3",
         "plan": "runs/20261015_review_response/PLAN.md Addendum C (arms, C1..C3), Addendum B "
                 "(F-a..F-f, B1..B3), amendments F-f and F-h",
-        "set": "benchmark/unified_skills/sources/cloud_session_documents/set3", "seed": meta["seed"],
+        "set": "benchmark/unified_skills/history/cloud_session_documents/set3", "seed": meta["seed"],
         "runtime": RUNTIME, "runtime_sha256": sha(MANIFEST.read_bytes()),
         "arms": {a: {"kind": k, "model": m, "samples": n, "prompt_version": v,
                      "located_error_retries": r,
@@ -1577,7 +1579,7 @@ def judge_prep3(out: Path) -> None:
             d = read_json(out / "packs" / arm / f"{c}__s0.json")
             write_json(jd / "items" / f"{c}__{var}.json", {
                 "case": c, "kind": kinds[c],
-                "source_text": (SET3 / "cases" / f"{c}.md").read_text(encoding="utf-8"),
+                "source_text": document(SET3, c).read_text(encoding="utf-8"),
                 "ce": render_ce(d["pre_binding"], d["bindings"], d.get("live_goal")),
                 "runtime": {"name": rt.name, "description": rt.description,
                             "tools": rt.all_tools},
@@ -1678,7 +1680,7 @@ def _set_dir(name: str) -> Path:
     p = Path(name)
     if not p.is_absolute():
         p = ROOT / p if (ROOT / p).exists() or "/" in name or "\\" in name \
-            else ROOT / "benchmark" / "unified_skills" / "sources" / "cloud_session_documents" / name
+            else ROOT / "benchmark" / "unified_skills" / "history" / "cloud_session_documents" / name
     return p
 
 
@@ -1708,7 +1710,7 @@ def prepare4(out: Path, set_dir: Path, arms: list[str] | None = None,
         else str(set_dir)
     cases, jobs = [], []
     for c in meta["cases"]:
-        src = set_dir / "cases" / f"{c['case']}.md"
+        src = document(set_dir, c['case'])
         text, h = src.read_text(encoding="utf-8"), text_sha(src)
         if sha(text) != h:
             raise ValueError(f"{c['case']}: read_text() does not give the pinned bytes")
@@ -1721,7 +1723,9 @@ def prepare4(out: Path, set_dir: Path, arms: list[str] | None = None,
             if kind in ("rdet", "rdet2"):
                 jobs.append({"case": c["case"], "arm": arm, "model": None, "sample": 0,
                              "round": 1, "kind": kind,
-                             "input": f"{rel_set}/cases/{c['case']}.md", "input_sha256": h,
+                             "input": (src.relative_to(ROOT).as_posix() if src.is_relative_to(ROOT)
+                                       else f"{rel_set}/cases/{c['case']}.md"),
+                             "input_sha256": h,
                              "output": f"outputs/{arm}/{c['case']}__s0.json"})
                 continue
             if kind == "ce":
@@ -1981,7 +1985,7 @@ def score4(out: Path, truth_dir: Path | None = None) -> None:
              for c in frozen["cases"]}
     truth = {c: TRUTH_MAP[d["verdict"]] for c, d in tdocs.items()}
     kinds = {c["case"]: c["kind"] for c in frozen["cases"]}
-    texts = {c["case"]: (set_dir / "cases" / f"{c['case']}.md").read_text(encoding="utf-8")
+    texts = {c["case"]: document(set_dir, c['case']).read_text(encoding="utf-8")
              for c in frozen["cases"]}
     from skillc.frontend.reqllm import (evaluate_extraction, extraction_from_replies,
                                         invalid_evaluation)
@@ -2327,7 +2331,7 @@ def main() -> None:
     pr.add_argument("--out", type=Path, dest="out_opt")
     pr.add_argument("--set", default="set2",
                     help="set2: experiment R (default); set3: PLAN.md Addendum C; any other "
-                         "set directory (e.g. benchmark/unified_skills/sources/cloud_session_documents/set4): PLAN.md Addendum E")
+                         "set directory (e.g. benchmark/unified_skills/history/cloud_session_documents/set4): PLAN.md Addendum E")
     e_options(pr)
     fu = sub.add_parser("full", help="Addendum E: prepare (if needed), run and score")
     fu.add_argument("out", type=Path, nargs="?")

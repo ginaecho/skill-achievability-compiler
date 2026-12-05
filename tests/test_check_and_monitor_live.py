@@ -1566,9 +1566,14 @@ def test_the_case_files_are_the_harness_data(key):
     skill = (folder / "SKILL.md").read_bytes()
     assert skill == lv.skill_bytes(case)[0] == c["skill"]
     assert lv.digest(skill) == case["skill_source"]["sha256"]
-    copy = ROOT / "benchmark" / "unified_skills" / "sources" / "skill_packages" / "sources" / case["id"] / "SKILL.md"
-    if copy.is_file():
-        assert lv.digest(copy.read_bytes()) == lv.digest(skill)
+    copy = ROOT / "benchmark" / "unified_skills" / "skills" / case["id"] / "SKILL.md"
+    listed = ROOT / "benchmark" / "unified_skills" / "skills.json"
+    commits = {s["id"]: s["commit"] for s in json.loads(listed.read_text(encoding="utf-8"))["skills"]} \
+        if listed.is_file() else {}
+    # the benchmark keeps one version per skill; compare only when it is this commit.  A
+    # copy taken from a Windows checkout differs in line endings only.
+    if copy.is_file() and commits.get(case["id"]) == case["skill_source"].get("commit"):
+        assert copy.read_bytes().replace(b"\r\n", b"\n") == skill.replace(b"\r\n", b"\n")
     assert (folder / "request.txt").read_bytes() == case["task_request"].encode("utf-8")
     env = json.loads((folder / "environment.json").read_text(encoding="utf-8"))
     pilot, _ = lv.harness()

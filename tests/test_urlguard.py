@@ -112,15 +112,15 @@ def test_azure_request_body_carries_no_url_and_reply_is_restored(monkeypatch):
     assert text == "needs https://bad.example.net/a"
 
 
-@pytest.mark.parametrize("folder", ["cases", "set2/cases", "set3/cases", "set4/cases"])
-def test_every_benchmark_document_scrubs_clean(folder):
-    root = Path(__file__).parent.parent / "benchmark" / "unified_skills" / "sources" / "cloud_session_documents" / folder
-    docs = sorted(root.glob("*.md"))
+def test_every_benchmark_document_scrubs_clean():
+    """Every skill and agent file of the benchmark: `skills/<id>/SKILL.md` or `AGENT.md`."""
+    root = Path(__file__).parent.parent / "benchmark" / "unified_skills" / "skills"
+    docs = sorted(root.glob("*/SKILL.md")) + sorted(root.glob("*/AGENT.md"))
     if not docs:
         pytest.skip(f"no documents under {root}")
     for doc in docs:
         out, _ = scrub(doc.read_text(encoding="utf-8"))
-        assert not find_urls(out), doc.name
+        assert not find_urls(out), doc.parent.name
 
 
 def test_decorator_at_line_start_is_not_an_address_but_a_real_one_still_is():

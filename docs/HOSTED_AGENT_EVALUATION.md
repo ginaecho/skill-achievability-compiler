@@ -32,7 +32,7 @@ chosen for different shapes:
 | `clinical_enrollment` or `banking` | approval and separation-of-duty heavy | tests D1-style ownership properties under A2A identities |
 | `trade_settlement` or `travel_saga` | retry or compensation loop | tests the `loop` fragment and observations that revoke a plan mid-run |
 
-For C1 only, the 100-document `benchmark/unified_skills/sources/cloud_session_documents` corpus and the real-skill
+For C1 only, the 100-document `benchmark/unified_skills/history/cloud_session_documents` corpus and the real-skill
 rejection benchmark already in this repository add breadth for the gate's
 skill reading, but they are not hosted deployments.
 

@@ -8,7 +8,7 @@ observations.
   python scripts/measure_cost.py run     runs/20261015_cost/v1 [--only c001,c004] [--arm ungated|gated]
   python scripts/measure_cost.py score   runs/20261015_cost/v1
 
-Set: the 31 BLOCKED documents of benchmark/unified_skills/sources/cloud_session_documents/set2 and 31 ACHIEVABLE ones
+Set: the 31 BLOCKED documents of benchmark/unified_skills/history/cloud_session_documents/set2 and 31 ACHIEVABLE ones
 taken in sha256("cost:"+case) order.
 
 Arm (a) ungated: gpt-5.4 is asked to carry out the document's task in the
@@ -47,6 +47,8 @@ from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+from skill_documents import document  # noqa: E402
 
 from skillc import check  # noqa: E402
 from skillc.frontend import providers  # noqa: E402
@@ -57,7 +59,7 @@ from skillc.frontend.runtime import bind_runtime, load_runtime  # noqa: E402
 from skillc.pack import PackError  # noqa: E402
 from skillc.tokens import FAILURE_PROFILES, economics  # noqa: E402
 
-SET2 = ROOT / "benchmark" / "unified_skills" / "sources" / "cloud_session_documents" / "set2"
+SET2 = ROOT / "benchmark" / "unified_skills" / "history" / "cloud_session_documents" / "set2"
 RUNTIME_NAME = "claude-code-cloud"
 MODEL = "gpt-5.4"
 MAX_TURNS = 12
@@ -799,7 +801,7 @@ def load_set() -> list[dict]:
                         key=lambda c: sha("cost:" + c))[:len(blocked)]
     out = []
     for c in blocked + sorted(achievable):
-        text = (SET2 / "cases" / f"{c}.md").read_text(encoding="utf-8")
+        text = document(SET2, c).read_text(encoding="utf-8")
         out.append({"case": c, "meta": cases[c], "truth": truths[c], "text": text})
     return out
 

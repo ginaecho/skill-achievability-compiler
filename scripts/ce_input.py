@@ -39,13 +39,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+from skill_documents import document  # noqa: E402
 
 from scripts import reliability as R  # noqa: E402
 from skillc.frontend.urlguard import assert_clean, scrub  # noqa: E402
 
 EXPERIMENT = "ce-input"
 PLAN = "docs/CE_INPUT_PLAN.md"
-SET2 = ROOT / "benchmark" / "unified_skills" / "sources" / "cloud_session_documents" / "set2"
+SET2 = ROOT / "benchmark" / "unified_skills" / "history" / "cloud_session_documents" / "set2"
 INPUT_ARMS = ("P", "S", "Q")
 REWRITE_ARMS = ("S", "Q")
 REWRITE_MODEL = "gpt-5.4"
@@ -165,7 +167,7 @@ def prepare(out: Path, set_dir: Path = SET2, limit: int | None = None,
     entries = meta["cases"][:limit] if limit else meta["cases"]
     cases, jobs = [], []
     for c in entries:
-        src = set_dir / "cases" / f"{c['case']}.md"
+        src = document(set_dir, c['case'])
         text = lf(src.read_bytes().decode("utf-8"))
         h = write_text_lf(out / "sets" / "P" / "cases" / f"{c['case']}.md", text)
         if h != c["sha256"]:

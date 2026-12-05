@@ -54,7 +54,7 @@ from skillc.frontend.urlguard import (EMAIL_RE, HOST_RE, URL_RE, assert_clean,  
                                       find_urls, scrub)
 
 RUN = ROOT / "runs" / "20261031_real2"
-SRC = ROOT / "benchmark" / "unified_skills" / "sources" / "skill_packages" / "sources"
+SRC = ROOT / "benchmark" / "unified_skills" / "skills"
 SEED = 20261031
 BATCH = 50
 REPEATS = (1, 2, 3)
@@ -68,7 +68,7 @@ VERDICTS = ("ACHIEVABLE", "IMPOSSIBLE")
 
 
 def cases() -> list[dict]:
-    return json.loads((ROOT / "benchmark/unified_skills/sources/skill_packages/cases.json").read_text())["cases"]
+    return json.loads((ROOT / "benchmark/unified_skills/history/skill_packages/cases.json").read_text())["cases"]
 
 
 # ------------------------------------------------------------- executor copies

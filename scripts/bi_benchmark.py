@@ -1,7 +1,7 @@
 """Boundary and interaction benchmark (docs/BOUNDARY_INTERACTION_PLAN.md).
 
   build [--seed 20261130] [--out DIR]
-        Read benchmark/unified_skills/sources/cloud_session_documents/set2 (cases + truth) and the claude-code-cloud
+        Read benchmark/unified_skills/history/cloud_session_documents/set2 (cases + truth) and the claude-code-cloud
         manifest; write DIR (default benchmark/boundary_interaction): cases/<id>.md,
         manifests/<name>.json, cases.json and README.md.  Deterministic for a seed.
         No model call.  This is the only step that reads truth files.
@@ -49,8 +49,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
+from skill_documents import document  # noqa: E402
 
-SET2 = ROOT / "benchmark" / "unified_skills" / "sources" / "cloud_session_documents" / "set2"
+SET2 = ROOT / "benchmark" / "unified_skills" / "history" / "cloud_session_documents" / "set2"
 BASE_MANIFEST = ROOT / "src" / "skillc" / "data" / "runtimes" / "claude-code-cloud.json"
 BENCH = ROOT / "benchmark" / "boundary_interaction"
 SEED = 20261130
@@ -594,7 +595,7 @@ def load_set(set_dir: Path) -> tuple[dict, dict, dict]:
     meta = read_json(set_dir / "cases.json")
     texts, truths = {}, {}
     for c in meta["cases"]:
-        p = set_dir / "cases" / f"{c['case']}.md"
+        p = document(set_dir, c['case'])
         if text_sha(p) != c["sha256"]:
             raise ValueError(f"{c['case']}: text sha256 differs from cases.json")
         texts[c["case"]] = p.read_bytes().decode("utf-8").replace("\r\n", "\n")
@@ -851,7 +852,7 @@ def build(out: Path = BENCH, seed: int = SEED, set_dir: Path = SET2,
             write_json(out / "manifests" / f"{name}.json", m)
     man_sha = {n: sha((out / "manifests" / f"{n}.json").read_bytes()) for n in manifests}
     doc = {"schema": "skillc.bi_benchmark/1", "seed": seed,
-           "source_set": "benchmark/unified_skills/sources/cloud_session_documents/set2", "source_seed": meta.get("seed"),
+           "source_set": "benchmark/unified_skills/history/cloud_session_documents/set2", "source_seed": meta.get("seed"),
            "base_manifest": "src/skillc/data/runtimes/claude-code-cloud.json",
            "base_manifest_sha256": sha(base_bytes),
            "manifests": man_sha, "hedge_regex": HEDGE_RE.pattern,
@@ -937,7 +938,7 @@ def readme(doc: dict) -> str:
         "# Boundary and interaction benchmark",
         "",
         f"Built by `scripts/bi_benchmark.py build --seed {doc['seed']}` from "
-        "`benchmark/unified_skills/sources/cloud_session_documents/set2` (100 real documents and their truth files) and the "
+        "`benchmark/unified_skills/history/cloud_session_documents/set2` (100 real documents and their truth files) and the "
         "`claude-code-cloud` runtime manifest. No model was called. Labels come from the "
         "set2 truth files and the transformation only. The pre-registration is "
         "`docs/BOUNDARY_INTERACTION_PLAN.md`.",

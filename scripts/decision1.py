@@ -31,6 +31,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+from skill_documents import document  # noqa: E402
 
 from skillc.frontend import providers  # noqa: E402
 from skillc.frontend.ce import render_ce  # noqa: E402
@@ -40,7 +42,7 @@ PLAN = RUNS / "20261015_review_response" / "PLAN.md"
 SET2_RUN = RUNS / "20261015_reliability"
 SET3_RUN = RUNS / "20261015_set3"
 SCOUT_JUDGE = RUNS / "20261015_hosts" / "scout" / "judge"
-SET3_CASES = ROOT / "benchmark" / "unified_skills" / "sources" / "cloud_session_documents" / "set3" / "cases"
+SET3 = ROOT / "benchmark" / "unified_skills" / "history" / "cloud_session_documents" / "set3"
 MODEL = "Decision-1"
 MIN_INTERVAL = 60.0 / 40          # 40 requests per minute
 THRESHOLD = 0.5                   # noul probability >= 0.5 is yes (fixed by Addendum D)
@@ -438,7 +440,7 @@ def cmd_filter(out: Path, limit: int | None, arms: list[str] | None) -> None:
         if limit and done[u["arm"]] >= limit:
             continue
         done[u["arm"]] += 1
-        doc = (SET3_CASES / f"{u['case']}.md").read_text(encoding="utf-8")
+        doc = document(SET3, u['case']).read_text(encoding="utf-8")
 
         def build(d, u=u):
             return ({"document": d, "requirement": u["requirement"],

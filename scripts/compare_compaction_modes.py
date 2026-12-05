@@ -37,6 +37,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+from skill_documents import document, main_file  # noqa: E402
 
 from skillc.frontend import providers, staged  # noqa: E402
 from skillc.frontend.contracts import abstain_ungrounded  # noqa: E402
@@ -44,7 +46,7 @@ from skillc.checker import check  # noqa: E402
 from skillc.frontend.runtime import Runtime  # noqa: E402
 
 STUDY = ROOT / "runs" / "20261106_real_skills"
-SOURCES = ROOT / "benchmark" / "unified_skills" / "sources" / "skill_packages" / "sources"
+SOURCES = ROOT / "benchmark" / "unified_skills" / "skills"
 MODES = ("joint", "staged")
 SCHEMA = "skillc.compaction_modes/1"
 
@@ -82,15 +84,15 @@ def achieved_tasks() -> set[tuple[str, str]]:
     return out
 
 
-CLAUDE_ENV = ROOT / "benchmark" / "unified_skills" / "sources" / "cloud_session_documents"
+CLAUDE_ENV = ROOT / "benchmark" / "unified_skills" / "history" / "cloud_session_documents"
 UNIFIED = ROOT / "benchmark" / "unified_skills"
-NEW_REQUESTS = UNIFIED / "earlier_container_requests" / "cases.json"
+NEW_REQUESTS = UNIFIED / "history" / "container_requests" / "cases.json"
 SKILL_ONLY_SEED = 20261205
 SUITES = ("real-tasks", "new-requests", "skill-only", "unified")
 
 
 def load_skill_only() -> list[dict]:
-    """Documents of the blind sets 3 and 4 of `benchmark/unified_skills/sources/cloud_session_documents`, decided on their
+    """Documents of the blind sets 3 and 4 of `benchmark/unified_skills/history/cloud_session_documents`, decided on their
     own goal (no request): every BLOCKED document and as many ACHIEVABLE ones, drawn
     with a fixed seed.  The label is the annotators' verdict against the declared
     runtime `claude-code-cloud`."""
@@ -103,7 +105,7 @@ def load_skill_only() -> list[dict]:
     for name, runtime in (("set3", packaged), ("set4", frozen)):
         for truth in sorted((CLAUDE_ENV / name / "truth").glob("*.json")):
             verdict = json.loads(truth.read_text(encoding="utf-8"))["verdict"]
-            doc = CLAUDE_ENV / name / "cases" / f"{truth.stem}.md"
+            doc = document(CLAUDE_ENV / name, truth.stem)
             pool[verdict].append({
                 "key": f"{name}-{truth.stem}", "skill_id": f"{name}-{truth.stem}",
                 "skill": doc.read_text(encoding="utf-8"), "request": None, "runtime": runtime,
@@ -116,7 +118,7 @@ def load_skill_only() -> list[dict]:
 
 
 def load_new_requests() -> list[dict]:
-    """The authored requests of `benchmark/unified_skills/earlier_container_requests/cases.json`: several
+    """The authored requests of `benchmark/unified_skills/history/container_requests/cases.json`: several
     requests per skill of the real-task set, each with that skill's frozen runtime and
     a label fixed by its author before any model call."""
     skills = {}
@@ -139,28 +141,34 @@ def load_cases(suite: str = "real-tasks") -> list[dict]:
 
 
 def load_unified() -> list[dict]:
-    """`benchmark/unified_skills`: every real skill file once on its own (no request)
-    and with its four authored requests, all in the one runtime of that folder."""
-    runtime = json.loads((UNIFIED / "runtime.json").read_text(encoding="utf-8"))
-    labels = json.loads((UNIFIED / "skill_labels.json").read_text(encoding="utf-8"))["labels"]
+    """`benchmark/unified_skills`: every real skill under every environment of that folder,
+    once on its own (no request) and once per request written for it.  A case exists where
+    the skill or request has a `reachable` or `unreachable` label in that environment; its
+    key ends in `@<environment>`."""
+    def read(name):
+        return json.loads((UNIFIED / name).read_text(encoding="utf-8"))
+    labels = read("labels.json")
     requests: dict[str, list] = {}
-    path = UNIFIED / "requests.json"
-    if path.is_file():
-        for r in json.loads(path.read_text(encoding="utf-8"))["requests"]:
-            requests.setdefault(r["skill_id"], []).append(r)
+    for r in read("requests.json")["requests"]:
+        requests.setdefault(r["skill_id"], []).append(r)
+    runtimes = {e: read(f"environments/{e}.json") for e in labels["environments"]}
+    decided = ("reachable", "unreachable")
     out = []
-    for s in json.loads((UNIFIED / "skills.json").read_text(encoding="utf-8"))["skills"]:
-        text = (UNIFIED / "skills" / f"{s['id']}.md").read_text(encoding="utf-8")
-        base = {"skill_id": s["id"], "skill": text, "runtime": runtime,
-                "source": {"sha256": s["sha256"], "id": s["id"]}, "barrier": None}
-        if s["id"] in labels:
-            out.append({**base, "key": f"{s['id']}--alone", "request": None,
-                        "label": labels[s["id"]]["label"],
-                        "label_basis": labels[s["id"]]["basis"]})
-        for r in requests.get(s["id"], []):
-            out.append({**base, "key": r["id"], "request": r["request"], "label": r["label"],
-                        "label_basis": "authored: " + r["argument"],
-                        "barrier": r.get("barrier_kind")})
+    for s in read("skills.json")["skills"]:
+        text = main_file(s["id"]).read_text(encoding="utf-8")
+        own = labels["labels"].get(s["id"], {}).get("by_environment", {})
+        for env, runtime in runtimes.items():
+            base = {"skill_id": s["id"], "skill": text, "runtime": runtime, "environment": env,
+                    "source": {"sha256": s["sha256"], "id": s["id"]}, "barrier": None}
+            if own.get(env, {}).get("label") in decided:
+                out.append({**base, "key": f"{s['id']}--alone@{env}", "request": None,
+                            "label": own[env]["label"], "label_basis": own[env]["basis"]})
+            for r in requests.get(s["id"], []):
+                given = r["labels"].get(env, {})
+                if given.get("label") in decided:
+                    out.append({**base, "key": f"{r['id']}@{env}", "request": r["request"],
+                                "label": given["label"], "label_basis": given["basis"],
+                                "barrier": given.get("barrier_kind")})
     return out
 
 

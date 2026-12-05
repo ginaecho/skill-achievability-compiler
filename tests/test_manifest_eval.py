@@ -1,4 +1,5 @@
 """Rdet: a document's requirements evaluated against a runtime manifest."""
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -9,7 +10,9 @@ from skillc.env.manifest import (REASON, ManifestFacts, evaluate, load_manifest_
 from skillc.env.nl import intent_from_text
 
 ROOT = Path(__file__).resolve().parents[1]
-SET3 = ROOT / "benchmark" / "unified_skills" / "sources" / "cloud_session_documents" / "set3" / "cases"
+sys.path.insert(0, str(ROOT / "scripts"))
+from skill_documents import all_documents  # noqa: E402
+SET3 = ROOT / "benchmark" / "unified_skills" / "history" / "cloud_session_documents" / "set3"
 
 BARE = ManifestFacts.from_dict({"name": "bare", "tools": {"bash": "run commands"},
                                 "grants": ["shell"], "software": "installable"})
@@ -126,7 +129,7 @@ def test_to_dict_shape():
 
 @pytest.mark.skipif(not SET3.is_dir(), reason="benchmark data not present")
 def test_set3_cases_evaluate_without_errors():
-    files = sorted(SET3.glob("*.md"))
+    files = sorted(all_documents(SET3).values())
     assert files
     verdicts = Counter()
     for f in files:

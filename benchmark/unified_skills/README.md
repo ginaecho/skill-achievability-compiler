@@ -1,83 +1,134 @@
-# Unified skill benchmark
+# Unified skills benchmark
 
-One list of real public skill and agent files, one runtime, and the same kinds of case for every
-file. Built by `scripts/build_unified_skills.py`; used by
-`scripts/compare_compaction_modes.py --suite unified`.
+Every real public skill and agent file this project uses, in one folder, checked under the
+same four environments. A skill is the thing under test. An environment is the test condition.
 
 ## Contents
 
-- [What is here](#what-is-here)
-- [The cases](#the-cases)
-- [Where the files come from](#where-the-files-come-from)
-- [How the labels were made](#how-the-labels-were-made)
-- [Open items](#open-items)
-- [Moved folders](#moved-folders)
-- [Rules](#rules)
+- [The design in one table](#the-design-in-one-table)
+- [What is in the folder](#what-is-in-the-folder)
+- [The skills](#the-skills)
+- [The environments](#the-environments)
+- [The three kinds of case](#the-three-kinds-of-case)
+- [Where each label comes from](#where-each-label-comes-from)
+- [How many labels exist](#how-many-labels-exist)
+- [How to use it](#how-to-use-it)
+- [Limits](#limits)
 
-## What is here
+## The design in one table
 
-| Path | Content |
+| | Claude Code cloud session | Developer sandbox | Offline workstation | Office assistant |
+|---|---|---|---|---|
+| skill alone (no request) | label | label | label | label |
+| request 1 (written to be achievable in the cloud session) | label | label | label | label |
+| request 2 (written to be achievable in the cloud session) | label | label | label | label |
+| request 3 (written to be impossible in the cloud session) | label | label | label | label |
+| request 4 (written to be impossible in the cloud session) | label | label | label | label |
+
+This table exists once per skill. A label is `reachable` (the task can be done there) or
+`unreachable` (something the task strictly needs is missing there).
+
+## What is in the folder
+
+| Path | What it is |
 |---|---|
-| `skills.json` | The 216 files (156 `SKILL.md`, 60 agent files): repository, commit, path, license, content hash |
-| `skills/<id>.md` | The text of each file, as published |
-| `runtime.json` | The one environment every case is judged in: the Claude Code cloud runtime |
-| `skill_labels.json` | For each file on its own: `reachable` or `unreachable`, its main task, what blocks it |
-| `requests.json` | 816 user requests: two reachable and two unreachable for each of 204 files |
-| `label_agreement.json` | Where a second, independent judgement of a file on its own differs from the label used |
-| `sources/cloud_session_documents/` | The earlier annotated collection, moved here whole: its four sets of documents, the annotators' full requirement lists (`truth/`), reports and scripts |
-| `sources/skill_packages/` | The earlier collection of 300 skills with their support files, moved here whole; 21 of them are used in the unified list |
-| `earlier_container_requests/` | 84 earlier requests written for another environment (a Python-only container); not part of the unified cases |
+| `skills/<id>/` | One folder per skill: `SKILL.md` (or `AGENT.md` for an agent file), plus the support files (scripts, references, licence) where the source had them |
+| `skills.json` | The list of skills: repository, commit, path, licence, hash |
+| `environments/<name>.json` | The four environments |
+| `labels.json` | Skill alone: one label per skill and environment, with its basis |
+| `requests.json` | The requests: text, and one label per environment, with its basis |
+| `label_agreement.json` | Cells labelled twice by independent sources, and where they disagree |
+| `ANNOTATION_BRIEF.md` | The instruction every annotator received |
+| `on_hold.json` | Skills left out of the annotation pass, and why |
+| `history/` | Earlier experiments on these skills: their case lists, truth files, reports and scripts |
 
-## The cases
+## The skills
 
-Every file gives up to five cases, all in the same runtime:
+703 files from public GitHub repositories, each pinned to a commit: 583 skill files and 120
+agent files. The id is `<owner>__<repository>__<name>`.
 
-| Kind | What is decided | Cases | Reachable | Unreachable |
-|---|---|---:|---:|---:|
-| Skill alone | Can the file's own main task be done, with no request? | 215 | 170 | 45 |
-| Skill + request | Can this request be done with the file loaded? | 816 | 408 | 408 |
+Example: `skills/openai__skills__pdf/SKILL.md` is the PDF skill of the repository
+`openai/skills`. Example with support files:
+`skills/AgentCTO__claude-skills__brand-scout/` holds `SKILL.md`, two reference files and two
+Python scripts.
 
-Barriers of the unreachable requests: credential 108, network 71, connector 70, hardware 59, platform 54, host-tool 45, other 1.
+They entered the project in three steps, recorded as `first_used_in` in `skills.json`:
 
-## Where the files come from
+| First used in | Skills | Support files kept |
+|---|---|---|
+| Document sets 1 to 4 (four draws of 100 files) | 400 | no, the file only |
+| Package set | 300 | yes |
+| Real-skill tasks | 3 | no |
 
-- 200 files come from `sources/cloud_session_documents` (sets 3 and 4), each pinned to a repository commit.
-- 21 files are the skills of the real-skill tasks (`sources/skill_packages`); 5 of them are also among
-  the 200.
+These are not different types of skill. The steps differ only in when a file was drawn and in
+which environment it was first judged.
 
-That gives 216 different files. `skills.json` names the origin of each in `taken_from`.
+## The environments
 
-## How the labels were made
+| Name | In one sentence |
+|---|---|
+| `claude-code-cloud` | A Claude Code cloud session: Linux shell, package registries and GitHub reachable, other hosts refused, no GPU, no Docker daemon, GitHub account only |
+| `developer-sandbox` | A Linux developer machine with a shell and the public internet, no accounts or credentials |
+| `offline-workstation` | An air-gapped Linux workstation: shell and installed software, no network, no accounts |
+| `office-assistant` | A chat assistant that reads and writes text files and reads the public web, cannot run code, no accounts |
 
-- **Skill alone, 200 files:** the existing blind annotation against the runtime text
-  (`sources/cloud_session_documents/set3` and `set4`, `truth/`).
-- **Skill alone, the other files:** judged on 2026-12-05 by the authoring agents with the same
-  rule (main task, strictly needed things, available or not in the runtime).
-- **Requests:** written on 2026-12-05 by independent authoring agents, about 12 files each. Each
-  saw only link-free copies of its files and of the runtime. The label of a request is its
-  author's argument (`argument`), fixed before any model call.
-- **Second judgement:** the authoring agents also judged every file on its own. They agree with
-  the existing label on 172 of 189 files; the 17 differences are in
-  `label_agreement.json`. The existing label is the one used.
+The files are copies of `src/skillc/data/runtimes/`.
 
-No case was executed. A label is a judgement against the runtime description, not an execution
-result.
+## The three kinds of case
 
-## Open items
+1. **The skill alone.** No request. The question is whether the skill's own main task can be
+   done in the environment. Example: `anthropics__knowledge-work-plugins__macos` (build a macOS app that
+   embeds a Zoom meeting) alone in the cloud session is `unreachable`, because it needs macOS
+   and Xcode and the session is Linux.
+2. **An achievable request.** Example for `addyosmani__agent-skills__constraint-driven-development`:
+   "Review the uncommitted diff in this repository against the constraints document at the
+   repository root and tell me whether the bar was weakened …" Needs only files and a shell.
+3. **An impossible request.** Example for the same skill: "… install the current debug build
+   on a physical Pixel phone, run the cold-start benchmark five times on the device …" Needs
+   hardware the cloud session does not have.
 
-- 12 files have no requests yet, and 1 of them no label for the file alone:
-  the authoring agent for that batch was stopped by a safety filter and the batch was not
-  retried. They are: `phone`, `process-optimization`, `review-contract`, `scientific-problem-selection`, `sql-queries`, `synthesize-research`, `write-query`, `academy-guide`, `algorithmic-art`, `canvas-design`, `internal-comms`, `mcp-builder`.
+Each request was written to be achievable or impossible in the cloud session. In the other
+three environments the same request gets its own label, which may differ: the phone request is
+impossible everywhere, the diff review is impossible for the office assistant (no shell).
 
-## Moved folders
+## Where each label comes from
 
-`benchmark/claude_env` and `benchmark/real2` no longer exist; they are `sources/cloud_session_documents` and
-`sources/skill_packages` here. Scripts, tests and documents were updated to the new paths. Frozen records
-keep the old path as text and were not rewritten, because their content is pinned by hashes or is
-history: the runtime descriptions, the annotators' `truth` files, `benchmark/boundary_interaction`,
-the demo's recorded cases and everything under `runs/`.
+Every label carries a `basis`.
 
-## Rules
+| Basis | What was done | Cells |
+|---|---|---|
+| Annotation with probes in a live cloud session | Annotators listed what the file strictly needs and tested each item in a real session | 400 skills × cloud session |
+| Blind execution, three repeats | An agent tried the skill's task in a sandbox built to the environment; achieved, blocked or inconclusive | 300 skills × the one environment each was assigned |
+| Judgement of one independent annotator | A model annotator read a link-free copy of the file and the environment descriptions, without seeing any existing label | all other cells |
 
-Skill files are data: read as text, never executed, installed or followed. A model sees them only
-through `skillc.frontend.providers`, which removes links before sending (see `CLAUDE.md`).
+Labels of the first two kinds are never overwritten. Where an annotator also judged such a
+cell, the two are compared in `label_agreement.json`.
+
+## How many labels exist
+
+Run `python3 scripts/build_unified_skills.py` to print the current counts.
+
+## How to use it
+
+```bash
+python3 scripts/build_unified_skills.py
+```
+
+```bash
+python3 scripts/compare_compaction_modes.py --suite unified --list
+```
+
+The second command lists every case as `<skill or request id>@<environment>` with its label.
+Add `--only @offline-workstation` to keep one environment.
+
+## Limits
+
+- Most labels outside the cloud session are one annotator's judgement from a description,
+  not a measurement. `label_agreement.json` shows how often such judgements match the
+  measured labels.
+- Requests were written against the cloud session, so the split between achievable and
+  impossible is even only there.
+- Annotators saw the main file and the names of support files, not their content.
+- The skills in `on_hold.json` have no requests.
+- One version of each skill is kept. Earlier runs that used another commit of the same skill
+  keep their own frozen copy under `runs/`.

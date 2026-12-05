@@ -17,6 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
+from skill_documents import document  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("bi_benchmark", ROOT / "scripts" / "bi_benchmark.py")
 bi = importlib.util.module_from_spec(_spec)
@@ -149,7 +150,7 @@ def test_b4_filler_adds_no_requirement_and_keeps_the_text_first(built):
         if x["family"] != "B4":
             continue
         text = (out / "cases" / f"{x['id']}.md").read_text(encoding="utf-8")
-        base = (bi.SET2 / "cases" / f"{x['base_ids'][0]}.md").read_text(encoding="utf-8")
+        base = document(bi.SET2, x['base_ids'][0]).read_text(encoding="utf-8")
         assert text.startswith(base.rstrip("\n"))
         target = 20000 if x["variant"] == "20k" else 60000
         assert target <= len(text) < target + 3000

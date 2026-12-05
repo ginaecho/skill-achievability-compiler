@@ -35,6 +35,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+from skill_documents import document  # noqa: E402
 
 from skillc.checker import check  # noqa: E402
 from skillc.formula import atoms  # noqa: E402
@@ -54,7 +56,7 @@ OUT = ROOT / "runs" / "20261015_hosts"
 PLAN = ROOT / "runs" / "20261015_review_response" / "PLAN.md"
 A365 = ROOT / "examples" / "agent365-cases"
 FINANCE = ROOT / "examples" / "hosted-agent-finance"
-SET2 = ROOT / "benchmark" / "unified_skills" / "sources" / "cloud_session_documents" / "set2"
+SET2 = ROOT / "benchmark" / "unified_skills" / "history" / "cloud_session_documents" / "set2"
 SAMPLES = {"a365": 3, "maf": 3, "scout": 1}
 REPAIR = {"a365": False, "maf": True, "scout": True}   # a365: retry only (the plan's H.a365)
 CONFIGS = ["azure.yaml", "azure.search.yaml", "azure.isolated.yaml"]
@@ -194,7 +196,7 @@ def prepare(part: str, out: Path) -> None:
         rt = load_runtime("scout-desktop")
         for c in scout_cases():
             chains.append((c["case"], "main",
-                           (SET2 / "cases" / f"{c['case']}.md").read_text(encoding="utf-8"), rt))
+                           document(SET2, c['case']).read_text(encoding="utf-8"), rt))
     jobs = []
     for k in range(SAMPLES[part]):            # sample-major: --limit picks different cases
         for case, variant, text, rt in chains:
@@ -883,7 +885,7 @@ def score_scout(out: Path) -> dict:
             ce = f"(no valid pack: {rec['error']})"
         wj(jd / "items" / f"{case}.json", {
             "case": case,
-            "source_text": (SET2 / "cases" / f"{case}.md").read_text(encoding="utf-8"),
+            "source_text": document(SET2, case).read_text(encoding="utf-8"),
             "ce": ce,
             "runtime": {"name": rt.name, "description": rt.description, "tools": rt.tools},
             "rubric": rub})
