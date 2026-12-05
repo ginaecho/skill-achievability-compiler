@@ -31,7 +31,7 @@ right outcome is admitted; for an unreachable case it is not admitted.
 
 | Suite | Cases | Reachable | Unreachable | Requests per skill |
 |---|---:|---:|---:|---:|
-| New requests (`benchmark/compaction_requests`) | 84 | 42 | 42 | 4 (21 skills) |
+| New requests (`benchmark/unified_skills/earlier_container_requests`) | 84 | 42 | 42 | 4 (21 skills) |
 | Real tasks (the 22 cases of the first run) | 22 | 15 | 4 (3 unlabelled) | about 1 |
 | Skill only (`benchmark/claude_env`, set3 and set4) | 88 | 44 | 44 | none |
 

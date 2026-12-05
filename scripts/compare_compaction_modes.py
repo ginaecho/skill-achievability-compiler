@@ -83,9 +83,10 @@ def achieved_tasks() -> set[tuple[str, str]]:
 
 
 CLAUDE_ENV = ROOT / "benchmark" / "claude_env"
-NEW_REQUESTS = ROOT / "benchmark" / "compaction_requests" / "cases.json"
+UNIFIED = ROOT / "benchmark" / "unified_skills"
+NEW_REQUESTS = UNIFIED / "earlier_container_requests" / "cases.json"
 SKILL_ONLY_SEED = 20261205
-SUITES = ("real-tasks", "new-requests", "skill-only")
+SUITES = ("real-tasks", "new-requests", "skill-only", "unified")
 
 
 def load_skill_only() -> list[dict]:
@@ -115,7 +116,7 @@ def load_skill_only() -> list[dict]:
 
 
 def load_new_requests() -> list[dict]:
-    """The authored requests of `benchmark/compaction_requests/cases.json`: several
+    """The authored requests of `benchmark/unified_skills/earlier_container_requests/cases.json`: several
     requests per skill of the real-task set, each with that skill's frozen runtime and
     a label fixed by its author before any model call."""
     skills = {}
@@ -134,7 +135,33 @@ def load_new_requests() -> list[dict]:
 
 def load_cases(suite: str = "real-tasks") -> list[dict]:
     return {"real-tasks": load_real_tasks, "new-requests": load_new_requests,
-            "skill-only": load_skill_only}[suite]()
+            "skill-only": load_skill_only, "unified": load_unified}[suite]()
+
+
+def load_unified() -> list[dict]:
+    """`benchmark/unified_skills`: every real skill file once on its own (no request)
+    and with its four authored requests, all in the one runtime of that folder."""
+    runtime = json.loads((UNIFIED / "runtime.json").read_text(encoding="utf-8"))
+    labels = json.loads((UNIFIED / "skill_labels.json").read_text(encoding="utf-8"))["labels"]
+    requests: dict[str, list] = {}
+    path = UNIFIED / "requests.json"
+    if path.is_file():
+        for r in json.loads(path.read_text(encoding="utf-8"))["requests"]:
+            requests.setdefault(r["skill_id"], []).append(r)
+    out = []
+    for s in json.loads((UNIFIED / "skills.json").read_text(encoding="utf-8"))["skills"]:
+        text = (UNIFIED / "skills" / f"{s['id']}.md").read_text(encoding="utf-8")
+        base = {"skill_id": s["id"], "skill": text, "runtime": runtime,
+                "source": {"sha256": s["sha256"], "id": s["id"]}, "barrier": None}
+        if s["id"] in labels:
+            out.append({**base, "key": f"{s['id']}--alone", "request": None,
+                        "label": labels[s["id"]]["label"],
+                        "label_basis": labels[s["id"]]["basis"]})
+        for r in requests.get(s["id"], []):
+            out.append({**base, "key": r["id"], "request": r["request"], "label": r["label"],
+                        "label_basis": "authored: " + r["argument"],
+                        "barrier": r.get("barrier_kind")})
+    return out
 
 
 def load_real_tasks() -> list[dict]:
