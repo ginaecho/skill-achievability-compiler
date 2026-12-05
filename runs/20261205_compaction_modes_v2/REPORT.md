@@ -14,6 +14,7 @@ every figure below is in the `summary.json` of its suite.
 - [Suite 3: skill only](#suite-3-skill-only)
 - [Tokens](#tokens)
 - [What changed in the staged mode](#what-changed-in-the-staged-mode)
+- [Two more models: Fable 5.2 and Sonnet 5.5](#two-more-models-fable-52-and-sonnet-55)
 - [Limits](#limits)
 - [Reproduce](#reproduce)
 
@@ -145,6 +146,40 @@ Per step, on the new-requests suite:
    out. All composed records were decided again from their saved model replies with the new rule
    (`--recompose`, no model call). The first decision is kept in each record under
    `first_compose`.
+
+## Two more models: Fable 5.2 and Sonnet 5.5
+
+Run later the same day with `claude-fable-5-2` and `claude-sonnet-5-5`, same cases, same script,
+with the final composition rule from the start (no re-decision). No record ended in an error.
+
+Admitted cases:
+
+| Suite | Model | Reachable admitted, joint | Reachable admitted, staged | Unreachable admitted, joint | Unreachable admitted, staged |
+|---|---|---:|---:|---:|---:|
+| New requests | Fable 5.2 | 42 / 42 | 41 / 42 | 0 / 42 | 1 / 42 |
+| New requests | Sonnet 5.5 | 42 / 42 | 38 / 42 | 1 / 42 | 0 / 42 |
+| Real tasks | Fable 5.2 | 15 / 15 | 14 / 15 | 0 / 4 | 0 / 4 |
+| Real tasks | Sonnet 5.5 | 15 / 15 | 15 / 15 | 0 / 4 | 1 / 4 |
+| Skill only | Fable 5.2 | 30 / 44 | 39 / 44 | 3 / 44 | 17 / 44 |
+| Skill only | Sonnet 5.5 | 42 / 44 | 44 / 44 | 16 / 44 | 21 / 44 |
+
+Tokens:
+
+| Suite | Model | Joint input | Staged input | Joint output | Staged output |
+|---|---|---:|---:|---:|---:|
+| New requests | Fable 5.2 | 1,047,672 | 558,270 | 99,266 | 146,826 |
+| New requests | Sonnet 5.5 | 1,109,991 | 586,502 | 86,195 | 84,468 |
+| Real tasks | Fable 5.2 | 235,860 | 273,083 | 18,540 | 77,841 |
+| Real tasks | Sonnet 5.5 | 270,645 | 314,511 | 12,085 | 47,402 |
+| Skill only | Fable 5.2 | 1,299,801 | 1,185,325 | 196,879 | 309,711 |
+| Skill only | Sonnet 5.5 | 1,154,567 | 1,139,329 | 94,690 | 154,903 |
+
+- The pattern of the first two models holds: with a request staged is close to joint and halves
+  the input at four requests per skill; without a request it admits more unreachable documents.
+- Sonnet 5.5 is the only model where staged also writes no more output than joint on the
+  new-requests suite. It fell back to the joint mode in 3 decisions (2 new requests, 1 real task).
+- Because these two models ran with the final composition rule, their staged figures do not
+  carry the first limit below.
 
 ## Limits
 
