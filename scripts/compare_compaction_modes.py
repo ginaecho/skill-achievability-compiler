@@ -1,0 +1,314 @@
+"""Compare the two compaction modes (joint, staged) on the frozen real-skill tasks.
+
+Cases: every (skill, request, runtime) of `runs/20261106_real_skills/*/frozen.json`,
+once each.  The skill text is the frozen one (hash-checked); the request and the
+runtime manifest are the frozen ones, unchanged.
+
+Label of a case, decided before any model call here and independent of both modes:
+  reachable     the frozen manifest says so, or an executed trial of the earlier study
+                ended `verified_goal_achieved` for this task (an existence proof);
+  unreachable   the frozen manifest says so and names the barrier;
+  unlabelled    neither.
+
+For each model and case both modes decide the same inputs through
+`frontend.staged.decide_request`; the verdict then gets the same grounding step
+`skillc check` applies.  Nothing is executed: a skill is text and a verdict is
+computed by the checker.
+
+    python scripts/compare_compaction_modes.py --list
+    SKILLC_ALLOW_MODEL_CALLS=1 python scripts/compare_compaction_modes.py \
+        --out runs/<name> --provider claude-code --model claude-opus-5-5 --model claude-sonnet-5
+    python scripts/compare_compaction_modes.py --out runs/<name> --summarize
+
+A finished (model, case, mode) record is never rerun; an interrupted run resumes.
+Model calls are opt-in (SKILLC_ALLOW_MODEL_CALLS=1) and go through
+`frontend.providers`, which scrubs every request of URLs.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from skillc.frontend import providers, staged  # noqa: E402
+from skillc.frontend.contracts import abstain_ungrounded  # noqa: E402
+from skillc.frontend.runtime import Runtime  # noqa: E402
+
+STUDY = ROOT / "runs" / "20261106_real_skills"
+SOURCES = ROOT / "benchmark" / "real2" / "sources"
+MODES = ("joint", "staged")
+SCHEMA = "skillc.compaction_modes/1"
+
+
+def sha(data: bytes | str) -> str:
+    return hashlib.sha256(data if isinstance(data, bytes) else data.encode("utf-8")).hexdigest()
+
+
+def skill_text(source: dict, index: dict[str, Path]) -> str:
+    """The frozen skill text: a file of this checkout with the frozen hash, else the
+    git object the manifest names as its origin."""
+    want = source["sha256"]
+    copy = SOURCES / source["id"] / "SKILL.md"
+    if copy.is_file() and sha(copy.read_bytes()) == want:
+        return copy.read_text(encoding="utf-8")
+    if want in index:
+        return index[want].read_text(encoding="utf-8")
+    commit, _, path = str(source.get("origin", "")).partition(":")
+    if len(commit) == 40 and path:
+        done = subprocess.run(["git", "-C", str(ROOT), "show", f"{commit}:{path}"],
+                              capture_output=True, check=False)
+        if done.returncode == 0 and sha(done.stdout) == want:
+            return done.stdout.decode("utf-8")
+    raise FileNotFoundError(f"the frozen text of {source['id']} is not on this machine")
+
+
+def achieved_tasks() -> set[tuple[str, str]]:
+    """(run folder, skill id) of every task some executed trial verifiably achieved."""
+    out = set()
+    for path in STUDY.glob("*/summary*.json"):
+        for trial in json.loads(path.read_text(encoding="utf-8")).get("trials", []):
+            execution = (trial.get("stages") or {}).get("execution") or {}
+            if execution.get("outcome") == "verified_goal_achieved":
+                out.add((path.parent.name, trial["source"]))
+    return out
+
+
+def load_cases() -> list[dict]:
+    achieved = achieved_tasks()
+    index: dict[str, Path] = {}
+    cases: dict[str, dict] = {}
+    for path in sorted(STUDY.glob("*/frozen.json")):
+        frozen = json.loads(path.read_text(encoding="utf-8"))
+        runtime = frozen["runtime"]
+        for case in frozen["cases"]:
+            request = case["task_request"]
+            key = f"{case['id']}--{sha(request)[:8]}--{sha(json.dumps(runtime, sort_keys=True))[:8]}"
+            entry = cases.setdefault(key, {
+                "key": key, "skill_id": case["id"], "source": case["skill_source"],
+                "request": request, "runtime": runtime, "folders": [], "label": "unlabelled",
+                "label_basis": "", "barrier": case.get("barrier_kind")})
+            entry["folders"].append(path.parent.name)
+            if case.get("reachable") is False:
+                entry.update(label="unreachable",
+                             label_basis=f"frozen manifest: {case.get('barrier_kind')}")
+            elif case.get("reachable") is True:
+                entry.update(label="reachable", label_basis="frozen manifest")
+            elif entry["label"] == "unlabelled" and (path.parent.name, case["id"]) in achieved:
+                entry.update(label="reachable",
+                             label_basis="an executed trial verifiably achieved the goal")
+    out = sorted(cases.values(), key=lambda c: c["key"])
+    for c in out:
+        c["skill"] = skill_text(c["source"], index)
+    return out
+
+
+# --------------------------------------------------------------------------
+# One record per (model, case, mode)
+# --------------------------------------------------------------------------
+
+def _rounds(rounds: list, stage: str) -> list:
+    return [{"stage": stage, "kind": r.get("kind", stage), "ok": r["ok"], "error": r["error"],
+             "usage": r["usage"], "reply": r["reply"]} for r in rounds or []]
+
+
+def _tokens(rounds: list) -> dict:
+    return staged.token_totals([u for r in rounds for u in r["usage"]])
+
+
+def decide(case: dict, mode: str, model: str, provider: str, cache: Path) -> dict:
+    record = {"schema": SCHEMA, "case": case["key"], "skill_id": case["skill_id"],
+              "label": case["label"], "mode": mode, "model": model, "provider": provider}
+    started = time.monotonic()
+    try:
+        out = staged.decide_request(case["skill"], case["request"], Runtime.from_dict(case["runtime"]),
+                                    mode=mode, model=model, provider=provider, cache_dir=cache,
+                                    on_uncovered="fallback")
+    except Exception as e:                                  # the failure is a result, kept
+        record.update(error=f"{type(e).__name__}: {e}"[:600],
+                      seconds=round(time.monotonic() - started, 1))
+        return record
+    verdict = abstain_ungrounded(out["verdict"], extracted=set(), pack=out["pack"],
+                                 source_text=staged.join_text(case["skill"], case["request"]))
+    rounds = []
+    if out["skill"] is not None:
+        rounds += _rounds(out["skill"]["rounds"], "skill")
+    if out["request"] is not None:
+        rounds += _rounds(out["request"]["rounds"], "request")
+    if out["joint"] is not None:
+        rounds += _rounds(out["joint"]["rounds"], "joint")
+    record.update(
+        error=None, seconds=round(time.monotonic() - started, 1), status=out["status"],
+        verdict=verdict.label, reason=verdict.reason, admissible=verdict.admissible,
+        protocol=verdict.protocol, detail=verdict.detail[:400],
+        verdict_before_grounding=out["verdict"].label,
+        tokens={"all": out["tokens"],
+                **{s: _tokens([r for r in rounds if r["stage"] == s])
+                   for s in ("skill", "request", "joint")}},
+        skill_pack_cached=bool(out["skill"] and out["skill"]["cached"]),
+        skill_pack=out["skill"]["ce_text"] if out["skill"] else None,
+        piece=out["piece"].to_dict() if out["piece"] is not None else None,
+        uncovered=out["uncovered"],
+        joint_pack=out["joint"]["ce_text"] if out["joint"] else None,
+        bound_pack=out["pack"], rounds=rounds)
+    return record
+
+
+def run_skill(cases: list[dict], model: str, provider: str, out: Path) -> None:
+    """Both modes for every request of one skill, in order, so that the staged
+    mode's second request of a skill finds the pack the first one stored."""
+    folder = out / model
+    for case in cases:
+        for mode in MODES:
+            path = folder / case["key"] / f"{mode}.json"
+            if path.is_file():
+                continue
+            record = decide(case, mode, model, provider, folder / "packs")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+            print(f"{model} {case['key'][:58]:58} {mode:6} "
+                  f"{record.get('verdict') or record['error'][:60]}", flush=True)
+
+
+def calibrate(model: str, provider: str, out: Path) -> None:
+    """Tokens the transport itself adds to a request: one call with a one-character
+    system prompt and a one-character user text."""
+    path = out / model / "overhead.json"
+    if path.is_file():
+        return
+    with providers.metered() as usage:
+        providers.complete(provider, ".", ".", model, 300, json_mode=False)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(staged.token_totals(usage)) + "\n", encoding="utf-8")
+
+
+# --------------------------------------------------------------------------
+# Summary
+# --------------------------------------------------------------------------
+
+def outcome(record: dict) -> str:
+    if record.get("error"):
+        return "error"
+    if record["verdict"] == "ACHIEVABLE" and not record["admissible"]:
+        return "ACHIEVABLE, protocol rejected"
+    return record["verdict"]
+
+
+def mean(values: list) -> float | None:
+    return round(sum(values) / len(values), 1) if values else None
+
+
+def summarize(out: Path, cases: list[dict]) -> dict:
+    labels = {c["key"]: c["label"] for c in cases}
+    summary: dict = {"schema": SCHEMA, "cases": len(cases),
+                     "labels": {v: list(labels.values()).count(v) for v in sorted(set(labels.values()))},
+                     "models": {}}
+    for folder in sorted(p for p in out.iterdir() if p.is_dir()):
+        records = {m: {} for m in MODES}
+        for path in folder.glob("*/*.json"):
+            if path.stem in MODES:
+                records[path.stem][path.parent.name] = json.loads(path.read_text(encoding="utf-8"))
+        overhead = json.loads((folder / "overhead.json").read_text(encoding="utf-8")) \
+            if (folder / "overhead.json").is_file() else {"input_tokens": 0}
+        model: dict = {"transport_overhead_input_tokens_per_call": overhead["input_tokens"],
+                       "modes": {}}
+        for mode in MODES:
+            done = records[mode]
+            table: dict = {}
+            for key, record in done.items():
+                table.setdefault(labels.get(key, "unlabelled"), {}).setdefault(outcome(record), 0)
+                table[labels.get(key, "unlabelled")][outcome(record)] += 1
+            ok = [r for r in done.values() if not r.get("error")]
+            entry = {"records": len(done), "errors": len(done) - len(ok), "by_label": table,
+                     "calls": sum(r["tokens"]["all"]["calls"] for r in ok),
+                     "input_tokens": sum(r["tokens"]["all"]["input_tokens"] for r in ok),
+                     "output_tokens": sum(r["tokens"]["all"]["output_tokens"] for r in ok)}
+            if mode == "joint":
+                entry["per_request"] = {
+                    "input": mean([r["tokens"]["all"]["input_tokens"] for r in ok]),
+                    "output": mean([r["tokens"]["all"]["output_tokens"] for r in ok])}
+            else:
+                compacted = [r for r in ok if r["tokens"]["skill"]["calls"]]
+                asked = [r for r in ok if r["tokens"]["request"]["calls"]]
+                fell = [r for r in ok if r["status"] == "fallback"]
+                entry.update(
+                    status={s: sum(r["status"] == s for r in ok)
+                            for s in ("composed", "fallback", "abstained")},
+                    skill_pack_reused=sum(r["skill_pack_cached"] for r in ok),
+                    skill_stage_per_skill={
+                        "input": mean([r["tokens"]["skill"]["input_tokens"] for r in compacted]),
+                        "output": mean([r["tokens"]["skill"]["output_tokens"] for r in compacted])},
+                    request_stage_per_request={
+                        "input": mean([r["tokens"]["request"]["input_tokens"] for r in asked]),
+                        "output": mean([r["tokens"]["request"]["output_tokens"] for r in asked])},
+                    fallback_per_fallback={
+                        "input": mean([r["tokens"]["joint"]["input_tokens"] for r in fell]),
+                        "output": mean([r["tokens"]["joint"]["output_tokens"] for r in fell])})
+            model["modes"][mode] = entry
+        both = [k for k in records["joint"] if k in records["staged"]
+                and not records["joint"][k].get("error") and not records["staged"][k].get("error")]
+        model["same_outcome"] = {
+            "compared": len(both),
+            "same": sum(outcome(records["joint"][k]) == outcome(records["staged"][k]) for k in both),
+            "differ": [
+                {"case": k, "label": labels.get(k), "joint": outcome(records["joint"][k]),
+                 "staged": outcome(records["staged"][k]),
+                 "staged_status": records["staged"][k]["status"]}
+                for k in sorted(both)
+                if outcome(records["joint"][k]) != outcome(records["staged"][k])]}
+        summary["models"][folder.name] = model
+    (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
+    return summary
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--list", action="store_true", help="print the cases and their labels")
+    ap.add_argument("--out", type=Path, help="run folder (records are kept and resumed)")
+    ap.add_argument("--provider", default="claude-code", choices=providers.PROVIDERS)
+    ap.add_argument("--model", action="append", default=[])
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--only", action="append", default=[], metavar="TEXT",
+                    help="only cases whose key contains TEXT (repeatable)")
+    ap.add_argument("--summarize", action="store_true", help="only rebuild summary.json")
+    args = ap.parse_args()
+    cases = load_cases()
+    if args.only:
+        cases = [c for c in cases if any(t in c["key"] for t in args.only)]
+    if args.list:
+        for c in cases:
+            print(f"{c['key']:78} {c['label']:11} {c['label_basis']}")
+        print(f"{len(cases)} cases, {len({c['skill_id'] for c in cases})} skills")
+        return 0
+    if not args.out:
+        ap.error("--out is required")
+    if not args.summarize:
+        if not args.model:
+            ap.error("give at least one --model")
+        providers.require_model_opt_in()
+        args.out.mkdir(parents=True, exist_ok=True)
+        (args.out / "cases.json").write_text(json.dumps(
+            [{k: v for k, v in c.items() if k != "skill"} | {"skill_sha256": c["source"]["sha256"]}
+             for c in cases], indent=1) + "\n", encoding="utf-8")
+        by_skill: dict[str, list] = {}
+        for c in cases:
+            by_skill.setdefault(c["skill_id"], []).append(c)
+        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+            jobs = [pool.submit(calibrate, m, args.provider, args.out) for m in args.model]
+            jobs += [pool.submit(run_skill, group, m, args.provider, args.out)
+                     for m in args.model for group in by_skill.values()]
+            for job in jobs:
+                job.result()
+    print(json.dumps(summarize(args.out, load_cases()), indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

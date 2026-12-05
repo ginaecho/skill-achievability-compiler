@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.error
@@ -26,7 +27,7 @@ from .urlguard import guarded_body, restore
 DEFAULT_PROVIDER = "anthropic"
 DEFAULT_MODEL = "claude-sonnet-5"
 ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages"
-PROVIDERS = ("anthropic", "azure-openai")
+PROVIDERS = ("anthropic", "azure-openai", "claude-code")
 
 
 class ModelCallsDisabled(RuntimeError):
@@ -105,6 +106,10 @@ def complete(provider: str, system: str, user: str, model: str | None,
     """One completion from `provider` (already resolved). `image` is (bytes, media type),
     sent beside the text for a model that reads pictures; text inside a picture cannot be
     scrubbed of URLs, so callers send only pictures the user chose to send."""
+    if provider == "claude-code":
+        if image is not None:
+            raise ValueError("the claude-code provider sends text only")
+        return claude_code_complete(system, user, model or DEFAULT_MODEL, timeout)
     if provider == "anthropic":
         if image is None:
             return anthropic_complete(system, user, model or DEFAULT_MODEL, timeout)
@@ -396,6 +401,51 @@ def anthropic_complete(system: str, user: str, model: str,
     _record_usage(out.get("usage"))
     return restore("".join(b.get("text", "") for b in out.get("content", [])
                            if b.get("type") == "text").strip(), table)
+
+
+def claude_code_complete(system: str, user: str, model: str, timeout: int) -> str:
+    """One completion through the Claude Code CLI, under the subscription it is
+    signed in with (no API key).
+
+    The CLI runs once in print mode, in an empty directory, with `system` as
+    its whole system prompt, no tools, no MCP servers, no settings and no
+    stored session, so the model sees only `system` and `user`.  Both are
+    scrubbed with `guarded_body` before they leave this process and the reply
+    has the originals restored.  The reply must come from exactly `model`.
+    The usage block is the CLI's own; it includes a fixed number of tokens the
+    CLI adds to every request."""
+    require_model_opt_in()
+    exe = shutil.which("claude")
+    if not exe:
+        raise RuntimeError("the `claude` command is not on PATH; the claude-code "
+                           "provider needs the Claude Code CLI, signed in")
+    body, table = guarded_body({"system": system, "user": user})
+    clean = json.loads(body)
+    with tempfile.TemporaryDirectory(prefix="skillc-claude-") as folder:
+        prompt_file = Path(folder) / "system.txt"
+        prompt_file.write_text(clean["system"], encoding="utf-8")
+        done = subprocess.run(
+            [exe, "-p", "--model", model, "--system-prompt-file", str(prompt_file),
+             "--tools", "", "--strict-mcp-config", "--setting-sources", "",
+             "--no-session-persistence", "--output-format", "json"],
+            input=clean["user"], capture_output=True, text=True, encoding="utf-8",
+            timeout=timeout, cwd=folder, check=False)
+    try:
+        out = json.loads(done.stdout)
+    except ValueError as e:
+        raise RuntimeError(f"the Claude Code CLI gave no JSON result (exit "
+                           f"{done.returncode}): {done.stderr.strip()[:300]}") from e
+    if done.returncode or out.get("is_error"):
+        raise RuntimeError(f"the Claude Code CLI reported an error: "
+                           f"{str(out.get('result'))[:300]}")
+    served = sorted(out.get("modelUsage") or {})
+    if served != [model]:
+        raise RuntimeError(f"asked for model {model!r}, served by {served}")
+    usage = out.get("usage") or {}
+    _record_usage({k: int(usage.get(k) or 0) for k in (
+        "input_tokens", "output_tokens", "cache_read_input_tokens",
+        "cache_creation_input_tokens")})
+    return restore(str(out.get("result") or "").strip(), table)
 
 
 def azure_openai_complete(system: str, user: str, model: str | None,

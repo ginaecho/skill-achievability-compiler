@@ -359,3 +359,52 @@ def test_check_refuses_a_request_without_the_model_path(files, capsys):
     skill, request, _ = files
     assert main(["check", skill, "--request", request]) != 0
     assert "--request and --compaction need --llm and --runtime" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------------
+# The claude-code provider (the Claude Code CLI under a subscription)
+# --------------------------------------------------------------------------
+
+def cli(monkeypatch, result: dict, seen: list):
+    def run(argv, **kw):
+        system = open(argv[argv.index("--system-prompt-file") + 1], encoding="utf-8").read()
+        seen.append({"argv": argv, "system": system, "user": kw["input"], "cwd": kw["cwd"]})
+        return type("Done", (), {"returncode": 0, "stdout": json.dumps(result), "stderr": ""})()
+    monkeypatch.setattr(providers.shutil, "which", lambda name: "/bin/claude")
+    monkeypatch.setattr(providers.subprocess, "run", run)
+
+
+def test_claude_code_provider_scrubs_urls_and_runs_without_tools(monkeypatch):
+    seen: list = []
+    cli(monkeypatch, {"is_error": False, "result": "see [url-1]",
+                      "modelUsage": {"claude-sonnet-5": {}},
+                      "usage": {"input_tokens": 3, "output_tokens": 5,
+                                "cache_creation_input_tokens": 40}}, seen)
+    with providers.metered() as usage:
+        reply = providers.complete("claude-code", "Be brief.",
+                                   "Read https://example.com/a and mail bob@example.com.",
+                                   "claude-sonnet-5", 30, json_mode=False)
+    call, = seen
+    assert "example.com" not in call["user"] and "[url-1]" in call["user"]
+    assert call["system"] == "Be brief."
+    argv = call["argv"]
+    assert argv[argv.index("--tools") + 1] == "" and "--strict-mcp-config" in argv
+    assert argv[argv.index("--model") + 1] == "claude-sonnet-5"
+    assert reply == "see https://example.com/a"            # originals restored in the reply
+    assert usage == [{"input_tokens": 3, "output_tokens": 5, "cache_read_input_tokens": 0,
+                      "cache_creation_input_tokens": 40}]
+
+
+def test_claude_code_provider_refuses_another_model_and_errors(monkeypatch):
+    cli(monkeypatch, {"is_error": False, "result": "x", "modelUsage": {"other": {}}}, [])
+    with pytest.raises(RuntimeError, match="served by"):
+        providers.claude_code_complete("s", "u", "claude-sonnet-5", 30)
+    cli(monkeypatch, {"is_error": True, "result": "Authentication error"}, [])
+    with pytest.raises(RuntimeError, match="reported an error"):
+        providers.claude_code_complete("s", "u", "claude-sonnet-5", 30)
+
+
+def test_claude_code_provider_needs_the_opt_in(monkeypatch):
+    monkeypatch.delenv("SKILLC_ALLOW_MODEL_CALLS", raising=False)
+    with pytest.raises(providers.ModelCallsDisabled):
+        providers.claude_code_complete("s", "u", "claude-sonnet-5", 30)
