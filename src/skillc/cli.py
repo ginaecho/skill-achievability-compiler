@@ -333,6 +333,115 @@ def cmd_check(args) -> int:
     return 0 if v.admissible else 1
 
 
+def _uses_request(path: Path, args) -> bool:
+    """Whether `check` decides `path` with `frontend.staged.decide_request`:
+    --request or --compaction was given (or SKILLC_COMPACTION is set).  Both
+    need the model path of `_uses_reader`; without them `cmd_check` runs as
+    it always did."""
+    import os
+    from .frontend.staged import MODE_ENV
+    asked = getattr(args, "request", None) or getattr(args, "compaction", None)
+    if not asked and not (os.environ.get(MODE_ENV) and getattr(args, "llm", False)
+                          and getattr(args, "runtime", None)):
+        return False
+    if not (_uses_reader(path, args) and getattr(args, "llm", False)
+            and not getattr(args, "rdet_only", False)):
+        raise ValueError("--request and --compaction need --llm and --runtime on a "
+                         "natural-language file (SKILL.md, agent.md)")
+    return True
+
+
+def _decide_request_file(path: Path, args) -> dict:
+    """`check --llm --runtime` with a request and/or a compaction mode: the
+    deterministic requirement reader on the skill text first (as in
+    `_decide_text_file`), then `frontend.staged.decide_request` in the chosen
+    mode.  Returns `_decide_text_file`'s keys plus "compaction", a summary of
+    what the mode did and the tokens the provider reported."""
+    from .frontend.contracts import abstain_ungrounded
+    from .frontend.llm import reader_refutation
+    from .frontend.staged import decide_request, join_text
+    skill = path.read_text(encoding="utf-8")
+    request = (Path(args.request).read_text(encoding="utf-8")
+               if getattr(args, "request", None) else None)
+    evaluation = None
+    if not getattr(args, "no_rdet", False):
+        refuted, evaluation, _ = reader_refutation(skill, args.runtime)
+        if refuted is not None:
+            from .env.nl import intent_from_text
+            return {"pack": {"name": intent_from_text(skill).get("name") or path.stem},
+                    "res": None, "front_end": "deterministic-reader", "verdict": refuted,
+                    "evaluation": evaluation, "compaction": None}
+    cache = getattr(args, "pack_cache", None)
+    out = decide_request(
+        skill, request, args.runtime, mode=getattr(args, "compaction", None),
+        model=getattr(args, "model", None), provider=getattr(args, "llm_provider", None),
+        version=getattr(args, "ce_prompt", None),
+        cache_dir=None if cache in (None, "", "off") else cache,
+        on_uncovered=getattr(args, "on_uncovered", None) or "fallback")
+    # as for every LLM compaction: a refutation must be grounded in the text
+    v = abstain_ungrounded(out["verdict"], source_text=join_text(skill, request),
+                           extracted=set(), pack=out["pack"])
+    summary = {"mode": out["mode"], "status": out["status"], **out["tokens"]}
+    if out["skill"] is not None:
+        summary["skill_pack"] = "cached" if out["skill"]["cached"] else "compacted"
+        summary["skill_pack_key"] = out["skill"]["key"]
+        summary["request_piece"] = out["piece"].to_dict()
+    if out["uncovered"]:
+        summary["uncovered"] = out["uncovered"]
+    return {"pack": out["pack"], "res": None, "front_end": "llm", "verdict": v,
+            "evaluation": evaluation, "compaction": summary}
+
+
+def _compaction_line(c: dict) -> str:
+    parts = [c["mode"]]
+    if "skill_pack" in c:
+        parts.append(f"skill pack {c['skill_pack']}")
+    if c["status"] not in ("joint", "composed"):
+        parts.append({"fallback": "request not covered, decided by joint compaction",
+                      "abstained": "request not covered"}[c["status"]])
+    return (f"  compaction: {', '.join(parts)}; {c['calls']} model call(s), "
+            f"{c['input_tokens']} input + {c['output_tokens']} output tokens")
+
+
+def cmd_check_request(args) -> int:
+    """`skillc check`: `cmd_check` unchanged, unless a request or a compaction
+    mode is given; then the skill is decided for that request in that mode."""
+    path = Path(args.file)
+    if not _uses_request(path, args):
+        return cmd_check(args)
+    d = _decide_request_file(path, args)
+    pack, v, front_end, evaluation = d["pack"], d["verdict"], d["front_end"], d["evaluation"]
+    reader_refuted = front_end == "deterministic-reader"
+    trace_artifact("verdict", v.to_dict())
+    if args.json:
+        out = v.to_dict()
+        out["pack_name"] = pack.get("name", "?")
+        out["front_end"] = front_end
+        if reader_refuted:
+            out["note"] = _READER_SKIP_NOTE
+        if evaluation is not None:
+            out["requirement_eval"] = evaluation.to_dict()
+        if d["compaction"] is not None:
+            out["compaction"] = d["compaction"]
+        print(json.dumps(out, indent=2))
+    elif reader_refuted:
+        from .env.manifest import witness_lines
+        print(f"{pack.get('name', '?')}: {v.label} [{v.reason}]")
+        print(f"  deterministic requirement reader, runtime `{evaluation.runtime}`:")
+        for line in witness_lines(evaluation):
+            print(f"  witness: {line}")
+        print(f"  coverage: {v.coverage}")
+        print(f"  front_end: {front_end}")
+        print(f"  {_READER_SKIP_NOTE}")
+    else:
+        _print_verdict(pack, None, v, verbose=args.verbose)
+        print(f"  front_end: {front_end}")
+        print(_compaction_line(d["compaction"]))
+    if v.unknown:
+        return 3
+    return 0 if v.admissible else 1
+
+
 def _print_verdict(pack: dict, res: CompileResult | None, v: Verdict,
                    verbose: bool) -> None:
     print(f"{pack.get('name', '?')}: {v.label}"
@@ -1058,9 +1167,24 @@ def main(argv: list[str] | None = None) -> int:
     decisions.add_argument("--goal-only", action="store_true",
                            help="refute only with a protocol-independent goal certificate; "
                                 "otherwise abstain on protocol rejection")
+    sp.add_argument("--request", metavar="FILE",
+                    help="with --llm --runtime: the user's request (plain text); the "
+                         "skill is decided for this request")
+    sp.add_argument("--compaction", choices=("joint", "staged"), default=None,
+                    help="with --llm --runtime: 'joint' (default) compacts the skill and "
+                         "the request together in one model call; 'staged' compacts the "
+                         "skill once, reads each request against that pack and composes "
+                         "the two (default: SKILLC_COMPACTION, else joint)")
+    sp.add_argument("--pack-cache", metavar="DIR", default=".skillc/packs",
+                    help="with --compaction staged: where compacted skill packs are kept "
+                         "and reused (default .skillc/packs; 'off' to always recompact)")
+    sp.add_argument("--on-uncovered", choices=("fallback", "abstain"), default="fallback",
+                    help="with --compaction staged, when the request asks for something "
+                         "the skill pack has no name for: 'fallback' decides it with joint "
+                         "compaction (default), 'abstain' answers UNKNOWN")
     _add_compile_opts(sp)
     _add_reader_opts(sp)
-    sp.set_defaults(fn=cmd_check)
+    sp.set_defaults(fn=cmd_check_request)
 
     sp = sub.add_parser("scan", help="batch-check every skill under a directory")
     sp.add_argument("dir")

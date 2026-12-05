@@ -275,6 +275,14 @@ The figures below are **modelled upper bounds from the token model, not measurem
 * **The checker spends zero model tokens.** The only token cost is optional model compaction of
   prose, paid once per skill version. (In the 400-trial study the gate did use model compaction, and
   that cost is what outweighed the saving.)
+* **Two compaction modes for a skill and a request** (`skillc check SKILL.md --llm --runtime R
+  --request request.txt`). `--compaction joint`, the default and the original behaviour, compacts
+  the skill and the request together in one model call per pair. `--compaction staged` compacts the
+  skill alone once and keeps that pack (`--pack-cache`, default `.skillc/packs`), then reads each
+  request against the pack and composes the two deterministically, so a later request pays only
+  for itself. A request the skill pack has no name for is never refuted: it is decided by joint
+  compaction (`--on-uncovered fallback`, the default) or answered `UNKNOWN` (`abstain`). The staged
+  mode has not yet been measured against the joint one; see `src/skillc/frontend/staged.py`.
 * **Modeled savings for a median real skill** (tokens wasted by a prevented run ÷ tokens spent
   checking; a modelled upper bound):
 

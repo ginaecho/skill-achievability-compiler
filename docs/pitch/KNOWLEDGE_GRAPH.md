@@ -659,6 +659,7 @@ The HTML directory also shows internal imports and reverse import relationships.
 | [`frontend/contracts.py`](../../src/skillc/frontend/contracts.py) | Environment contracts, vocabulary alignment and ungrounded-refutation abstention | `grants`, `formula` |
 | [`frontend/contract.py`](../../src/skillc/frontend/contract.py) | Separately reviewed task contract replaces inferred goal/context | `cli` |
 | [`frontend/runtime.py`](../../src/skillc/frontend/runtime.py) | Manifest validation, `via`/`needs`, software availability and binding | `ce`, `toolpolicy` |
+| [`frontend/staged.py`](../src/skillc/frontend/staged.py) | Staged compaction mode: skill pack compacted once and cached, request piece validated against it, deterministic composition; joint mode stays the default | `llm`, `runtime`, `cli` |
 | [`frontend/reqllm.py`](../../src/skillc/frontend/reqllm.py) | Optional requirement extraction with quote validation and manifest evaluation | `env.manifest` |
 | [`frontend/policyindex.py`](../../src/skillc/frontend/policyindex.py) | Look up requirements associated with named tools/services/programs | `toolpolicy`, `env.nl` |
 | [`frontend/toolpolicy.py`](../../src/skillc/frontend/toolpolicy.py) | Checked obligation library, software resolution and unmet requirements | `runtime`, `monitor` |

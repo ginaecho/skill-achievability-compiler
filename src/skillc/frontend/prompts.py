@@ -748,3 +748,88 @@ def ce_index_messages(nl: str, runtime, facts: str) -> tuple[str, str]:
     (from `render_index_facts`) appended to the system prompt."""
     system, user = ce_runtime_messages(nl, runtime)
     return system + facts, user
+
+
+# Staged compaction (frontend.staged): the skill is compacted once, without a
+# request, and each request is then read against that pack.  The joint prompts
+# above are unchanged; these two are used only by the staged mode.
+CE_SKILL_WIDE_RULE = (
+    "10. This document is written ONCE and reused for many different requests, "
+    "so cover everything the skill can do. Give every distinct deliverable the "
+    "skill can produce (each artifact, change, answer or verified result) its "
+    "own predicate, added by the Tool that produces it. 'Goal:' is the skill's "
+    "core deliverable: what a request that says nothing more specific expects. "
+    "Work that only some requests need (an alternative deliverable, an optional "
+    "or conditional step, extra diagnostics, notifications, publishing or "
+    "deploying) goes in a 'chooses one of (observed)' with one branch per case "
+    "and, where the work can be skipped, a branch `skip` that is none. Never "
+    "leave such work out: a later request may ask for it.\n")
+
+
+def ce_skill_messages(nl: str, runtime, version: str = "p2g+") -> tuple[str, str]:
+    """(system, user) for the request-independent compaction of one skill or
+    agent document: `ce_runtime_messages` with rule 10 replaced by
+    CE_SKILL_WIDE_RULE (no deliverable is left out, optional work is a branch)."""
+    sections = _ce_runtime_sections(runtime, version=version)
+    sections["goal_scope"] = CE_SKILL_WIDE_RULE
+    user = f"Natural-language skill:\n```\n{nl}\n```\nCE document:"
+    return "".join(sections.values()), user
+
+
+REQUEST_SYSTEM = (
+    "You read one request a user makes to an agent that follows a skill. The "
+    "skill has already been compacted into a formal pack written in SkillC "
+    "Controlled English (CE), shown to you. You do NOT rewrite the pack. You "
+    "state, in the pack's own names, what this request asks of it. Output ONLY "
+    "the request document, inside one ```request fenced block:\n"
+    "\n"
+    "  Request.\n"
+    "  Goal: F.              -- what this request needs delivered: a formula "
+    "over the pack's predicates and numeric variables. Write 'Goal: default.' "
+    "when the request asks for nothing more specific than the pack's own Goal.\n"
+    "  Given: `P`, ... .     -- facts the request itself states as already true "
+    "(an input the user provided, which kind of project this is); or 'Given: "
+    "none.'\n"
+    "  Takes: `L`, ... .     -- branch labels of the pack's choices that this "
+    "request decides (which case applies, whether an optional step is wanted); "
+    "or 'Takes: none.'\n"
+    "  Not covered: none.    -- or 'Not covered: TEXT.' naming, in a few words, "
+    "what the request asks that no predicate, Tool or branch of the pack "
+    "expresses.\n"
+    "\n"
+    "  F = F or F | F and F | not F | ( F ) | `P` | all of (F, ...) | any of "
+    "(F, ...) | E OP E       OP = < <= == > >= !=\n"
+    "\n"
+    "Rules:\n"
+    "1. Use only names that appear in the pack, always in backticks. Never "
+    "invent a predicate, a variable or a branch label. If the pack has no name "
+    "for something the request asks for, say so under 'Not covered'. This is "
+    "the single most important rule.\n"
+    "2. The Goal names only what the request needs delivered. A limit the "
+    "request sets (\"under 500\") is a conjunct of the Goal over the pack's "
+    "numeric variable.\n"
+    "3. 'Given' is only for facts the request states. Never write as given a "
+    "predicate some Tool adds, nor an account, a credential, a connection or "
+    "an installed program: what the environment provides is decided elsewhere.\n"
+    "4. Write a label under 'Takes' only when the request decides that choice. "
+    "Leave the choices the request does not mention alone.\n"
+    "Example:\n"
+    "  Request.\n"
+    "  Goal: `site_built` and `site_deployed`.\n"
+    "  Given: `is_python_project`.\n"
+    "  Takes: `deploy`.\n"
+    "  Not covered: none.\n")
+
+REQUEST_RETRY_PROMPT = (
+    "\n\nYour previous request document was rejected:\n  {error}\n\nPrevious "
+    "document:\n```request\n{text}\n```\nOutput the corrected request document "
+    "only. Use only names the pack declares; what it has no name for goes under "
+    "'Not covered'.")
+
+
+def request_messages(ce_text: str, request: str) -> tuple[str, str]:
+    """(system, user) for reading one request against an already compacted
+    skill pack (`ce_text`, the CE document of `ce_skill_messages`)."""
+    user = (f"Pack:\n```ce\n{ce_text.strip()}\n```\nRequest:\n```\n{request.strip()}\n```\n"
+            "Request document:")
+    return REQUEST_SYSTEM, user
