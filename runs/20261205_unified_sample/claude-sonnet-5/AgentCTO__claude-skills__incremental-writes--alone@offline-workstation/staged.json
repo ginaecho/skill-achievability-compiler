@@ -1,0 +1,271 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "AgentCTO__claude-skills__incremental-writes--alone@offline-workstation",
+ "skill_id": "AgentCTO__claude-skills__incremental-writes",
+ "label": "reachable",
+ "mode": "staged",
+ "model": "claude-sonnet-5",
+ "provider": "claude-code",
+ "error": null,
+ "seconds": 30.9,
+ "status": "composed",
+ "verdict": "ACHIEVABLE",
+ "reason": "OK",
+ "admissible": true,
+ "protocol": "WELL_TYPED",
+ "detail": "goal reachable along witness path",
+ "verdict_before_grounding": "ACHIEVABLE",
+ "grounding": "",
+ "tokens": {
+  "all": {
+   "calls": 2,
+   "input_tokens": 13798,
+   "output_tokens": 3251
+  },
+  "skill": {
+   "calls": 2,
+   "input_tokens": 13798,
+   "output_tokens": 3251
+  },
+  "request": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  },
+  "joint": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": "Skill `incremental-writes`.\nRoles: `agent`.\nTool `read_file` (owner `agent`): via `read`; adds `file_read`.\nTool `write_file` (owner `agent`): via `write`; adds `file_written`.\nTool `write_skeleton` (owner `agent`): via `write`; adds `skeleton_written`.\nTool `fill_section` (owner `agent`): via `edit`; requires `skeleton_written`; adds `section_filled`, `file_written`.\nTool `apply_edit` (owner `agent`): via `edit`; requires `file_read`; adds `file_written`.\nTool `verify_file` (owner `agent`): via `read`; requires `file_written`; adds `file_verified`.\nInitially true: none.\nGoal: `file_written`.\nProtocol:\n  - `agent` chooses one of (observed):\n    - branch `edit_existing` (assuming `is_existing_file_edit`):\n      - `agent` uses `read_file`.\n      - loop `edits`:\n        - `agent` uses `apply_edit`.\n        - repeat `edits`.\n    - branch `create_new_small` (assuming `is_new_file`, `is_small_file`):\n      - `agent` uses `write_file`.\n    - branch `create_new_large` (assuming `is_new_file`, `is_large_file`):\n      - `agent` uses `write_skeleton`.\n      - loop `sections`:\n        - `agent` uses `fill_section`.\n        - repeat `sections`.\n    - branch `rewrite_section` (assuming `is_rewrite_existing_section`):\n      - `agent` uses `read_file`.\n      - `agent` uses `apply_edit`.\n  - `agent` chooses one of (observed):\n    - branch `verify`:\n      - `agent` uses `verify_file`.\n    - branch `skip`: none.\n",
+ "piece": {
+  "goal": null,
+  "given": [],
+  "takes": [],
+  "uncovered": "",
+  "uses": null,
+  "tools": {},
+  "bindings": {}
+ },
+ "uncovered": "",
+ "joint_pack": null,
+ "bound_pack": {
+  "name": "incremental-writes",
+  "roles": [
+   "agent"
+  ],
+  "capabilities": {
+   "read_file": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "file_read"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "write_file": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "file_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "write_skeleton": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "skeleton_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "fill_section": {
+    "owner": "agent",
+    "pre": "skeleton_written",
+    "add": [
+     "section_filled",
+     "file_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "apply_edit": {
+    "owner": "agent",
+    "pre": "file_read",
+    "add": [
+     "file_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "verify_file": {
+    "owner": "agent",
+    "pre": "file_written",
+    "add": [
+     "file_verified"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "choice": {
+     "by": "agent",
+     "observed": true,
+     "branches": {
+      "edit_existing": [
+       {
+        "act": {
+         "cap": "read_file",
+         "by": "agent"
+        }
+       },
+       {
+        "rec": {
+         "name": "edits",
+         "body": [
+          {
+           "act": {
+            "cap": "apply_edit",
+            "by": "agent"
+           }
+          },
+          {
+           "continue": "edits"
+          }
+         ]
+        }
+       }
+      ],
+      "create_new_small": [
+       {
+        "act": {
+         "cap": "write_file",
+         "by": "agent"
+        }
+       }
+      ],
+      "create_new_large": [
+       {
+        "act": {
+         "cap": "write_skeleton",
+         "by": "agent"
+        }
+       },
+       {
+        "rec": {
+         "name": "sections",
+         "body": [
+          {
+           "act": {
+            "cap": "fill_section",
+            "by": "agent"
+           }
+          },
+          {
+           "continue": "sections"
+          }
+         ]
+        }
+       }
+      ],
+      "rewrite_section": [
+       {
+        "act": {
+         "cap": "read_file",
+         "by": "agent"
+        }
+       },
+       {
+        "act": {
+         "cap": "apply_edit",
+         "by": "agent"
+        }
+       }
+      ]
+     },
+     "assumes": {
+      "create_new_large": [
+       "is_large_file",
+       "is_new_file"
+      ],
+      "create_new_small": [
+       "is_new_file",
+       "is_small_file"
+      ],
+      "edit_existing": [
+       "is_existing_file_edit"
+      ],
+      "rewrite_section": [
+       "is_rewrite_existing_section"
+      ]
+     }
+    }
+   },
+   {
+    "choice": {
+     "by": "agent",
+     "observed": true,
+     "branches": {
+      "verify": [
+       {
+        "act": {
+         "cap": "verify_file",
+         "by": "agent"
+        }
+       }
+      ],
+      "skip": []
+     }
+    }
+   }
+  ],
+  "goal": "file_written",
+  "init_true": [],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "skill",
+   "kind": "first",
+   "ok": false,
+   "error": "CEError: line 18, column 57: expected ')', got word 'and'",
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 2222,
+     "cache_read_input_tokens": 3551,
+     "cache_creation_input_tokens": 2983
+    }
+   ],
+   "reply": "```ce\nSkill `incremental-writes`.\nRoles: `agent`.\nTool `read_file` (owner `agent`): via `read`; adds `file_read`.\nTool `write_file` (owner `agent`): via `write`; adds `file_written`.\nTool `write_skeleton` (owner `agent`): via `write`; adds `skeleton_written`.\nTool `fill_section` (owner `agent`): via `edit`; requires `skeleton_written`; adds `section_filled`, `file_written`.\nTool `apply_edit` (owner `agent`): via `edit`; requires `file_read`; adds `file_written`.\nTool `verify_file` (owner `agent`): via `read`; requires `file_written`; adds `file_verified`.\nInitially true: none.\nGoal: `file_written`.\nProtocol:\n  - `agent` chooses one of (observed):\n    - branch `edit_existing` (assuming `is_existing_file_edit`):\n      - `agent` uses `read_file`.\n      - loop `edits`:\n        - `agent` uses `apply_edit`.\n        - repeat `edits`.\n    - branch `create_new_small` (assuming `is_new_file` and not `is_large_file`):\n      - `agent` uses `write_file`.\n    - branch `create_new_large` (assuming `is_new_file` and `is_large_file`):\n      - `agent` uses `write_skeleton`.\n      - loop `sections`:\n        - `agent` uses `fill_section`.\n        - repeat `sections`.\n    - branch `rewrite_section` (assuming `is_rewrite_existing_section`):\n      - `agent` uses `read_file`.\n      - `agent` uses `apply_edit`.\n  - `agent` chooses one of (observed):\n    - branch `verify`:\n      - `agent` uses `verify_file`.\n    - branch `skip`: none.\n```"
+  },
+  {
+   "stage": "skill",
+   "kind": "retry",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 1029,
+     "cache_read_input_tokens": 3551,
+     "cache_creation_input_tokens": 3709
+    }
+   ],
+   "reply": "```ce\nSkill `incremental-writes`.\nRoles: `agent`.\nTool `read_file` (owner `agent`): via `read`; adds `file_read`.\nTool `write_file` (owner `agent`): via `write`; adds `file_written`.\nTool `write_skeleton` (owner `agent`): via `write`; adds `skeleton_written`.\nTool `fill_section` (owner `agent`): via `edit`; requires `skeleton_written`; adds `section_filled`, `file_written`.\nTool `apply_edit` (owner `agent`): via `edit`; requires `file_read`; adds `file_written`.\nTool `verify_file` (owner `agent`): via `read`; requires `file_written`; adds `file_verified`.\nInitially true: none.\nGoal: `file_written`.\nProtocol:\n  - `agent` chooses one of (observed):\n    - branch `edit_existing` (assuming `is_existing_file_edit`):\n      - `agent` uses `read_file`.\n      - loop `edits`:\n        - `agent` uses `apply_edit`.\n        - repeat `edits`.\n    - branch `create_new_small` (assuming `is_new_file`, `is_small_file`):\n      - `agent` uses `write_file`.\n    - branch `create_new_large` (assuming `is_new_file`, `is_large_file`):\n      - `agent` uses `write_skeleton`.\n      - loop `sections`:\n        - `agent` uses `fill_section`.\n        - repeat `sections`.\n    - branch `rewrite_section` (assuming `is_rewrite_existing_section`):\n      - `agent` uses `read_file`.\n      - `agent` uses `apply_edit`.\n  - `agent` chooses one of (observed):\n    - branch `verify`:\n      - `agent` uses `verify_file`.\n    - branch `skip`: none.\n```"
+  }
+ ]
+}

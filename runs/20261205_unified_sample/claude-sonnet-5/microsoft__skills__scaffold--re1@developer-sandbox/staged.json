@@ -1,0 +1,475 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "microsoft__skills__scaffold--re1@developer-sandbox",
+ "skill_id": "microsoft__skills__scaffold",
+ "label": "reachable",
+ "mode": "staged",
+ "model": "claude-sonnet-5",
+ "provider": "claude-code",
+ "error": null,
+ "seconds": 297.7,
+ "status": "composed",
+ "verdict": "UNKNOWN",
+ "reason": "DYNAMIC_TOPOLOGY",
+ "admissible": false,
+ "protocol": "NOT_CHECKED",
+ "detail": "protocol spawns participants at run time; achievability is undecidable outside the static-topology fragment (Brand-Zafiropulo)",
+ "verdict_before_grounding": "UNKNOWN",
+ "grounding": "",
+ "tokens": {
+  "all": {
+   "calls": 2,
+   "input_tokens": 15707,
+   "output_tokens": 28748
+  },
+  "skill": {
+   "calls": 1,
+   "input_tokens": 11070,
+   "output_tokens": 12032
+  },
+  "request": {
+   "calls": 1,
+   "input_tokens": 4637,
+   "output_tokens": 16716
+  },
+  "joint": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": "Skill `azure-app-onboard-scaffold`.\nRoles: `agent`, `orchestrator`, `user`, `iac_agent`, `review_agent`, `validate_agent`, `checklist_agent`.\n\nTool `read_inputs` (owner `agent`): via `read`; requires `plan_exists`; adds `inputs_read`.\nTool `detect_existing_iac` (owner `agent`): via `bash`; requires `inputs_read`; adds `iac_detected`.\nTool `rename_infra` (owner `agent`): via `bash`; requires `iac_detected`; adds `infra_reset`.\nTool `precheck_api_versions` (owner `agent`): via `bash`; needs `azure_account`; requires `inputs_read`; adds `api_versions_known`.\nTool `generate_iac` (owner `iac_agent`): via `write`; requires `inputs_read`; adds `iac_generated`.\nTool `generate_deploy_checklist` (owner `checklist_agent`): via `write`; requires `inputs_read`; adds `checklist_written`.\nTool `self_review` (owner `review_agent`): via `read`; requires `iac_generated`; adds `self_review_done`.\nTool `format_and_conformance_check` (owner `agent`): via `bash`; requires `iac_generated`; adds `conformance_checked`.\nTool `validate_iac` (owner `validate_agent`): via `bash`; requires all of (`conformance_checked`, `self_review_done`, `checklist_written`); adds `validation_done`.\nTool `write_manifest` (owner `agent`): via `write`; requires `validation_done`; adds `manifest_written`.\nTool `update_context_phase` (owner `agent`): via `edit`; requires `manifest_written`; adds `context_updated`.\n\nInitially true: none.\nGoal: all of (`iac_generated`, `self_review_done`, `checklist_written`, `validation_done`, `manifest_written`, `context_updated`) and not `deployed`.\n\nProtocol:\n  - `agent` chooses one of (external):\n    - branch `plan_found` (assuming `plan_exists`):\n      - `agent` uses `read_inputs`.\n      - `agent` uses `detect_existing_iac`.\n      - `agent` chooses one of (external):\n        - branch `existing_azure_iac`:\n          - `user` chooses one of (observed):\n            - branch `start_fresh`:\n              - `agent` uses `rename_infra`.\n            - branch `use_existing`:\n              - `agent` tells `orchestrator` `route_to_azure_prepare`.\n        - branch `no_existing_iac`: none.\n      - `agent` uses `precheck_api_versions`.\n      - spawn `iac_agent`.\n      - `iac_agent` uses `generate_iac`.\n      - spawn `checklist_agent`.\n      - `checklist_agent` uses `generate_deploy_checklist`.\n      - loop `review_loop`:\n        - spawn `review_agent`.\n        - `review_agent` uses `self_review`.\n        - `agent` chooses one of (observed):\n          - branch `flagged`:\n            - `iac_agent` uses `generate_iac`.\n            - repeat `review_loop`.\n          - branch `clean`: none.\n      - loop `conformance_loop`:\n        - `agent` uses `format_and_conformance_check`.\n        - `agent` chooses one of (observed):\n          - branch `blocked`:\n            - `iac_agent` uses `generate_iac`.\n            - repeat `conformance_loop`.\n          - branch `pass`: none.\n      - spawn `validate_agent`.\n      - `validate_agent` uses `validate_iac`.\n      - `agent` uses `write_manifest`.\n      - `agent` uses `update_context_phase`.\n      - `agent` tells `orchestrator` `deploy_gate_ready`.\n    - branch `plan_missing`:\n      - `agent` tells `orchestrator` `trigger_prepare_backfill`.\n",
+ "piece": {
+  "goal": {
+   "and": [
+    {
+     "and": [
+      "iac_generated",
+      "manifest_written",
+      "conformance_checked",
+      "bicep_cli_installed"
+     ]
+    },
+    {
+     "not": "deployed"
+    }
+   ]
+  },
+  "given": [
+   "plan_exists"
+  ],
+  "takes": [
+   "plan_found"
+  ],
+  "uncovered": "",
+  "uses": [
+   "read_inputs",
+   "generate_iac",
+   "format_and_conformance_check",
+   "write_manifest"
+  ],
+  "tools": {
+   "install_bicep_cli": {
+    "owner": "agent",
+    "pre": "iac_generated",
+    "add": [
+     "bicep_cli_installed"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "bindings": {
+   "install_bicep_cli": {
+    "via": "bash",
+    "needs": [
+     "public_internet"
+    ],
+    "runs": [],
+    "effect": null
+   }
+  }
+ },
+ "uncovered": "",
+ "joint_pack": null,
+ "bound_pack": {
+  "name": "azure-app-onboard-scaffold",
+  "roles": [
+   "agent",
+   "orchestrator",
+   "user",
+   "iac_agent",
+   "review_agent",
+   "validate_agent",
+   "checklist_agent"
+  ],
+  "capabilities": {
+   "read_inputs": {
+    "owner": "agent",
+    "pre": "plan_exists",
+    "add": [
+     "inputs_read"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "detect_existing_iac": {
+    "owner": "agent",
+    "pre": "inputs_read",
+    "add": [
+     "iac_detected"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "rename_infra": {
+    "owner": "agent",
+    "pre": "iac_detected",
+    "add": [
+     "infra_reset"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "precheck_api_versions": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:azure_account",
+      "inputs_read"
+     ]
+    },
+    "add": [
+     "api_versions_known"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "generate_iac": {
+    "owner": "iac_agent",
+    "pre": "inputs_read",
+    "add": [
+     "iac_generated"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "generate_deploy_checklist": {
+    "owner": "checklist_agent",
+    "pre": "inputs_read",
+    "add": [
+     "checklist_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "self_review": {
+    "owner": "review_agent",
+    "pre": "iac_generated",
+    "add": [
+     "self_review_done"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "format_and_conformance_check": {
+    "owner": "agent",
+    "pre": "iac_generated",
+    "add": [
+     "conformance_checked"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "validate_iac": {
+    "owner": "validate_agent",
+    "pre": {
+     "and": [
+      "conformance_checked",
+      "self_review_done",
+      "checklist_written"
+     ]
+    },
+    "add": [
+     "validation_done"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "write_manifest": {
+    "owner": "agent",
+    "pre": "validation_done",
+    "add": [
+     "manifest_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "update_context_phase": {
+    "owner": "agent",
+    "pre": "manifest_written",
+    "add": [
+     "context_updated"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "install_bicep_cli": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      "needs:public_internet",
+      "iac_generated"
+     ]
+    },
+    "add": [
+     "bicep_cli_installed"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "choice": {
+     "by": "agent",
+     "external": true,
+     "branches": {
+      "plan_found": [
+       {
+        "act": {
+         "cap": "read_inputs",
+         "by": "agent"
+        }
+       },
+       {
+        "choice": {
+         "by": "agent",
+         "external": true,
+         "branches": {
+          "existing_azure_iac": [
+           {
+            "choice": {
+             "by": "user",
+             "observed": true,
+             "branches": {
+              "start_fresh": [],
+              "use_existing": [
+               {
+                "msg": {
+                 "from": "agent",
+                 "to": "orchestrator",
+                 "label": "route_to_azure_prepare"
+                }
+               }
+              ]
+             }
+            }
+           }
+          ],
+          "no_existing_iac": []
+         }
+        }
+       },
+       {
+        "spawn": {
+         "role": "iac_agent"
+        }
+       },
+       {
+        "act": {
+         "cap": "generate_iac",
+         "by": "iac_agent"
+        }
+       },
+       {
+        "spawn": {
+         "role": "checklist_agent"
+        }
+       },
+       {
+        "act": {
+         "cap": "generate_deploy_checklist",
+         "by": "checklist_agent"
+        }
+       },
+       {
+        "rec": {
+         "name": "review_loop",
+         "body": [
+          {
+           "spawn": {
+            "role": "review_agent"
+           }
+          },
+          {
+           "act": {
+            "cap": "self_review",
+            "by": "review_agent"
+           }
+          },
+          {
+           "choice": {
+            "by": "agent",
+            "observed": true,
+            "branches": {
+             "flagged": [
+              {
+               "act": {
+                "cap": "generate_iac",
+                "by": "iac_agent"
+               }
+              },
+              {
+               "continue": "review_loop"
+              }
+             ],
+             "clean": []
+            }
+           }
+          }
+         ]
+        }
+       },
+       {
+        "rec": {
+         "name": "conformance_loop",
+         "body": [
+          {
+           "act": {
+            "cap": "format_and_conformance_check",
+            "by": "agent"
+           }
+          },
+          {
+           "choice": {
+            "by": "agent",
+            "observed": true,
+            "branches": {
+             "blocked": [
+              {
+               "act": {
+                "cap": "generate_iac",
+                "by": "iac_agent"
+               }
+              },
+              {
+               "continue": "conformance_loop"
+              }
+             ],
+             "pass": []
+            }
+           }
+          }
+         ]
+        }
+       },
+       {
+        "spawn": {
+         "role": "validate_agent"
+        }
+       },
+       {
+        "act": {
+         "cap": "validate_iac",
+         "by": "validate_agent"
+        }
+       },
+       {
+        "act": {
+         "cap": "write_manifest",
+         "by": "agent"
+        }
+       },
+       {
+        "msg": {
+         "from": "agent",
+         "to": "orchestrator",
+         "label": "deploy_gate_ready"
+        }
+       }
+      ]
+     },
+     "assumes": {
+      "plan_found": [
+       "plan_exists"
+      ]
+     }
+    }
+   },
+   {
+    "act": {
+     "cap": "install_bicep_cli",
+     "by": "agent"
+    }
+   }
+  ],
+  "goal": {
+   "and": [
+    {
+     "and": [
+      "iac_generated",
+      "manifest_written",
+      "conformance_checked",
+      "bicep_cli_installed"
+     ]
+    },
+    {
+     "not": "deployed"
+    }
+   ]
+  },
+  "init_true": [
+   "plan_exists",
+   "needs:public_internet"
+  ],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "skill",
+   "kind": "first",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 12032,
+     "cache_read_input_tokens": 3628,
+     "cache_creation_input_tokens": 7440
+    }
+   ],
+   "reply": "```ce\nSkill `azure-app-onboard-scaffold`.\nRoles: `agent`, `orchestrator`, `user`, `iac_agent`, `review_agent`, `validate_agent`, `checklist_agent`.\n\nTool `read_inputs` (owner `agent`): via `read`; requires `plan_exists`; adds `inputs_read`.\nTool `detect_existing_iac` (owner `agent`): via `bash`; requires `inputs_read`; adds `iac_detected`.\nTool `rename_infra` (owner `agent`): via `bash`; requires `iac_detected`; adds `infra_reset`.\nTool `precheck_api_versions` (owner `agent`): via `bash`; needs `azure_account`; requires `inputs_read`; adds `api_versions_known`.\nTool `generate_iac` (owner `iac_agent`): via `write`; requires `inputs_read`; adds `iac_generated`.\nTool `generate_deploy_checklist` (owner `checklist_agent`): via `write`; requires `inputs_read`; adds `checklist_written`.\nTool `self_review` (owner `review_agent`): via `read`; requires `iac_generated`; adds `self_review_done`.\nTool `format_and_conformance_check` (owner `agent`): via `bash`; requires `iac_generated`; adds `conformance_checked`.\nTool `validate_iac` (owner `validate_agent`): via `bash`; requires all of (`conformance_checked`, `self_review_done`, `checklist_written`); adds `validation_done`.\nTool `write_manifest` (owner `agent`): via `write`; requires `validation_done`; adds `manifest_written`.\nTool `update_context_phase` (owner `agent`): via `edit`; requires `manifest_written`; adds `context_updated`.\n\nInitially true: none.\nGoal: all of (`iac_generated`, `self_review_done`, `checklist_written`, `validation_done`, `manifest_written`, `context_updated`) and not `deployed`.\n\nProtocol:\n  - `agent` chooses one of (external):\n    - branch `plan_found` (assuming `plan_exists`):\n      - `agent` uses `read_inputs`.\n      - `agent` uses `detect_existing_iac`.\n      - `agent` chooses one of (external):\n        - branch `existing_azure_iac`:\n          - `user` chooses one of (observed):\n            - branch `start_fresh`:\n              - `agent` uses `rename_infra`.\n            - branch `use_existing`:\n              - `agent` tells `orchestrator` `route_to_azure_prepare`.\n        - branch `no_existing_iac`: none.\n      - `agent` uses `precheck_api_versions`.\n      - spawn `iac_agent`.\n      - `iac_agent` uses `generate_iac`.\n      - spawn `checklist_agent`.\n      - `checklist_agent` uses `generate_deploy_checklist`.\n      - loop `review_loop`:\n        - spawn `review_agent`.\n        - `review_agent` uses `self_review`.\n        - `agent` chooses one of (observed):\n          - branch `flagged`:\n            - `iac_agent` uses `generate_iac`.\n            - repeat `review_loop`.\n          - branch `clean`: none.\n      - loop `conformance_loop`:\n        - `agent` uses `format_and_conformance_check`.\n        - `agent` chooses one of (observed):\n          - branch `blocked`:\n            - `iac_agent` uses `generate_iac`.\n            - repeat `conformance_loop`.\n          - branch `pass`: none.\n      - spawn `validate_agent`.\n      - `validate_agent` uses `validate_iac`.\n      - `agent` uses `write_manifest`.\n      - `agent` uses `update_context_phase`.\n      - `agent` tells `orchestrator` `deploy_gate_ready`.\n    - branch `plan_missing`:\n      - `agent` tells `orchestrator` `trigger_prepare_backfill`.\n```"
+  },
+  {
+   "stage": "request",
+   "kind": "request",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 16716,
+     "cache_read_input_tokens": 1917,
+     "cache_creation_input_tokens": 2718
+    }
+   ],
+   "reply": "```request\nRequest.\nGoal: all of (`iac_generated`, `manifest_written`, `conformance_checked`, `bicep_cli_installed`) and not `deployed`.\nGiven: `plan_exists`.\nTakes: `plan_found`.\nUses: `read_inputs`, `generate_iac`, `format_and_conformance_check`, `write_manifest`.\nTool `install_bicep_cli` (owner `agent`): via `bash`; needs `public_internet`; requires `iac_generated`; adds `bicep_cli_installed`.\nNot covered: none.\n```"
+  }
+ ]
+}

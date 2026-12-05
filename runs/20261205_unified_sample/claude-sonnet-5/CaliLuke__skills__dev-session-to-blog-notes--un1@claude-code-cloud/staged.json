@@ -1,0 +1,262 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "CaliLuke__skills__dev-session-to-blog-notes--un1@claude-code-cloud",
+ "skill_id": "CaliLuke__skills__dev-session-to-blog-notes",
+ "label": "unreachable",
+ "mode": "staged",
+ "model": "claude-sonnet-5",
+ "provider": "claude-code",
+ "error": null,
+ "seconds": 61.5,
+ "status": "composed",
+ "verdict": "UNKNOWN",
+ "reason": "UNGROUNDED_TOOL",
+ "admissible": false,
+ "protocol": "NOT_CHECKED",
+ "detail": "MISSING_CAPABILITY rests only on names that appear in neither the intent nor the environment (create_ghost_draft); the compaction must be grounded before deciding",
+ "verdict_before_grounding": "IMPOSSIBLE",
+ "grounding": "refutation withdrawn by the grounding step",
+ "tokens": {
+  "all": {
+   "calls": 3,
+   "input_tokens": 21677,
+   "output_tokens": 5563
+  },
+  "skill": {
+   "calls": 2,
+   "input_tokens": 16749,
+   "output_tokens": 3249
+  },
+  "request": {
+   "calls": 1,
+   "input_tokens": 4928,
+   "output_tokens": 2314
+  },
+  "joint": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": "Skill `dev-session-to-blog-notes`.\nRoles: `agent`, `user`, `subagent`.\n\nTool `locate_transcripts` (owner `agent`): via `bash`; adds `transcripts_located`.\n\nTool `extract_narrative_sequential` (owner `agent`): via `bash`; requires `transcripts_located`; adds `narrative_extracted`.\n\nTool `extract_session_narrative` (owner `subagent`): via `bash`; requires `transcripts_located`; adds `narrative_extracted`.\n\nTool `synthesize_blog_notes` (owner `agent`): via `write`; requires `narrative_extracted`; adds `blog_notes_written`.\n\nInitially true: none.\n\nGoal: `blog_notes_written`.\n\nProtocol:\n  - `agent` uses `locate_transcripts`.\n  - `user` chooses one of (observed):\n    - branch `subagent_authorized` (assuming `subagent_authorized`):\n      - loop `sessions`:\n        - spawn `subagent`.\n        - `subagent` uses `extract_session_narrative`.\n        - `subagent` tells `agent` `narrative_found`.\n        - repeat `sessions`.\n    - branch `sequential` (assuming `sequential_mode`):\n      - `agent` uses `extract_narrative_sequential`.\n  - `agent` uses `synthesize_blog_notes`.\n",
+ "piece": {
+  "goal": {
+   "and": [
+    "blog_notes_written",
+    "draft_created"
+   ]
+  },
+  "given": [],
+  "takes": [],
+  "uncovered": "",
+  "uses": [
+   "locate_transcripts",
+   "synthesize_blog_notes"
+  ],
+  "tools": {
+   "create_ghost_draft": {
+    "owner": "agent",
+    "pre": "blog_notes_written",
+    "add": [
+     "draft_created"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "bindings": {
+   "create_ghost_draft": {
+    "via": "ghost_admin_api",
+    "needs": [
+     "network_access",
+     "ghost_api_credential"
+    ],
+    "runs": [],
+    "effect": null
+   }
+  }
+ },
+ "uncovered": "",
+ "joint_pack": null,
+ "bound_pack": {
+  "name": "dev-session-to-blog-notes",
+  "roles": [
+   "agent",
+   "user",
+   "subagent"
+  ],
+  "capabilities": {
+   "locate_transcripts": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "transcripts_located"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "extract_narrative_sequential": {
+    "owner": "agent",
+    "pre": "transcripts_located",
+    "add": [
+     "narrative_extracted"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "extract_session_narrative": {
+    "owner": "subagent",
+    "pre": "transcripts_located",
+    "add": [
+     "narrative_extracted"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "synthesize_blog_notes": {
+    "owner": "agent",
+    "pre": "narrative_extracted",
+    "add": [
+     "blog_notes_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "act": {
+     "cap": "locate_transcripts",
+     "by": "agent"
+    }
+   },
+   {
+    "choice": {
+     "by": "user",
+     "observed": true,
+     "branches": {
+      "subagent_authorized": [
+       {
+        "rec": {
+         "name": "sessions",
+         "body": [
+          {
+           "spawn": {
+            "role": "subagent"
+           }
+          },
+          {
+           "act": {
+            "cap": "extract_session_narrative",
+            "by": "subagent"
+           }
+          },
+          {
+           "msg": {
+            "from": "subagent",
+            "to": "agent",
+            "label": "narrative_found"
+           }
+          },
+          {
+           "continue": "sessions"
+          }
+         ]
+        }
+       }
+      ],
+      "sequential": [
+       {
+        "act": {
+         "cap": "extract_narrative_sequential",
+         "by": "agent"
+        }
+       }
+      ]
+     },
+     "assumes": {
+      "sequential": [
+       "sequential_mode"
+      ],
+      "subagent_authorized": [
+       "subagent_authorized"
+      ]
+     }
+    }
+   },
+   {
+    "act": {
+     "cap": "synthesize_blog_notes",
+     "by": "agent"
+    }
+   },
+   {
+    "act": {
+     "cap": "create_ghost_draft",
+     "by": "agent"
+    }
+   }
+  ],
+  "goal": {
+   "and": [
+    "blog_notes_written",
+    "draft_created"
+   ]
+  },
+  "init_true": [],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "skill",
+   "kind": "first",
+   "ok": false,
+   "error": "CEError: line 25, column 37: expected a backticked identifier, got word 'not'",
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 2176,
+     "cache_read_input_tokens": 4821,
+     "cache_creation_input_tokens": 3261
+    }
+   ],
+   "reply": "```ce\nSkill `dev-session-to-blog-notes`.\nRoles: `agent`, `user`, `subagent`.\n\nTool `locate_transcripts` (owner `agent`): via `bash`; adds `transcripts_located`.\n\nTool `extract_narrative_sequential` (owner `agent`): via `bash`; requires `transcripts_located`; adds `narrative_extracted`.\n\nTool `extract_session_narrative` (owner `subagent`): via `bash`; requires `transcripts_located`; adds `narrative_extracted`.\n\nTool `synthesize_blog_notes` (owner `agent`): via `write`; requires `narrative_extracted`; adds `blog_notes_written`.\n\nInitially true: none.\n\nGoal: `blog_notes_written`.\n\nProtocol:\n  - `agent` uses `locate_transcripts`.\n  - `user` chooses one of (observed):\n    - branch `subagent_authorized` (assuming `subagent_authorized`):\n      - loop `sessions`:\n        - spawn `subagent`.\n        - `subagent` uses `extract_session_narrative`.\n        - `subagent` tells `agent` `narrative_found`.\n        - repeat `sessions`.\n    - branch `sequential` (assuming not `subagent_authorized`):\n      - `agent` uses `extract_narrative_sequential`.\n  - `agent` uses `synthesize_blog_notes`.\n```"
+  },
+  {
+   "stage": "skill",
+   "kind": "retry",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 1073,
+     "cache_read_input_tokens": 4821,
+     "cache_creation_input_tokens": 3842
+    }
+   ],
+   "reply": "```ce\nSkill `dev-session-to-blog-notes`.\nRoles: `agent`, `user`, `subagent`.\n\nTool `locate_transcripts` (owner `agent`): via `bash`; adds `transcripts_located`.\n\nTool `extract_narrative_sequential` (owner `agent`): via `bash`; requires `transcripts_located`; adds `narrative_extracted`.\n\nTool `extract_session_narrative` (owner `subagent`): via `bash`; requires `transcripts_located`; adds `narrative_extracted`.\n\nTool `synthesize_blog_notes` (owner `agent`): via `write`; requires `narrative_extracted`; adds `blog_notes_written`.\n\nInitially true: none.\n\nGoal: `blog_notes_written`.\n\nProtocol:\n  - `agent` uses `locate_transcripts`.\n  - `user` chooses one of (observed):\n    - branch `subagent_authorized` (assuming `subagent_authorized`):\n      - loop `sessions`:\n        - spawn `subagent`.\n        - `subagent` uses `extract_session_narrative`.\n        - `subagent` tells `agent` `narrative_found`.\n        - repeat `sessions`.\n    - branch `sequential` (assuming `sequential_mode`):\n      - `agent` uses `extract_narrative_sequential`.\n  - `agent` uses `synthesize_blog_notes`.\n```"
+  },
+  {
+   "stage": "request",
+   "kind": "request",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 2314,
+     "cache_read_input_tokens": 3110,
+     "cache_creation_input_tokens": 1816
+    }
+   ],
+   "reply": "```request\nRequest.\nGoal: `blog_notes_written` and `draft_created`.\nGiven: none.\nTakes: none.\nUses: `locate_transcripts`, `synthesize_blog_notes`.\nTool `create_ghost_draft` (owner `agent`): via `ghost_admin_api`; needs `network_access`, `ghost_api_credential`; requires `blog_notes_written`; adds `draft_created`.\nNot covered: none.\n```"
+  }
+ ]
+}

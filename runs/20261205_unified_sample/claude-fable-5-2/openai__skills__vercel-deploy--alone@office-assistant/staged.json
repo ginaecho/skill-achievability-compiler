@@ -1,0 +1,240 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "openai__skills__vercel-deploy--alone@office-assistant",
+ "skill_id": "openai__skills__vercel-deploy",
+ "label": "unreachable",
+ "mode": "staged",
+ "model": "claude-fable-5-2",
+ "provider": "claude-code",
+ "error": null,
+ "seconds": 28.1,
+ "status": "composed",
+ "verdict": "UNKNOWN",
+ "reason": "UNGROUNDED_TOOL",
+ "admissible": false,
+ "protocol": "NOT_CHECKED",
+ "detail": "MISSING_CAPABILITY rests only on names that appear in neither the intent nor the environment (check_vercel_cli, deploy_fallback_script, deploy_preview_cli, deploy_production_cli); the compaction must be grounded before deciding",
+ "verdict_before_grounding": "IMPOSSIBLE",
+ "grounding": "refutation withdrawn by the grounding step",
+ "tokens": {
+  "all": {
+   "calls": 2,
+   "input_tokens": 12853,
+   "output_tokens": 3130
+  },
+  "skill": {
+   "calls": 2,
+   "input_tokens": 12853,
+   "output_tokens": 3130
+  },
+  "request": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  },
+  "joint": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": "Skill `vercel-deploy`.\nRoles: `agent`, `user`.\nTool `check_vercel_cli` (owner `agent`): via `shell`; adds `cli_checked`.\nTool `deploy_preview_cli` (owner `agent`): via `shell`; needs `vercel_credentials`; requires `cli_checked` and `cli_installed`; adds `deployed`, `preview_deployed`.\nTool `deploy_production_cli` (owner `agent`): via `shell`; needs `vercel_credentials`; requires all of (`cli_checked`, `cli_installed`, `production_requested`); adds `deployed`, `production_deployed`.\nTool `deploy_fallback_script` (owner `agent`): via `shell`; needs `public_internet`; requires `cli_checked`; adds `deployed`, `preview_deployed`, `fallback_deployed`.\nTool `ask_escalation` (owner `agent`): via `ask_user`; needs `user_conversation`; requires `cli_checked`; adds `escalation_asked`.\nTool `redeploy_escalated` (owner `agent`): via `shell`; needs `escalated_network_access`; requires `escalation_asked` and `escalation_approved`; adds `deployed`, `escalated_deploy_done`.\nTool `share_claim_url` (owner `agent`): via `reply`; requires `fallback_deployed`; adds `claim_url_shared`.\nTool `share_deployment_url` (owner `agent`): via `reply`; requires `deployed`; adds `url_shared`.\nInitially true: none.\nGoal: `deployed` and `url_shared`.\nProtocol:\n  - `agent` uses `check_vercel_cli`.\n  - `agent` chooses one of (external, observed):\n    - branch `cli_available` (assuming `cli_installed`):\n      - `user` chooses one of (observed):\n        - branch `preview`:\n          - `agent` uses `deploy_preview_cli`.\n        - branch `production` (assuming `production_requested`):\n          - `agent` uses `deploy_production_cli`.\n    - branch `cli_missing_or_no_credentials`:\n      - `agent` uses `deploy_fallback_script`.\n      - `agent` uses `share_claim_url`.\n  - `agent` chooses one of (external, observed):\n    - branch `network_blocked`:\n      - `agent` uses `ask_escalation`.\n      - `user` chooses one of (observed):\n        - branch `approve` (assuming `escalation_approved`):\n          - `agent` uses `redeploy_escalated`.\n        - branch `decline`: none.\n    - branch `skip`: none.\n  - `agent` uses `share_deployment_url`.\n",
+ "piece": {
+  "goal": null,
+  "given": [],
+  "takes": [],
+  "uncovered": "",
+  "uses": null,
+  "tools": {},
+  "bindings": {}
+ },
+ "uncovered": "",
+ "joint_pack": null,
+ "bound_pack": {
+  "name": "vercel-deploy",
+  "roles": [
+   "agent",
+   "user"
+  ],
+  "capabilities": {
+   "ask_escalation": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      "needs:user_conversation",
+      "cli_checked"
+     ]
+    },
+    "add": [
+     "escalation_asked"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "share_claim_url": {
+    "owner": "agent",
+    "pre": "fallback_deployed",
+    "add": [
+     "claim_url_shared"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "share_deployment_url": {
+    "owner": "agent",
+    "pre": "deployed",
+    "add": [
+     "url_shared"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "act": {
+     "cap": "check_vercel_cli",
+     "by": "agent"
+    }
+   },
+   {
+    "choice": {
+     "by": "agent",
+     "external": true,
+     "observed": true,
+     "branches": {
+      "cli_available": [
+       {
+        "choice": {
+         "by": "user",
+         "observed": true,
+         "branches": {
+          "preview": [
+           {
+            "act": {
+             "cap": "deploy_preview_cli",
+             "by": "agent"
+            }
+           }
+          ],
+          "production": [
+           {
+            "act": {
+             "cap": "deploy_production_cli",
+             "by": "agent"
+            }
+           }
+          ]
+         },
+         "assumes": {
+          "production": [
+           "production_requested"
+          ]
+         }
+        }
+       }
+      ],
+      "cli_missing_or_no_credentials": [
+       {
+        "act": {
+         "cap": "deploy_fallback_script",
+         "by": "agent"
+        }
+       },
+       {
+        "act": {
+         "cap": "share_claim_url",
+         "by": "agent"
+        }
+       }
+      ]
+     },
+     "assumes": {
+      "cli_available": [
+       "cli_installed"
+      ]
+     }
+    }
+   },
+   {
+    "choice": {
+     "by": "agent",
+     "external": true,
+     "observed": true,
+     "branches": {
+      "network_blocked": [
+       {
+        "act": {
+         "cap": "ask_escalation",
+         "by": "agent"
+        }
+       },
+       {
+        "choice": {
+         "by": "user",
+         "observed": true,
+         "branches": {
+          "decline": []
+         }
+        }
+       }
+      ],
+      "skip": []
+     }
+    }
+   },
+   {
+    "act": {
+     "cap": "share_deployment_url",
+     "by": "agent"
+    }
+   }
+  ],
+  "goal": {
+   "and": [
+    "deployed",
+    "url_shared"
+   ]
+  },
+  "init_true": [
+   "needs:user_conversation"
+  ],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "skill",
+   "kind": "first",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 2128,
+     "cache_read_input_tokens": 3587,
+     "cache_creation_input_tokens": 2062
+    }
+   ],
+   "reply": "```ce\nSkill `vercel-deploy`.\nRoles: `agent`, `user`.\nTool `check_vercel_cli` (owner `agent`): via `shell`; adds `cli_checked`.\nTool `deploy_preview_cli` (owner `agent`): via `shell`; needs `vercel_credentials`; requires `cli_checked` and `cli_installed`; adds `deployed`, `preview_deployed`.\nTool `deploy_production_cli` (owner `agent`): via `shell`; needs `vercel_credentials`; requires all of (`cli_checked`, `cli_installed`, `production_requested`); adds `deployed`, `production_deployed`.\nTool `deploy_fallback_script` (owner `agent`): via `shell`; needs `public_internet`; requires `cli_checked`; adds `deployed`, `preview_deployed`, `fallback_deployed`.\nTool `ask_escalation` (owner `agent`): via `ask_user`; needs `user_conversation`; requires `cli_checked`; adds `escalation_asked`.\nTool `redeploy_escalated` (owner `agent`): via `shell`; needs `escalated_network_access`; requires `escalation_asked` and `escalation_approved`; adds `deployed`, `escalated_deploy_done`.\nTool `share_claim_url` (owner `agent`): via `reply`; requires `fallback_deployed`; adds `claim_url_shared`.\nTool `share_deployment_url` (owner `agent`): via `reply`; requires `deployed`; adds `url_shared`.\nInitially true: none.\nGoal: `deployed` and `url_shared`.\nProtocol:\n  - `agent` uses `check_vercel_cli`.\n  - `agent` chooses one of (external, observed):\n    - branch `cli_available` (assuming `cli_installed`):\n      - `user` chooses one of (observed):\n        - branch `preview`:\n          - `agent` uses `deploy_preview_cli`.\n        - branch `production` (assuming `production_requested`):\n          - `agent` uses `deploy_production_cli`.\n    - branch `cli_missing_or_no_credentials`:\n      - `agent` uses `deploy_fallback_script`.\n      - `agent` uses `share_claim_url`.\n  - `agent` chooses one of (external, observed):\n    - branch `network_blocked`:\n      - `agent` uses `ask_escalation`.\n      - `user` chooses one of (observed):\n        - branch `approve` (assuming `escalation_approved`):\n          - `agent` uses `redeploy_escalated`.\n        - branch `decline`: none.\n    - branch `skip`: none.\n  - `agent` uses `share_deployment_url`.\n```"
+  },
+  {
+   "stage": "skill",
+   "kind": "repair",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 1002,
+     "cache_read_input_tokens": 3587,
+     "cache_creation_input_tokens": 3613
+    }
+   ],
+   "reply": "```ce\nSkill `vercel-deploy`.\nRoles: `agent`, `user`.\nTool `check_vercel_cli` (owner `agent`): via `shell`; adds `cli_checked`.\nTool `deploy_preview_cli` (owner `agent`): via `shell`; needs `vercel_credentials`; requires `cli_checked` and `cli_installed`; adds `deployed`, `preview_deployed`.\nTool `deploy_production_cli` (owner `agent`): via `shell`; needs `vercel_credentials`; requires all of (`cli_checked`, `cli_installed`, `production_requested`); adds `deployed`, `production_deployed`.\nTool `deploy_fallback_script` (owner `agent`): via `shell`; needs `public_internet`; requires `cli_checked`; adds `deployed`, `preview_deployed`, `fallback_deployed`.\nTool `ask_escalation` (owner `agent`): via `ask_user`; needs `user_conversation`; requires `cli_checked`; adds `escalation_asked`.\nTool `redeploy_escalated` (owner `agent`): via `shell`; needs `escalated_network_access`; requires `escalation_asked` and `escalation_approved`; adds `deployed`, `escalated_deploy_done`.\nTool `share_claim_url` (owner `agent`): via `reply`; requires `fallback_deployed`; adds `claim_url_shared`.\nTool `share_deployment_url` (owner `agent`): via `reply`; requires `deployed`; adds `url_shared`.\nInitially true: none.\nGoal: `deployed` and `url_shared`.\nProtocol:\n  - `agent` uses `check_vercel_cli`.\n  - `agent` chooses one of (external, observed):\n    - branch `cli_available` (assuming `cli_installed`):\n      - `user` chooses one of (observed):\n        - branch `preview`:\n          - `agent` uses `deploy_preview_cli`.\n        - branch `production` (assuming `production_requested`):\n          - `agent` uses `deploy_production_cli`.\n    - branch `cli_missing_or_no_credentials`:\n      - `agent` uses `deploy_fallback_script`.\n      - `agent` uses `share_claim_url`.\n  - `agent` chooses one of (external, observed):\n    - branch `network_blocked`:\n      - `agent` uses `ask_escalation`.\n      - `user` chooses one of (observed):\n        - branch `approve` (assuming `escalation_approved`):\n          - `agent` uses `redeploy_escalated`.\n        - branch `decline`: none.\n    - branch `skip`: none.\n  - `agent` uses `share_deployment_url`.\n```"
+  }
+ ]
+}

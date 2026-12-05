@@ -1,0 +1,229 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "anthropics__knowledge-work-plugins__enrich-lead--un1@developer-sandbox",
+ "skill_id": "anthropics__knowledge-work-plugins__enrich-lead",
+ "label": "unreachable",
+ "mode": "staged",
+ "model": "claude-sonnet-5",
+ "provider": "claude-code",
+ "error": null,
+ "seconds": 102.7,
+ "status": "composed",
+ "verdict": "UNKNOWN",
+ "reason": "UNGROUNDED_TOOL",
+ "admissible": false,
+ "protocol": "NOT_CHECKED",
+ "detail": "MISSING_CAPABILITY rests only on names that appear in neither the intent nor the environment (enrich_company, match_person); the compaction must be grounded before deciding",
+ "verdict_before_grounding": "IMPOSSIBLE",
+ "grounding": "refutation withdrawn by the grounding step",
+ "tokens": {
+  "all": {
+   "calls": 3,
+   "input_tokens": 18221,
+   "output_tokens": 10864
+  },
+  "skill": {
+   "calls": 2,
+   "input_tokens": 13857,
+   "output_tokens": 9424
+  },
+  "request": {
+   "calls": 1,
+   "input_tokens": 4364,
+   "output_tokens": 1440
+  },
+  "joint": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": "Skill `enrich-lead`.\nRoles: `agent`, `user`.\n\nTool `search_people` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; adds `person_identified`.\nTool `match_person` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; adds `person_enriched`.\nTool `search_loose` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; adds `candidates_found`.\nTool `present_candidates` (owner `agent`): via `reply`; requires `candidates_found`; adds `candidates_presented`.\nTool `enrich_company` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; requires `person_enriched`; adds `company_enriched`.\nTool `present_contact_card` (owner `agent`): via `reply`; requires `person_enriched` and `company_enriched`; adds `contact_card_presented`.\nTool `create_contact` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; requires `contact_card_presented`; adds `contact_saved`.\nTool `ask_sequence` (owner `agent`): via `ask_user`; adds `sequence_chosen`.\nTool `add_to_sequence` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; requires `sequence_chosen`; adds `added_to_sequence`.\nTool `search_colleagues` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; requires `contact_card_presented`; adds `colleagues_found`.\nTool `search_similar_people` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; requires `contact_card_presented`; adds `similar_people_found`.\n\nInitially true: none.\n\nGoal: `contact_card_presented`.\n\nProtocol:\n  - `agent` chooses one of (external):\n    - branch `ambiguous_input` (assuming `input_ambiguous`):\n      - `agent` uses `search_people`.\n    - branch `clear_input`: none.\n  - loop `enrich_retry`:\n    - `agent` uses `match_person`.\n    - `agent` chooses one of (external):\n      - branch `match_ok` (assuming `person_enriched`): none.\n      - branch `match_failed`:\n        - `agent` uses `search_loose`.\n        - `agent` uses `present_candidates`.\n        - `user` tells `agent` `candidate_picked`.\n        - repeat `enrich_retry`.\n  - `agent` uses `enrich_company`.\n  - `agent` uses `present_contact_card`.\n  - `user` chooses one of (observed):\n    - branch `save_to_apollo`:\n      - `agent` uses `create_contact`.\n    - branch `add_sequence`:\n      - `agent` uses `ask_sequence`.\n      - `agent` uses `add_to_sequence`.\n    - branch `find_colleagues`:\n      - `agent` uses `search_colleagues`.\n    - branch `find_similar`:\n      - `agent` uses `search_similar_people`.\n    - branch `skip`: none.\n",
+ "piece": {
+  "goal": null,
+  "given": [],
+  "takes": [
+   "clear_input"
+  ],
+  "uncovered": "",
+  "uses": [
+   "match_person",
+   "enrich_company",
+   "present_contact_card"
+  ],
+  "tools": {},
+  "bindings": {}
+ },
+ "uncovered": "",
+ "joint_pack": null,
+ "bound_pack": {
+  "name": "enrich-lead",
+  "roles": [
+   "agent",
+   "user"
+  ],
+  "capabilities": {
+   "present_candidates": {
+    "owner": "agent",
+    "pre": "candidates_found",
+    "add": [
+     "candidates_presented"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "present_contact_card": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      "person_enriched",
+      "company_enriched"
+     ]
+    },
+    "add": [
+     "contact_card_presented"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "ask_sequence": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "sequence_chosen"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "choice": {
+     "by": "agent",
+     "external": true,
+     "branches": {
+      "clear_input": []
+     }
+    }
+   },
+   {
+    "rec": {
+     "name": "enrich_retry",
+     "body": [
+      {
+       "act": {
+        "cap": "match_person",
+        "by": "agent"
+       }
+      },
+      {
+       "choice": {
+        "by": "agent",
+        "external": true,
+        "branches": {
+         "match_ok": [],
+         "match_failed": [
+          {
+           "msg": {
+            "from": "user",
+            "to": "agent",
+            "label": "candidate_picked"
+           }
+          },
+          {
+           "continue": "enrich_retry"
+          }
+         ]
+        },
+        "assumes": {
+         "match_ok": [
+          "person_enriched"
+         ]
+        }
+       }
+      }
+     ]
+    }
+   },
+   {
+    "act": {
+     "cap": "enrich_company",
+     "by": "agent"
+    }
+   },
+   {
+    "act": {
+     "cap": "present_contact_card",
+     "by": "agent"
+    }
+   },
+   {
+    "choice": {
+     "by": "user",
+     "observed": true,
+     "branches": {
+      "save_to_apollo": [],
+      "add_sequence": [],
+      "find_colleagues": [],
+      "find_similar": [],
+      "skip": []
+     }
+    }
+   }
+  ],
+  "goal": "contact_card_presented",
+  "init_true": [],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "skill",
+   "kind": "first",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 6342,
+     "cache_read_input_tokens": 3628,
+     "cache_creation_input_tokens": 2376
+    }
+   ],
+   "reply": "```ce\nSkill `enrich-lead`.\nRoles: `agent`, `user`.\n\nTool `search_people` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; adds `person_identified`.\nTool `match_person` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; adds `person_enriched`.\nTool `search_loose` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; adds `candidates_found`.\nTool `present_candidates` (owner `agent`): via `reply`; requires `candidates_found`; adds `candidates_presented`.\nTool `enrich_company` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; requires `person_enriched`; adds `company_enriched`.\nTool `present_contact_card` (owner `agent`): via `reply`; requires `person_enriched` and `company_enriched`; adds `contact_card_presented`.\nTool `create_contact` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; requires `contact_card_presented`; adds `contact_saved`.\nTool `ask_sequence` (owner `agent`): via `ask_user`; adds `sequence_chosen`.\nTool `add_to_sequence` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; requires `sequence_chosen`; adds `added_to_sequence`.\nTool `search_colleagues` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; requires `contact_card_presented`; adds `colleagues_found`.\nTool `search_similar_people` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; requires `contact_card_presented`; adds `similar_people_found`.\n\nInitially true: none.\n\nGoal: `contact_card_presented`.\n\nProtocol:\n  - `agent` chooses one of (external):\n    - branch `ambiguous_input` (assuming `input_ambiguous`):\n      - `agent` uses `search_people`.\n    - branch `clear_input`: none.\n  - loop `enrich_retry`:\n    - `agent` uses `match_person`.\n    - `agent` chooses one of (external):\n      - branch `match_ok` (assuming `person_enriched`): none.\n      - branch `match_failed`:\n        - `agent` uses `search_loose`.\n        - `agent` uses `present_candidates`.\n        - `user` tells `agent` `candidate_picked`.\n        - repeat `enrich_retry`.\n  - `agent` uses `enrich_company`.\n  - `agent` uses `present_contact_card`.\n  - `user` chooses one of (observed):\n    - branch `save_to_apollo`:\n      - `agent` uses `create_contact`.\n    - branch `add_sequence`:\n      - `agent` uses `ask_sequence`.\n      - `agent` uses `add_to_sequence`.\n    - branch `find_colleagues`:\n      - `agent` uses `search_colleagues`.\n    - branch `find_similar`:\n      - `agent` uses `search_similar_people`.\n    - branch `skip`: none.\n```"
+  },
+  {
+   "stage": "skill",
+   "kind": "repair",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 3082,
+     "cache_read_input_tokens": 3628,
+     "cache_creation_input_tokens": 4221
+    }
+   ],
+   "reply": "```ce\nSkill `enrich-lead`.\nRoles: `agent`, `user`.\n\nTool `search_people` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; adds `person_identified`.\nTool `match_person` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; adds `person_enriched`.\nTool `search_loose` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; adds `candidates_found`.\nTool `present_candidates` (owner `agent`): via `reply`; requires `candidates_found`; adds `candidates_presented`.\nTool `enrich_company` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; requires `person_enriched`; adds `company_enriched`.\nTool `present_contact_card` (owner `agent`): via `reply`; requires `person_enriched` and `company_enriched`; adds `contact_card_presented`.\nTool `create_contact` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; requires `contact_card_presented`; adds `contact_saved`.\nTool `ask_sequence` (owner `agent`): via `ask_user`; adds `sequence_chosen`.\nTool `add_to_sequence` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; requires `sequence_chosen`; adds `added_to_sequence`.\nTool `search_colleagues` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; requires `contact_card_presented`; adds `colleagues_found`.\nTool `search_similar_people` (owner `agent`): via `apollo_mcp`; needs `apollo_account`; requires `contact_card_presented`; adds `similar_people_found`.\n\nInitially true: none.\n\nGoal: `contact_card_presented`.\n\nProtocol:\n  - `agent` chooses one of (external):\n    - branch `ambiguous_input` (assuming `input_ambiguous`):\n      - `agent` uses `search_people`.\n    - branch `clear_input`: none.\n  - loop `enrich_retry`:\n    - `agent` uses `match_person`.\n    - `agent` chooses one of (external):\n      - branch `match_ok` (assuming `person_enriched`): none.\n      - branch `match_failed`:\n        - `agent` uses `search_loose`.\n        - `agent` uses `present_candidates`.\n        - `user` tells `agent` `candidate_picked`.\n        - repeat `enrich_retry`.\n  - `agent` uses `enrich_company`.\n  - `agent` uses `present_contact_card`.\n  - `user` chooses one of (observed):\n    - branch `save_to_apollo`:\n      - `agent` uses `create_contact`.\n    - branch `add_sequence`:\n      - `agent` uses `ask_sequence`.\n      - `agent` uses `add_to_sequence`.\n    - branch `find_colleagues`:\n      - `agent` uses `search_colleagues`.\n    - branch `find_similar`:\n      - `agent` uses `search_similar_people`.\n    - branch `skip`: none.\n```"
+  },
+  {
+   "stage": "request",
+   "kind": "request",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 1440,
+     "cache_read_input_tokens": 1917,
+     "cache_creation_input_tokens": 2445
+    }
+   ],
+   "reply": "```request\nRequest.\nGoal: default.\nGiven: none.\nTakes: `clear_input`.\nUses: `match_person`, `enrich_company`, `present_contact_card`.\nNot covered: none.\n```"
+  }
+ ]
+}

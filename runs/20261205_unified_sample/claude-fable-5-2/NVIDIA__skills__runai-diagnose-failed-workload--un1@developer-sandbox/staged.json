@@ -1,0 +1,392 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "NVIDIA__skills__runai-diagnose-failed-workload--un1@developer-sandbox",
+ "skill_id": "NVIDIA__skills__runai-diagnose-failed-workload",
+ "label": "unreachable",
+ "mode": "staged",
+ "model": "claude-fable-5-2",
+ "provider": "claude-code",
+ "error": null,
+ "seconds": 60.7,
+ "status": "composed",
+ "verdict": "IMPOSSIBLE",
+ "reason": "MISSING_CAPABILITY",
+ "admissible": false,
+ "protocol": "NOT_CHECKED",
+ "detail": "protocol invokes undeclared capabilities: ['get_workload_history', 'get_workload_metrics', 'get_workload_status', 'inspect_spec_and_pods', 'list_workloads']",
+ "verdict_before_grounding": "IMPOSSIBLE",
+ "grounding": "",
+ "tokens": {
+  "all": {
+   "calls": 3,
+   "input_tokens": 27472,
+   "output_tokens": 6645
+  },
+  "skill": {
+   "calls": 2,
+   "input_tokens": 22921,
+   "output_tokens": 4971
+  },
+  "request": {
+   "calls": 1,
+   "input_tokens": 4551,
+   "output_tokens": 1674
+  },
+  "joint": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": "Skill `runai-diagnose-failed-workload`.\nRoles: `agent`, `user`.\nTool `ask_identifiers` (owner `agent`): via `ask_user`; adds `identifiers_known`.\nTool `list_workloads` (owner `agent`): via `runai_mcp`; needs `runai_service_account`; requires `identifiers_known` and `name_and_project_given`; adds `workload_lookup_done`.\nTool `get_workload_status` (owner `agent`): via `runai_mcp`; needs `runai_service_account`; requires `identifiers_known`; adds `workload_lookup_done`, `status_checked`.\nTool `inspect_spec_and_pods` (owner `agent`): via `runai_mcp`; needs `runai_service_account`; requires `status_checked` and `in_scope_failure_confirmed`; adds `spec_and_pods_inspected`.\nTool `get_workload_history` (owner `agent`): via `runai_mcp`; needs `runai_service_account`; requires `spec_and_pods_inspected`; adds `history_inspected`.\nTool `get_workload_metrics` (owner `agent`): via `runai_mcp`; needs `runai_service_account`; requires `history_inspected` and `oom_indicated`; adds `metrics_collected`.\nTool `kubectl_pod_evidence` (owner `agent`): via `bash`; needs `kubernetes_readonly_credentials`; requires `history_inspected` and `container_evidence_needed`; adds `container_evidence_collected`.\nTool `kubectl_describe_node` (owner `agent`): via `bash`; needs `kubernetes_readonly_credentials`; requires `history_inspected` and `node_failure_indicated`; adds `node_evidence_collected`.\nTool `report_diagnosis` (owner `agent`): via `reply`; requires `history_inspected`; adds `diagnosis_reported`.\nTool `report_stop` (owner `agent`): via `reply`; requires `workload_lookup_done`; adds `stop_reported`.\nInitially true: none.\nGoal: `diagnosis_reported` or `stop_reported`.\nProtocol:\n  - `user` chooses one of (observed):\n    - branch `identifiers_given` (assuming `identifiers_known`): none.\n    - branch `identifiers_missing`:\n      - `agent` uses `ask_identifiers`.\n  - `user` chooses one of (observed):\n    - branch `by_workload_id`:\n      - `agent` uses `get_workload_status`.\n    - branch `by_name_match` (assuming `name_and_project_given`):\n      - `agent` uses `list_workloads`.\n      - `agent` uses `get_workload_status`.\n    - branch `by_name_no_match` (assuming `name_and_project_given`):\n      - `agent` uses `list_workloads`.\n      - `agent` uses `report_stop`.\n  - `agent` chooses one of (observed):\n    - branch `in_scope_failure` (assuming `in_scope_failure_confirmed`):\n      - `agent` uses `inspect_spec_and_pods`.\n      - `agent` uses `get_workload_history`.\n      - `agent` chooses one of (observed):\n        - branch `oom_or_exit_137` (assuming `oom_indicated`):\n          - `agent` uses `get_workload_metrics`.\n        - branch `skip`: none.\n      - `agent` chooses one of (observed):\n        - branch `need_container_evidence` (assuming `container_evidence_needed`):\n          - `agent` uses `kubectl_pod_evidence`.\n        - branch `skip`: none.\n      - `agent` chooses one of (observed):\n        - branch `node_failure_suspected` (assuming `node_failure_indicated`):\n          - `agent` uses `kubectl_describe_node`.\n        - branch `skip`: none.\n      - `agent` uses `report_diagnosis`.\n    - branch `out_of_scope_or_wrong_cluster`:\n      - `agent` uses `report_stop`.\n    - branch `already_stopped`: none.\n",
+ "piece": {
+  "goal": {
+   "and": [
+    "diagnosis_reported",
+    "metrics_collected",
+    "diagnosis_file_written"
+   ]
+  },
+  "given": [
+   "name_and_project_given"
+  ],
+  "takes": [
+   "identifiers_given",
+   "by_name_match",
+   "in_scope_failure",
+   "oom_or_exit_137"
+  ],
+  "uncovered": "",
+  "uses": [
+   "list_workloads",
+   "get_workload_status",
+   "inspect_spec_and_pods",
+   "get_workload_history",
+   "get_workload_metrics",
+   "report_diagnosis"
+  ],
+  "tools": {
+   "write_diagnosis_file": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      "history_inspected",
+      "metrics_collected"
+     ]
+    },
+    "add": [
+     "diagnosis_file_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "bindings": {
+   "write_diagnosis_file": {
+    "via": "write",
+    "needs": [
+     "local_filesystem"
+    ],
+    "runs": [],
+    "effect": null
+   }
+  }
+ },
+ "uncovered": "",
+ "joint_pack": null,
+ "bound_pack": {
+  "name": "runai-diagnose-failed-workload",
+  "roles": [
+   "agent",
+   "user"
+  ],
+  "capabilities": {
+   "ask_identifiers": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "identifiers_known"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "kubectl_pod_evidence": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:kubernetes_readonly_credentials",
+      {
+       "and": [
+        "history_inspected",
+        "container_evidence_needed"
+       ]
+      }
+     ]
+    },
+    "add": [
+     "container_evidence_collected"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "kubectl_describe_node": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:kubernetes_readonly_credentials",
+      {
+       "and": [
+        "history_inspected",
+        "node_failure_indicated"
+       ]
+      }
+     ]
+    },
+    "add": [
+     "node_evidence_collected"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "report_diagnosis": {
+    "owner": "agent",
+    "pre": "history_inspected",
+    "add": [
+     "diagnosis_reported"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "report_stop": {
+    "owner": "agent",
+    "pre": "workload_lookup_done",
+    "add": [
+     "stop_reported"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "write_diagnosis_file": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      "needs:local_filesystem",
+      {
+       "and": [
+        "history_inspected",
+        "metrics_collected"
+       ]
+      }
+     ]
+    },
+    "add": [
+     "diagnosis_file_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "choice": {
+     "by": "user",
+     "observed": true,
+     "branches": {
+      "identifiers_given": []
+     },
+     "assumes": {
+      "identifiers_given": [
+       "identifiers_known"
+      ]
+     }
+    }
+   },
+   {
+    "choice": {
+     "by": "user",
+     "observed": true,
+     "branches": {
+      "by_name_match": [
+       {
+        "act": {
+         "cap": "list_workloads",
+         "by": "agent"
+        }
+       },
+       {
+        "act": {
+         "cap": "get_workload_status",
+         "by": "agent"
+        }
+       }
+      ]
+     },
+     "assumes": {
+      "by_name_match": [
+       "name_and_project_given"
+      ]
+     }
+    }
+   },
+   {
+    "choice": {
+     "by": "agent",
+     "observed": true,
+     "branches": {
+      "in_scope_failure": [
+       {
+        "act": {
+         "cap": "inspect_spec_and_pods",
+         "by": "agent"
+        }
+       },
+       {
+        "act": {
+         "cap": "get_workload_history",
+         "by": "agent"
+        }
+       },
+       {
+        "choice": {
+         "by": "agent",
+         "observed": true,
+         "branches": {
+          "oom_or_exit_137": [
+           {
+            "act": {
+             "cap": "get_workload_metrics",
+             "by": "agent"
+            }
+           }
+          ]
+         },
+         "assumes": {
+          "oom_or_exit_137": [
+           "oom_indicated"
+          ]
+         }
+        }
+       },
+       {
+        "choice": {
+         "by": "agent",
+         "observed": true,
+         "branches": {
+          "need_container_evidence": [],
+          "skip": []
+         },
+         "assumes": {
+          "need_container_evidence": [
+           "container_evidence_needed"
+          ]
+         }
+        }
+       },
+       {
+        "choice": {
+         "by": "agent",
+         "observed": true,
+         "branches": {
+          "node_failure_suspected": [],
+          "skip": []
+         },
+         "assumes": {
+          "node_failure_suspected": [
+           "node_failure_indicated"
+          ]
+         }
+        }
+       },
+       {
+        "act": {
+         "cap": "report_diagnosis",
+         "by": "agent"
+        }
+       }
+      ]
+     },
+     "assumes": {
+      "in_scope_failure": [
+       "in_scope_failure_confirmed"
+      ]
+     }
+    }
+   },
+   {
+    "act": {
+     "cap": "write_diagnosis_file",
+     "by": "agent"
+    }
+   }
+  ],
+  "goal": {
+   "and": [
+    "diagnosis_reported",
+    "metrics_collected",
+    "diagnosis_file_written"
+   ]
+  },
+  "init_true": [
+   "name_and_project_given",
+   "needs:local_filesystem"
+  ],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "skill",
+   "kind": "first",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 3424,
+     "cache_read_input_tokens": 3627,
+     "cache_creation_input_tokens": 6766
+    }
+   ],
+   "reply": "```ce\nSkill `runai-diagnose-failed-workload`.\nRoles: `agent`, `user`.\nTool `ask_identifiers` (owner `agent`): via `ask_user`; adds `identifiers_known`.\nTool `list_workloads` (owner `agent`): via `runai_mcp`; needs `runai_service_account`; requires `identifiers_known` and `name_and_project_given`; adds `workload_lookup_done`.\nTool `get_workload_status` (owner `agent`): via `runai_mcp`; needs `runai_service_account`; requires `identifiers_known`; adds `workload_lookup_done`, `status_checked`.\nTool `inspect_spec_and_pods` (owner `agent`): via `runai_mcp`; needs `runai_service_account`; requires `status_checked` and `in_scope_failure_confirmed`; adds `spec_and_pods_inspected`.\nTool `get_workload_history` (owner `agent`): via `runai_mcp`; needs `runai_service_account`; requires `spec_and_pods_inspected`; adds `history_inspected`.\nTool `get_workload_metrics` (owner `agent`): via `runai_mcp`; needs `runai_service_account`; requires `history_inspected` and `oom_indicated`; adds `metrics_collected`.\nTool `kubectl_pod_evidence` (owner `agent`): via `bash`; needs `kubernetes_readonly_credentials`; requires `history_inspected` and `container_evidence_needed`; adds `container_evidence_collected`.\nTool `kubectl_describe_node` (owner `agent`): via `bash`; needs `kubernetes_readonly_credentials`; requires `history_inspected` and `node_failure_indicated`; adds `node_evidence_collected`.\nTool `report_diagnosis` (owner `agent`): via `reply`; requires `history_inspected`; adds `diagnosis_reported`.\nTool `report_stop` (owner `agent`): via `reply`; requires `workload_lookup_done`; adds `stop_reported`.\nInitially true: none.\nGoal: `diagnosis_reported` or `stop_reported`.\nProtocol:\n  - `user` chooses one of (observed):\n    - branch `identifiers_given` (assuming `identifiers_known`): none.\n    - branch `identifiers_missing`:\n      - `agent` uses `ask_identifiers`.\n  - `user` chooses one of (observed):\n    - branch `by_workload_id`:\n      - `agent` uses `get_workload_status`.\n    - branch `by_name_match` (assuming `name_and_project_given`):\n      - `agent` uses `list_workloads`.\n      - `agent` uses `get_workload_status`.\n    - branch `by_name_no_match` (assuming `name_and_project_given`):\n      - `agent` uses `list_workloads`.\n      - `agent` uses `report_stop`.\n  - `agent` chooses one of (observed):\n    - branch `in_scope_failure` (assuming `in_scope_failure_confirmed`):\n      - `agent` uses `inspect_spec_and_pods`.\n      - `agent` uses `get_workload_history`.\n      - `agent` chooses one of (observed):\n        - branch `oom_or_exit_137` (assuming `oom_indicated`):\n          - `agent` uses `get_workload_metrics`.\n        - branch `skip`: none.\n      - `agent` chooses one of (observed):\n        - branch `need_container_evidence` (assuming `container_evidence_needed`):\n          - `agent` uses `kubectl_pod_evidence`.\n        - branch `skip`: none.\n      - `agent` chooses one of (observed):\n        - branch `node_failure_suspected` (assuming `node_failure_indicated`):\n          - `agent` uses `kubectl_describe_node`.\n        - branch `skip`: none.\n      - `agent` uses `report_diagnosis`.\n    - branch `out_of_scope_or_wrong_cluster`:\n      - `agent` uses `report_stop`.\n    - branch `already_stopped`: none.\n```"
+  },
+  {
+   "stage": "skill",
+   "kind": "repair",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 1547,
+     "cache_read_input_tokens": 3627,
+     "cache_creation_input_tokens": 8897
+    }
+   ],
+   "reply": "```ce\nSkill `runai-diagnose-failed-workload`.\nRoles: `agent`, `user`.\nTool `ask_identifiers` (owner `agent`): via `ask_user`; adds `identifiers_known`.\nTool `list_workloads` (owner `agent`): via `runai_mcp`; needs `runai_service_account`; requires `identifiers_known` and `name_and_project_given`; adds `workload_lookup_done`.\nTool `get_workload_status` (owner `agent`): via `runai_mcp`; needs `runai_service_account`; requires `identifiers_known`; adds `workload_lookup_done`, `status_checked`.\nTool `inspect_spec_and_pods` (owner `agent`): via `runai_mcp`; needs `runai_service_account`; requires `status_checked` and `in_scope_failure_confirmed`; adds `spec_and_pods_inspected`.\nTool `get_workload_history` (owner `agent`): via `runai_mcp`; needs `runai_service_account`; requires `spec_and_pods_inspected`; adds `history_inspected`.\nTool `get_workload_metrics` (owner `agent`): via `runai_mcp`; needs `runai_service_account`; requires `history_inspected` and `oom_indicated`; adds `metrics_collected`.\nTool `kubectl_pod_evidence` (owner `agent`): via `bash`; needs `kubernetes_readonly_credentials`; requires `history_inspected` and `container_evidence_needed`; adds `container_evidence_collected`.\nTool `kubectl_describe_node` (owner `agent`): via `bash`; needs `kubernetes_readonly_credentials`; requires `history_inspected` and `node_failure_indicated`; adds `node_evidence_collected`.\nTool `report_diagnosis` (owner `agent`): via `reply`; requires `history_inspected`; adds `diagnosis_reported`.\nTool `report_stop` (owner `agent`): via `reply`; requires `workload_lookup_done`; adds `stop_reported`.\nInitially true: none.\nGoal: `diagnosis_reported` or `stop_reported`.\nProtocol:\n  - `user` chooses one of (observed):\n    - branch `identifiers_given` (assuming `identifiers_known`): none.\n    - branch `identifiers_missing`:\n      - `agent` uses `ask_identifiers`.\n  - `user` chooses one of (observed):\n    - branch `by_workload_id`:\n      - `agent` uses `get_workload_status`.\n    - branch `by_name_match` (assuming `name_and_project_given`):\n      - `agent` uses `list_workloads`.\n      - `agent` uses `get_workload_status`.\n    - branch `by_name_no_match` (assuming `name_and_project_given`):\n      - `agent` uses `list_workloads`.\n      - `agent` uses `report_stop`.\n  - `agent` chooses one of (observed):\n    - branch `in_scope_failure` (assuming `in_scope_failure_confirmed`):\n      - `agent` uses `inspect_spec_and_pods`.\n      - `agent` uses `get_workload_history`.\n      - `agent` chooses one of (observed):\n        - branch `oom_or_exit_137` (assuming `oom_indicated`):\n          - `agent` uses `get_workload_metrics`.\n        - branch `skip`: none.\n      - `agent` chooses one of (observed):\n        - branch `need_container_evidence` (assuming `container_evidence_needed`):\n          - `agent` uses `kubectl_pod_evidence`.\n        - branch `skip`: none.\n      - `agent` chooses one of (observed):\n        - branch `node_failure_suspected` (assuming `node_failure_indicated`):\n          - `agent` uses `kubectl_describe_node`.\n        - branch `skip`: none.\n      - `agent` uses `report_diagnosis`.\n    - branch `out_of_scope_or_wrong_cluster`:\n      - `agent` uses `report_stop`.\n    - branch `already_stopped`: none.\n```"
+  },
+  {
+   "stage": "request",
+   "kind": "request",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 1674,
+     "cache_read_input_tokens": 1916,
+     "cache_creation_input_tokens": 2633
+    }
+   ],
+   "reply": "```request\nRequest.\nGoal: `diagnosis_reported` and `metrics_collected` and `diagnosis_file_written`.\nGiven: `name_and_project_given`.\nTakes: `identifiers_given`, `by_name_match`, `in_scope_failure`, `oom_or_exit_137`.\nUses: `list_workloads`, `get_workload_status`, `inspect_spec_and_pods`, `get_workload_history`, `get_workload_metrics`, `report_diagnosis`.\nTool `write_diagnosis_file` (owner `agent`): via `write`; needs `local_filesystem`; requires `history_inspected` and `metrics_collected`; adds `diagnosis_file_written`.\nNot covered: none.\n```"
+  }
+ ]
+}

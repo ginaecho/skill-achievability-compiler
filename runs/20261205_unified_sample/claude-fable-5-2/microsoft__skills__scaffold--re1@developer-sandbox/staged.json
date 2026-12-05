@@ -1,0 +1,444 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "microsoft__skills__scaffold--re1@developer-sandbox",
+ "skill_id": "microsoft__skills__scaffold",
+ "label": "reachable",
+ "mode": "staged",
+ "model": "claude-fable-5-2",
+ "provider": "claude-code",
+ "error": null,
+ "seconds": 79.4,
+ "status": "composed",
+ "verdict": "UNKNOWN",
+ "reason": "DYNAMIC_TOPOLOGY",
+ "admissible": false,
+ "protocol": "NOT_CHECKED",
+ "detail": "protocol spawns participants at run time; achievability is undecidable outside the static-topology fragment (Brand-Zafiropulo)",
+ "verdict_before_grounding": "UNKNOWN",
+ "grounding": "",
+ "tokens": {
+  "all": {
+   "calls": 2,
+   "input_tokens": 15974,
+   "output_tokens": 8433
+  },
+  "skill": {
+   "calls": 1,
+   "input_tokens": 10983,
+   "output_tokens": 7237
+  },
+  "request": {
+   "calls": 1,
+   "input_tokens": 4991,
+   "output_tokens": 1196
+  },
+  "joint": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": "Skill `azure-app-onboard-scaffold`.\nRoles: `agent`, `user`, `orchestrator`, `iac_gen_subagent`, `checklist_subagent`, `review_subagent`, `validate_subagent`.\nTool `read_session_inputs` (owner `agent`): via `read`; requires `prepare_plan_exists`; adds `inputs_read`.\nTool `ask_about_existing_iac` (owner `agent`): via `ask_user`; requires `inputs_read`; adds `iac_choice_asked`.\nTool `backup_infra` (owner `agent`): via `bash`; requires `azure_iac_present` and `iac_choice_asked`; adds `infra_backed_up`.\nTool `lookup_api_versions_mcp` (owner `agent`): via `bicep_mcp`; requires `inputs_read`; adds `api_versions_known`.\nTool `lookup_api_versions_cli` (owner `agent`): via `bash`; needs `azure_account`; requires `inputs_read`; adds `api_versions_known`.\nTool `generate_iac` (owner `iac_gen_subagent`): via `write`; requires `inputs_read`; adds `iac_generated`.\nTool `write_deploy_checklist` (owner `checklist_subagent`): via `write`; requires `inputs_read`; adds `deploy_checklist_written`.\nTool `self_review` (owner `review_subagent`): via `read`; requires `iac_generated`; adds `self_review_done`.\nTool `fix_iac` (owner `agent`): via `edit`; requires `iac_generated`; adds `iac_fixed`.\nTool `format_bicep` (owner `agent`): via `bicep_mcp`; requires `iac_generated`; adds `bicep_formatted`.\nTool `run_conformance` (owner `agent`): via `bash`; requires `iac_generated` and `emitted_bicep`; adds `conformance_checked`.\nTool `validate_and_write_manifest` (owner `validate_subagent`): via `bash`; requires `iac_generated` and `self_review_done`; adds `iac_validated`, `manifest_written`.\nTool `finalize_session` (owner `agent`): via `edit`; requires `manifest_written`; adds `deploy_artifacts_present`, `context_phase_updated`.\nInitially true: none.\nGoal: `iac_generated` and `self_review_done` and `manifest_written` and `context_phase_updated`.\nProtocol:\n  - `agent` chooses one of (observed):\n    - branch `plan_missing`:\n      - `agent` tells `orchestrator` `prepare_backfill_needed`.\n    - branch `plan_present` (assuming `prepare_plan_exists`):\n      - `agent` uses `read_session_inputs`.\n      - `user` chooses one of (observed):\n        - branch `use_existing` (assuming `azure_iac_present`):\n          - `agent` uses `ask_about_existing_iac`.\n          - `agent` tells `orchestrator` `route_to_azure_prepare`.\n        - branch `scaffold`:\n          - `agent` chooses one of (observed):\n            - branch `start_fresh` (assuming `azure_iac_present`):\n              - `agent` uses `ask_about_existing_iac`.\n              - `agent` uses `backup_infra`.\n            - branch `unknown_terraform_provider`:\n              - `agent` uses `ask_about_existing_iac`.\n            - branch `no_prompt_needed`: none.\n          - `agent` chooses one of (observed):\n            - branch `api_versions_via_mcp`:\n              - `agent` uses `lookup_api_versions_mcp`.\n            - branch `api_versions_via_cli`:\n              - `agent` uses `lookup_api_versions_cli`.\n            - branch `api_versions_unavailable`: none.\n          - spawn `iac_gen_subagent`.\n          - spawn `checklist_subagent`.\n          - `iac_gen_subagent` uses `generate_iac`.\n          - `checklist_subagent` uses `write_deploy_checklist`.\n          - spawn `review_subagent`.\n          - `review_subagent` uses `self_review`.\n          - `agent` chooses one of (observed):\n            - branch `review_flagged`:\n              - `agent` uses `fix_iac`.\n            - branch `review_clean`: none.\n          - `agent` chooses one of (observed):\n            - branch `format_available`:\n              - `agent` uses `format_bicep`.\n            - branch `skip`: none.\n          - `agent` chooses one of (observed):\n            - branch `bicep_output` (assuming `emitted_bicep`):\n              - loop `conformance`:\n                - `agent` uses `run_conformance`.\n                - `agent` chooses one of (observed):\n                  - branch `conformance_pass`: none.\n                  - branch `conformance_block`:\n                    - `agent` uses `fix_iac`.\n                    - repeat `conformance`.\n            - branch `terraform_output`: none.\n          - spawn `validate_subagent`.\n          - `validate_subagent` uses `validate_and_write_manifest`.\n          - `agent` uses `finalize_session`.\n          - `agent` tells `orchestrator` `ready_for_deploy_gate`.\n",
+ "piece": {
+  "goal": {
+   "and": [
+    "iac_generated",
+    "manifest_written",
+    "bicep_compiled"
+   ]
+  },
+  "given": [
+   "prepare_plan_exists",
+   "emitted_bicep"
+  ],
+  "takes": [
+   "plan_present",
+   "scaffold",
+   "bicep_output"
+  ],
+  "uncovered": "",
+  "uses": [
+   "read_session_inputs",
+   "generate_iac",
+   "self_review",
+   "validate_and_write_manifest"
+  ],
+  "tools": {
+   "compile_bicep": {
+    "owner": "agent",
+    "pre": "iac_generated",
+    "add": [
+     "bicep_compiled"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "bindings": {
+   "compile_bicep": {
+    "via": "bash",
+    "needs": [
+     "public_internet"
+    ],
+    "runs": [],
+    "effect": null
+   }
+  }
+ },
+ "uncovered": "",
+ "joint_pack": null,
+ "bound_pack": {
+  "name": "azure-app-onboard-scaffold",
+  "roles": [
+   "agent",
+   "user",
+   "orchestrator",
+   "iac_gen_subagent",
+   "checklist_subagent",
+   "review_subagent",
+   "validate_subagent"
+  ],
+  "capabilities": {
+   "read_session_inputs": {
+    "owner": "agent",
+    "pre": "prepare_plan_exists",
+    "add": [
+     "inputs_read"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "ask_about_existing_iac": {
+    "owner": "agent",
+    "pre": "inputs_read",
+    "add": [
+     "iac_choice_asked"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "backup_infra": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      "azure_iac_present",
+      "iac_choice_asked"
+     ]
+    },
+    "add": [
+     "infra_backed_up"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "lookup_api_versions_cli": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:azure_account",
+      "inputs_read"
+     ]
+    },
+    "add": [
+     "api_versions_known"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "generate_iac": {
+    "owner": "iac_gen_subagent",
+    "pre": "inputs_read",
+    "add": [
+     "iac_generated"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "write_deploy_checklist": {
+    "owner": "checklist_subagent",
+    "pre": "inputs_read",
+    "add": [
+     "deploy_checklist_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "self_review": {
+    "owner": "review_subagent",
+    "pre": "iac_generated",
+    "add": [
+     "self_review_done"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "fix_iac": {
+    "owner": "agent",
+    "pre": "iac_generated",
+    "add": [
+     "iac_fixed"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "run_conformance": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      "iac_generated",
+      "emitted_bicep"
+     ]
+    },
+    "add": [
+     "conformance_checked"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "validate_and_write_manifest": {
+    "owner": "validate_subagent",
+    "pre": {
+     "and": [
+      "iac_generated",
+      "self_review_done"
+     ]
+    },
+    "add": [
+     "iac_validated",
+     "manifest_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "finalize_session": {
+    "owner": "agent",
+    "pre": "manifest_written",
+    "add": [
+     "deploy_artifacts_present",
+     "context_phase_updated"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "compile_bicep": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      "needs:public_internet",
+      "iac_generated"
+     ]
+    },
+    "add": [
+     "bicep_compiled"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "choice": {
+     "by": "agent",
+     "observed": true,
+     "branches": {
+      "plan_present": [
+       {
+        "act": {
+         "cap": "read_session_inputs",
+         "by": "agent"
+        }
+       },
+       {
+        "choice": {
+         "by": "user",
+         "observed": true,
+         "branches": {
+          "scaffold": [
+           {
+            "choice": {
+             "by": "agent",
+             "observed": true,
+             "branches": {
+              "start_fresh": [],
+              "unknown_terraform_provider": [],
+              "no_prompt_needed": []
+             },
+             "assumes": {
+              "start_fresh": [
+               "azure_iac_present"
+              ]
+             }
+            }
+           },
+           {
+            "choice": {
+             "by": "agent",
+             "observed": true,
+             "branches": {
+              "api_versions_via_mcp": [],
+              "api_versions_via_cli": [],
+              "api_versions_unavailable": []
+             }
+            }
+           },
+           {
+            "spawn": {
+             "role": "iac_gen_subagent"
+            }
+           },
+           {
+            "spawn": {
+             "role": "checklist_subagent"
+            }
+           },
+           {
+            "act": {
+             "cap": "generate_iac",
+             "by": "iac_gen_subagent"
+            }
+           },
+           {
+            "spawn": {
+             "role": "review_subagent"
+            }
+           },
+           {
+            "act": {
+             "cap": "self_review",
+             "by": "review_subagent"
+            }
+           },
+           {
+            "choice": {
+             "by": "agent",
+             "observed": true,
+             "branches": {
+              "review_flagged": [],
+              "review_clean": []
+             }
+            }
+           },
+           {
+            "choice": {
+             "by": "agent",
+             "observed": true,
+             "branches": {
+              "format_available": [],
+              "skip": []
+             }
+            }
+           },
+           {
+            "choice": {
+             "by": "agent",
+             "observed": true,
+             "branches": {
+              "bicep_output": []
+             },
+             "assumes": {
+              "bicep_output": [
+               "emitted_bicep"
+              ]
+             }
+            }
+           },
+           {
+            "spawn": {
+             "role": "validate_subagent"
+            }
+           },
+           {
+            "act": {
+             "cap": "validate_and_write_manifest",
+             "by": "validate_subagent"
+            }
+           },
+           {
+            "msg": {
+             "from": "agent",
+             "to": "orchestrator",
+             "label": "ready_for_deploy_gate"
+            }
+           }
+          ]
+         }
+        }
+       }
+      ]
+     },
+     "assumes": {
+      "plan_present": [
+       "prepare_plan_exists"
+      ]
+     }
+    }
+   },
+   {
+    "act": {
+     "cap": "compile_bicep",
+     "by": "agent"
+    }
+   }
+  ],
+  "goal": {
+   "and": [
+    "iac_generated",
+    "manifest_written",
+    "bicep_compiled"
+   ]
+  },
+  "init_true": [
+   "prepare_plan_exists",
+   "emitted_bicep",
+   "needs:public_internet"
+  ],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "skill",
+   "kind": "first",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 7237,
+     "cache_read_input_tokens": 3627,
+     "cache_creation_input_tokens": 7354
+    }
+   ],
+   "reply": "```ce\nSkill `azure-app-onboard-scaffold`.\nRoles: `agent`, `user`, `orchestrator`, `iac_gen_subagent`, `checklist_subagent`, `review_subagent`, `validate_subagent`.\nTool `read_session_inputs` (owner `agent`): via `read`; requires `prepare_plan_exists`; adds `inputs_read`.\nTool `ask_about_existing_iac` (owner `agent`): via `ask_user`; requires `inputs_read`; adds `iac_choice_asked`.\nTool `backup_infra` (owner `agent`): via `bash`; requires `azure_iac_present` and `iac_choice_asked`; adds `infra_backed_up`.\nTool `lookup_api_versions_mcp` (owner `agent`): via `bicep_mcp`; requires `inputs_read`; adds `api_versions_known`.\nTool `lookup_api_versions_cli` (owner `agent`): via `bash`; needs `azure_account`; requires `inputs_read`; adds `api_versions_known`.\nTool `generate_iac` (owner `iac_gen_subagent`): via `write`; requires `inputs_read`; adds `iac_generated`.\nTool `write_deploy_checklist` (owner `checklist_subagent`): via `write`; requires `inputs_read`; adds `deploy_checklist_written`.\nTool `self_review` (owner `review_subagent`): via `read`; requires `iac_generated`; adds `self_review_done`.\nTool `fix_iac` (owner `agent`): via `edit`; requires `iac_generated`; adds `iac_fixed`.\nTool `format_bicep` (owner `agent`): via `bicep_mcp`; requires `iac_generated`; adds `bicep_formatted`.\nTool `run_conformance` (owner `agent`): via `bash`; requires `iac_generated` and `emitted_bicep`; adds `conformance_checked`.\nTool `validate_and_write_manifest` (owner `validate_subagent`): via `bash`; requires `iac_generated` and `self_review_done`; adds `iac_validated`, `manifest_written`.\nTool `finalize_session` (owner `agent`): via `edit`; requires `manifest_written`; adds `deploy_artifacts_present`, `context_phase_updated`.\nInitially true: none.\nGoal: `iac_generated` and `self_review_done` and `manifest_written` and `context_phase_updated`.\nProtocol:\n  - `agent` chooses one of (observed):\n    - branch `plan_missing`:\n      - `agent` tells `orchestrator` `prepare_backfill_needed`.\n    - branch `plan_present` (assuming `prepare_plan_exists`):\n      - `agent` uses `read_session_inputs`.\n      - `user` chooses one of (observed):\n        - branch `use_existing` (assuming `azure_iac_present`):\n          - `agent` uses `ask_about_existing_iac`.\n          - `agent` tells `orchestrator` `route_to_azure_prepare`.\n        - branch `scaffold`:\n          - `agent` chooses one of (observed):\n            - branch `start_fresh` (assuming `azure_iac_present`):\n              - `agent` uses `ask_about_existing_iac`.\n              - `agent` uses `backup_infra`.\n            - branch `unknown_terraform_provider`:\n              - `agent` uses `ask_about_existing_iac`.\n            - branch `no_prompt_needed`: none.\n          - `agent` chooses one of (observed):\n            - branch `api_versions_via_mcp`:\n              - `agent` uses `lookup_api_versions_mcp`.\n            - branch `api_versions_via_cli`:\n              - `agent` uses `lookup_api_versions_cli`.\n            - branch `api_versions_unavailable`: none.\n          - spawn `iac_gen_subagent`.\n          - spawn `checklist_subagent`.\n          - `iac_gen_subagent` uses `generate_iac`.\n          - `checklist_subagent` uses `write_deploy_checklist`.\n          - spawn `review_subagent`.\n          - `review_subagent` uses `self_review`.\n          - `agent` chooses one of (observed):\n            - branch `review_flagged`:\n              - `agent` uses `fix_iac`.\n            - branch `review_clean`: none.\n          - `agent` chooses one of (observed):\n            - branch `format_available`:\n              - `agent` uses `format_bicep`.\n            - branch `skip`: none.\n          - `agent` chooses one of (observed):\n            - branch `bicep_output` (assuming `emitted_bicep`):\n              - loop `conformance`:\n                - `agent` uses `run_conformance`.\n                - `agent` chooses one of (observed):\n                  - branch `conformance_pass`: none.\n                  - branch `conformance_block`:\n                    - `agent` uses `fix_iac`.\n                    - repeat `conformance`.\n            - branch `terraform_output`: none.\n          - spawn `validate_subagent`.\n          - `validate_subagent` uses `validate_and_write_manifest`.\n          - `agent` uses `finalize_session`.\n          - `agent` tells `orchestrator` `ready_for_deploy_gate`.\n```"
+  },
+  {
+   "stage": "request",
+   "kind": "request",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 1196,
+     "cache_read_input_tokens": 1916,
+     "cache_creation_input_tokens": 3073
+    }
+   ],
+   "reply": "```request\nRequest.\nGoal: `iac_generated` and `manifest_written` and `bicep_compiled`.\nGiven: `prepare_plan_exists`, `emitted_bicep`.\nTakes: `plan_present`, `scaffold`, `bicep_output`.\nUses: `read_session_inputs`, `generate_iac`, `self_review`, `validate_and_write_manifest`.\nTool `compile_bicep` (owner `agent`): via `bash`; needs `public_internet`; requires `iac_generated`; adds `bicep_compiled`.\nNot covered: none.\n```"
+  }
+ ]
+}

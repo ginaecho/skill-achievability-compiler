@@ -1,0 +1,236 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "davila7__claude-code-templates__perplexity--alone@claude-code-cloud",
+ "skill_id": "davila7__claude-code-templates__perplexity",
+ "label": "unreachable",
+ "mode": "staged",
+ "model": "claude-sonnet-5",
+ "provider": "claude-code",
+ "error": null,
+ "seconds": 85.5,
+ "status": "composed",
+ "verdict": "UNKNOWN",
+ "reason": "DYNAMIC_TOPOLOGY",
+ "admissible": false,
+ "protocol": "NOT_CHECKED",
+ "detail": "protocol spawns participants at run time; achievability is undecidable outside the static-topology fragment (Brand-Zafiropulo)",
+ "verdict_before_grounding": "UNKNOWN",
+ "grounding": "",
+ "tokens": {
+  "all": {
+   "calls": 1,
+   "input_tokens": 7587,
+   "output_tokens": 8065
+  },
+  "skill": {
+   "calls": 1,
+   "input_tokens": 7587,
+   "output_tokens": 8065
+  },
+  "request": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  },
+  "joint": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": "Skill `perplexity`.\nRoles: `agent`, `researcher`.\n\nTool `search_web` (owner `agent`): via `web_search`; adds `search_results_found`.\nTool `give_search_results` (owner `agent`): via `reply`; requires `search_results_found`; adds `search_results_given`.\nTool `give_conversational_answer` (owner `agent`): via `reply`; requires `search_results_found`; adds `conversational_answer_given`.\nTool `research_topic` (owner `researcher`): via `web_search`; adds `research_completed`.\nTool `give_deep_research_report` (owner `agent`): via `reply`; requires `research_completed`; adds `deep_research_report_given`.\n\nInitially true: none.\n\nGoal: any of (`search_results_given`, `conversational_answer_given`, `deep_research_report_given`).\n\nProtocol:\n  - `agent` chooses one of (observed):\n    - branch `search_query` (assuming `is_generic_search_query`):\n      - loop `refine_search`:\n        - `agent` uses `search_web`.\n        - `agent` chooses one of (observed):\n          - branch `results_sufficient`: none.\n          - branch `results_insufficient`:\n            - repeat `refine_search`.\n      - `agent` uses `give_search_results`.\n    - branch `ask_query` (assuming `is_conversational_query`):\n      - `agent` uses `search_web`.\n      - `agent` uses `give_conversational_answer`.\n    - branch `deep_research_query` (assuming `is_deep_research_query`):\n      - spawn `researcher`.\n      - `researcher` uses `research_topic`.\n      - `researcher` tells `agent` `research_done`.\n      - `agent` uses `give_deep_research_report`.\n    - branch `not_applicable`: none.\n",
+ "piece": {
+  "goal": null,
+  "given": [],
+  "takes": [],
+  "uncovered": "",
+  "uses": null,
+  "tools": {},
+  "bindings": {}
+ },
+ "uncovered": "",
+ "joint_pack": null,
+ "bound_pack": {
+  "name": "perplexity",
+  "roles": [
+   "agent",
+   "researcher"
+  ],
+  "capabilities": {
+   "search_web": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "search_results_found"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "give_search_results": {
+    "owner": "agent",
+    "pre": "search_results_found",
+    "add": [
+     "search_results_given"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "give_conversational_answer": {
+    "owner": "agent",
+    "pre": "search_results_found",
+    "add": [
+     "conversational_answer_given"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "research_topic": {
+    "owner": "researcher",
+    "pre": true,
+    "add": [
+     "research_completed"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "give_deep_research_report": {
+    "owner": "agent",
+    "pre": "research_completed",
+    "add": [
+     "deep_research_report_given"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "choice": {
+     "by": "agent",
+     "observed": true,
+     "branches": {
+      "search_query": [
+       {
+        "rec": {
+         "name": "refine_search",
+         "body": [
+          {
+           "act": {
+            "cap": "search_web",
+            "by": "agent"
+           }
+          },
+          {
+           "choice": {
+            "by": "agent",
+            "observed": true,
+            "branches": {
+             "results_sufficient": [],
+             "results_insufficient": [
+              {
+               "continue": "refine_search"
+              }
+             ]
+            }
+           }
+          }
+         ]
+        }
+       },
+       {
+        "act": {
+         "cap": "give_search_results",
+         "by": "agent"
+        }
+       }
+      ],
+      "ask_query": [
+       {
+        "act": {
+         "cap": "search_web",
+         "by": "agent"
+        }
+       },
+       {
+        "act": {
+         "cap": "give_conversational_answer",
+         "by": "agent"
+        }
+       }
+      ],
+      "deep_research_query": [
+       {
+        "spawn": {
+         "role": "researcher"
+        }
+       },
+       {
+        "act": {
+         "cap": "research_topic",
+         "by": "researcher"
+        }
+       },
+       {
+        "msg": {
+         "from": "researcher",
+         "to": "agent",
+         "label": "research_done"
+        }
+       },
+       {
+        "act": {
+         "cap": "give_deep_research_report",
+         "by": "agent"
+        }
+       }
+      ],
+      "not_applicable": []
+     },
+     "assumes": {
+      "ask_query": [
+       "is_conversational_query"
+      ],
+      "deep_research_query": [
+       "is_deep_research_query"
+      ],
+      "search_query": [
+       "is_generic_search_query"
+      ]
+     }
+    }
+   }
+  ],
+  "goal": {
+   "or": [
+    "search_results_given",
+    "conversational_answer_given",
+    "deep_research_report_given"
+   ]
+  },
+  "init_true": [],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "skill",
+   "kind": "first",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 8065,
+     "cache_read_input_tokens": 4821,
+     "cache_creation_input_tokens": 2764
+    }
+   ],
+   "reply": "```ce\nSkill `perplexity`.\nRoles: `agent`, `researcher`.\n\nTool `search_web` (owner `agent`): via `web_search`; adds `search_results_found`.\nTool `give_search_results` (owner `agent`): via `reply`; requires `search_results_found`; adds `search_results_given`.\nTool `give_conversational_answer` (owner `agent`): via `reply`; requires `search_results_found`; adds `conversational_answer_given`.\nTool `research_topic` (owner `researcher`): via `web_search`; adds `research_completed`.\nTool `give_deep_research_report` (owner `agent`): via `reply`; requires `research_completed`; adds `deep_research_report_given`.\n\nInitially true: none.\n\nGoal: any of (`search_results_given`, `conversational_answer_given`, `deep_research_report_given`).\n\nProtocol:\n  - `agent` chooses one of (observed):\n    - branch `search_query` (assuming `is_generic_search_query`):\n      - loop `refine_search`:\n        - `agent` uses `search_web`.\n        - `agent` chooses one of (observed):\n          - branch `results_sufficient`: none.\n          - branch `results_insufficient`:\n            - repeat `refine_search`.\n      - `agent` uses `give_search_results`.\n    - branch `ask_query` (assuming `is_conversational_query`):\n      - `agent` uses `search_web`.\n      - `agent` uses `give_conversational_answer`.\n    - branch `deep_research_query` (assuming `is_deep_research_query`):\n      - spawn `researcher`.\n      - `researcher` uses `research_topic`.\n      - `researcher` tells `agent` `research_done`.\n      - `agent` uses `give_deep_research_report`.\n    - branch `not_applicable`: none.\n```"
+  }
+ ]
+}
