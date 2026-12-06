@@ -24,7 +24,7 @@ by the final binder (`scripts/redecide_typed_needs.py`), so all four models are 
 ## 2. Status
 
 1,599 of 1,600 records are written. The background run was stopped at its two-hour limit with one
-record missing: Fable 5.2, staged, case `packs`. It was not restarted. That case is left out of the
+record missing: Fable 5.2, staged, case `wshobson__agents__data-quality-frameworks--alone@offline-workstation`. It was not restarted. That case is left out of the
 Fable 5.2 staged rows (199 reachable cases instead of 200).
 
 ## 3. Results, all cases
