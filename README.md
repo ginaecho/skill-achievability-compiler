@@ -48,7 +48,14 @@ Optional extras: `".[twin]"` for graphs, `".[agent-framework]"` for Microsoft Ag
 
 ## Run it
 
-Check one skill against a runtime. GitHub Copilot CLI is the default; `--profile` picks another.
+Check one skill against a runtime. This command calls no model and needs no API key.
+
+`--profile` names the runtime **the agent would run in**, that is, which tools it has there. It does
+not choose a model or a vendor. Built-in profiles: `copilot-cli` (the default), `vscode-copilot`,
+`claude-code`, `claude-ai` and `none`; `skillc profiles` lists them, and a JSON file describes your own.
+
+The same skill, checked for two runtimes. It needs the tool `show_widget`, which the claude.ai app
+has and GitHub Copilot CLI does not:
 
 ```console
 $ skillc check examples/runtime-skills/quiz-widget/SKILL.md --profile claude-ai
@@ -57,6 +64,12 @@ $ skillc check examples/runtime-skills/quiz-widget/SKILL.md
 quiz-widget: IMPOSSIBLE [MISSING_CAPABILITY]
   missing: show_widget (line 3)
 ```
+
+**A model is optional and separate from the profile.** For a skill written in free prose, `--llm`
+lets a model read the text first; the checker still decides. Any supported provider serves any
+profile: `--llm-provider azure-openai` (a deployment in Azure AI Foundry), `anthropic` (the default)
+or `claude-code`. The [Check and monitor](demo/skillc-check-and-monitor/README.md) demo can also use
+a GitHub Copilot CLI subscription as its model.
 
 | Command | What it does |
 |---|---|
