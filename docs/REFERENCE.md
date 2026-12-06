@@ -27,7 +27,7 @@ results. Start with the [README](../README.md) for the short version.
 
 | Where | What skillc does there | Activate | Read |
 |---|---|---|---|
-| **CLI and CI** | Static validation of skills, agents, prompts and packs (GitHub Copilot CLI by default) | `skillc check SKILL.md` | [Quick start](../README.md#tools) |
+| **CLI and CI** | Static validation of skills, agents, prompts and packs (GitHub Copilot CLI by default) | `skillc check SKILL.md` | [Quick start](../README.md#run-it) |
 | **GitHub Copilot** (CLI and cloud agent), the default | Runtime monitor through Copilot hooks | `skillc monitor init --runtime developer-sandbox` | [Copilot hooks](https://github.com/ginaecho/skill-achievability-compiler/blob/main/docs/RUNTIME_MONITOR.md#github-copilot-hooks-copilot-cli-and-the-copilot-cloud-agent) |
 | **Claude Code** | Runtime monitor through Claude Code hooks | `skillc monitor init --claude --runtime developer-sandbox` | [Runtime monitor](https://github.com/ginaecho/skill-achievability-compiler/blob/main/docs/RUNTIME_MONITOR.md) |
 | **Microsoft Agent 365** (agents built with Microsoft Agent Framework, incl. Foundry hosted agents) | **Enforced** runtime gate as Agent Framework middleware; evidence-bound approvals; ten source-backed cases | `pip install -e ".[agent-framework]"`, then `skillc_monitor(..., strict=True, fail_open=False)` | [Agent 365 security](https://github.com/ginaecho/skill-achievability-compiler/blob/main/docs/AGENT365_SECURITY.md) · [cases](https://github.com/ginaecho/skill-achievability-compiler/blob/main/examples/agent365-cases/README.md) |

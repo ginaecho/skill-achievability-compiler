@@ -6,7 +6,7 @@
 > branch [`gc/data_train_test`](https://github.com/ginaecho/skill-achievability-compiler/tree/gc/data_train_test),
 > not on `main`. Check out that branch to reproduce the numbers or run the experiment scripts.
 
-- **Plan:** [`runs/20260928_i2l/PLAN.md`](../runs/20260928_i2l/PLAN.md). It was committed in
+- **Plan:** `runs/20260928_i2l/PLAN.md` (the run folder is not kept in this repository). It was committed in
   acc5b2e, before any new model call and before any block metric was computed.
 - **Data:** `runs/20260928_i2l/`.
 - **Scoring:** `python scripts/i2l.py blocks && python scripts/i2l.py score` writes

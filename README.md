@@ -72,20 +72,39 @@ Optional extras, installed the same way (for example `pip install -e ".[dev]"`):
 
 Check one skill against a runtime. This command calls no model and needs no API key.
 
-`--profile` names the runtime **the agent would run in**, that is, which tools it has there. It does
-not choose a model or a vendor. Built-in profiles: `copilot-cli` (the default), `vscode-copilot`,
-`claude-code`, `claude-ai` and `none`; `skillc profiles` lists them, and a JSON file describes your own.
+```console
+$ skillc check <skill file> --profile <runtime profile>
+```
 
-The same skill, checked for two runtimes. It needs the tool `show_widget`, which the claude.ai app
-has and GitHub Copilot CLI does not:
+`<runtime profile>` names the place **the agent would run in**, that is, which tools it has there.
+It is not a model and not a model provider.
+
+| Profile | The runtime it describes |
+|---|---|
+| `copilot-cli` (the default) | GitHub Copilot CLI |
+| `vscode-copilot` | GitHub Copilot agent mode in VS Code |
+| `claude-code` | Claude Code |
+| `claude-ai` | The claude.ai app |
+| `none` | No built-in tools: only the tools the skill declares itself |
+| a JSON file | Your own runtime; `skillc profiles` shows the built-in ones as examples |
+
+Example: the same skill, checked for two runtimes. The skill needs a tool named `show_widget`. The
+claude.ai app has that tool, and GitHub Copilot CLI does not, so the two verdicts differ:
 
 ```console
 $ skillc check examples/runtime-skills/quiz-widget/SKILL.md --profile claude-ai
 quiz-widget: ACHIEVABLE
-$ skillc check examples/runtime-skills/quiz-widget/SKILL.md
+  coverage: none:witness-only
+  assumed conformant (participants of G with no declared behaviour): agent
+$ skillc check examples/runtime-skills/quiz-widget/SKILL.md --profile copilot-cli
 quiz-widget: IMPOSSIBLE [MISSING_CAPABILITY]
+  protocol invokes undeclared capabilities: ['show_widget']
+  coverage: thm1+lem3+establisher
   missing: show_widget (line 3)
 ```
+
+The first line is the verdict. The `coverage` line says which proof backs it
+([what each verdict means](docs/VERDICT_COVERAGE.md)).
 
 **A model is optional and separate from the profile.** For a skill written in free prose, `--llm`
 lets a model read the text first; the solver still decides. Any provider works with any profile:

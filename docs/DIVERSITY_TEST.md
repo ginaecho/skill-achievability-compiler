@@ -6,7 +6,7 @@
 > branch [`gc/data_train_test`](https://github.com/ginaecho/skill-achievability-compiler/tree/gc/data_train_test),
 > not on `main`. Check out that branch to reproduce the numbers or run the experiment scripts.
 
-- **Plan:** [`runs/20260928_div/PLAN.md`](../runs/20260928_div/PLAN.md). The test set was frozen in
+- **Plan:** `runs/20260928_div/PLAN.md` (the run folder is not kept in this repository). The test set was frozen in
   commit 44a72e4. The methods and criteria were frozen in a735fb6. Amendment A (commit d29e5fa)
   was made before any index prompt existed.
 - **Data:** everything is under `runs/20260928_div/`.
@@ -210,7 +210,7 @@ bucket; it is the only reachable model host.
   no trained embedding. It is also no better on org5, where most test terms were seen in
   training.
 - **More data and a literature-based recipe (amendment C,
-  [`runs/20260928_div/slm/PLAN_C.md`](../runs/20260928_div/slm/PLAN_C.md)).** It was
+  `runs/20260928_div/slm/PLAN_C.md`, not kept in this repository).** It was
   pre-registered before any model saw the new data.
   - **Gold** grew to 2,676 rows, including the 120 gr reports.
   - **Silver** adds 8,206 rows from 1,747 new licensed skill documents, labelled from the

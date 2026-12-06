@@ -6,7 +6,7 @@
 > branch [`gc/data_train_test`](https://github.com/ginaecho/skill-achievability-compiler/tree/gc/data_train_test),
 > not on `main`. Check out that branch to reproduce the numbers or run the experiment scripts.
 
-- **Plan:** [`runs/20261001_gr/PLAN.md`](../runs/20261001_gr/PLAN.md).
+- **Plan:** `runs/20261001_gr/PLAN.md` (the run folder is not kept in this repository).
   - The test set, runtimes, inventory snapshot and executor prompts were frozen in commit
     ac1289c.
   - The plan was committed in 6a41b68, before any compaction on the test set.

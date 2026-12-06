@@ -9,7 +9,7 @@ source below is an official vendor repository or official vendor documentation p
 directly (GitHub Contents API / direct HTTP fetch) on 2026-08-26; no search-engine summary is used
 as evidence without a primary-source fetch to back it. **No compiler code, corpus, paper, or test
 was changed to produce this note** — the mapping into `skillc`'s declared-pack format
-(`name`/`roles`/`capabilities`/`protocol`/`goal`, see [`README.md`](../../README.md#what-the-checker-decides)
+(`name`/`roles`/`capabilities`/`protocol`/`goal`, see [the overview](../OVERVIEW.md#what-skillc-is)
 and the embedded-pack examples in [`examples/`](../../examples)) below is a *proposal for a future
 compaction*, not an applied change.
 
