@@ -23,9 +23,9 @@ by the final binder (`scripts/redecide_typed_needs.py`), so all four models are 
 
 ## 2. Status
 
-1,599 of 1,600 records are written. The background run was stopped at its two-hour limit with one
-record missing: Fable 5.2, staged, case `wshobson__agents__data-quality-frameworks--alone@offline-workstation`. It was not restarted. That case is left out of the
-Fable 5.2 staged rows (199 reachable cases instead of 200).
+All 1,600 records are written. The background run was stopped at its two-hour limit with one record
+missing (Fable 5.2, staged, `wshobson__agents__data-quality-frameworks--alone@offline-workstation`);
+that case was run on its own afterwards and is included below.
 
 ## 3. Results, all cases
 
@@ -35,7 +35,7 @@ unreachable case it is wrong.
 | Model | Mode | Reachable admitted, before | after | Unreachable admitted, before | after |
 |---|---|---|---|---|---|
 | Fable 5.2 | joint | 153 of 200 | 145 | 8 of 200 | 7 |
-| Fable 5.2 | staged | 181 of 199 | 179 | 34 of 200 | 30 |
+| Fable 5.2 | staged | 182 of 200 | 180 | 34 of 200 | 30 |
 | Opus 5.5 | joint | 157 of 200 | 146 | 10 of 200 | 6 |
 | Opus 5.5 | staged | 179 of 200 | 172 | 37 of 200 | 33 |
 | Sonnet 5 | joint | 174 of 200 | 169 | 25 of 200 | 17 |
@@ -48,7 +48,7 @@ unreachable case it is wrong.
 | Model | Mode | Reachable admitted, before | after | Unreachable admitted, before | after |
 |---|---|---|---|---|---|
 | Fable 5.2 | joint | 64 of 100 | 55 | 8 of 100 | 4 |
-| Fable 5.2 | staged | 91 of 99 | 88 | 33 of 100 | 25 |
+| Fable 5.2 | staged | 92 of 100 | 89 | 33 of 100 | 25 |
 | Opus 5.5 | joint | 62 of 100 | 56 | 10 of 100 | 3 |
 | Opus 5.5 | staged | 88 of 100 | 89 | 36 of 100 | 30 |
 | Sonnet 5 | joint | 77 of 100 | 72 | 18 of 100 | 8 |
