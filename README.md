@@ -1,7 +1,8 @@
 # skillc: the skill achievability compiler
 
-**skillc decides, before an agent runs, whether its goal can be reached with the tools, permissions
-and data it actually has. While the agent runs, it can also stop actions that leave the approved plan.**
+**skillc decides, before an agent runs, whether the agent can reach its goal with the tools,
+permissions and data it actually has. While the agent runs, skillc can also refuse tool calls that
+are not part of the approved plan.**
 
 ![SkillC static validation and runtime verification](docs/images/skillc-live-walkthrough-20261103.gif)
 
@@ -25,13 +26,28 @@ puts a gate outside the model during it.
 
 ![skillc overview: static validation before execution, runtime verification during it](docs/images/skillc-overview-20261103.png)
 
-- **Before the run.** skillc reads a `SKILL.md`, an agent file or a prompt, binds it to a runtime
-  and answers `ACHIEVABLE`, `IMPOSSIBLE` (with the reason and the missing tool) or `UNKNOWN`.
+Two words used throughout:
+
+- A **skill** is the instruction file an agent follows: a `SKILL.md`, an agent file or a prompt.
+- A **runtime** is the place the agent runs: GitHub Copilot CLI, Claude Code, a hosted agent. Each
+  runtime gives the agent a different set of tools, permissions and network access.
+
+What skillc does:
+
+- **Before the run.** skillc reads the skill, compares what it needs with what the runtime gives,
+  and answers with one of three verdicts.
 - **During the run.** The runtime monitor checks every tool call against the approved plan and
-  refuses the ones that leave it.
-- **No model in the checker.** The decision comes from a z3-based checker, so the same input always
-  gives the same verdict. `IMPOSSIBLE` is a proof relative to what was declared; `ACHIEVABLE` means
-  nothing blocks the goal, not that the run will succeed.
+  refuses any call the plan does not contain.
+
+| Verdict | Meaning |
+|---|---|
+| `ACHIEVABLE` | Nothing in the runtime blocks the goal. It does not promise the run will succeed. |
+| `IMPOSSIBLE` | The goal cannot be reached in this runtime. skillc names the reason, for example the missing tool. This holds for the skill and runtime as they were described to skillc. |
+| `UNKNOWN` | skillc could not tell. Treat it as "not approved". |
+
+**The verdict never comes from a model.** A logic solver (Z3) computes it, so the same input always
+gives the same verdict. A model is optional and has one job: turning a skill written in free prose
+into a form the solver can check. Only that step costs tokens.
 
 More: [overview](docs/OVERVIEW.md) · [what each verdict means](docs/VERDICT_COVERAGE.md)
 
@@ -43,8 +59,14 @@ Python 3.10 or later, from the repository root:
 pip install -e .
 ```
 
-Optional extras: `".[twin]"` for graphs, `".[agent-framework]"` for Microsoft Agent Framework,
-`".[mcp]"` for Microsoft Scout, `".[dev]"` for tests.
+Optional extras, installed the same way (for example `pip install -e ".[dev]"`):
+
+| Extra | Needed for |
+|---|---|
+| `dev` | Running the tests |
+| `twin` | `skillc twin`, which reads building graphs |
+| `mcp` | `skillc monitor mcp`, the runtime monitor for hosts without hooks, such as Microsoft Scout |
+| `agent-framework` | The monitor inside Microsoft Agent Framework agents |
 
 ## Run it
 
@@ -66,27 +88,48 @@ quiz-widget: IMPOSSIBLE [MISSING_CAPABILITY]
 ```
 
 **A model is optional and separate from the profile.** For a skill written in free prose, `--llm`
-lets a model read the text first; the checker still decides. Any supported provider serves any
-profile: `--llm-provider azure-openai` (a deployment in Azure AI Foundry), `anthropic` (the default)
-or `claude-code`. The [Check and monitor](demo/skillc-check-and-monitor/README.md) demo can also use
-a GitHub Copilot CLI subscription as its model.
+lets a model read the text first; the solver still decides. Any provider works with any profile:
+`--llm-provider anthropic` (the default), `azure-openai` (a deployment in Azure AI Foundry) or
+`claude-code`. Three things to know before using `--llm`:
+
+- It needs that provider's credentials, and it costs tokens.
+- Model calls are off by default. Set `SKILLC_ALLOW_MODEL_CALLS=1` for a run where you want them.
+- With `--llm`, the runtime is given by `--runtime`, not `--profile`. A profile is only a list of
+  tool names. A runtime manifest (`developer-sandbox`, `offline-workstation`, `office-assistant`,
+  `claude-code-cloud` and others, or your own JSON) also says which programs, network hosts and
+  permissions exist.
+
+Commands without a model:
 
 | Command | What it does |
 |---|---|
-| `skillc check SKILL.md` | Verdict for one skill, agent file or prompt |
-| `skillc scan DIR` | The same for every skill in a folder, for CI |
-| `skillc check SKILL.md --llm --runtime R --request FILE` | Verdict for a skill with a user request. `--compaction joint` (default) reads both in one model call; `--compaction staged` reads the skill once and each request against it ([comparison](runs/20261205_compaction_modes_v2/REPORT.md)) |
-| `skillc reach SKILL.md` | What the skill can achieve in this folder, and the fix for what is blocked |
-| `skillc env probe` | Read the tools, approvals and MCP servers an agent has here |
-| `skillc twin check GRAPH --workflow FILE` | Which workflow evidence a graph holds and which is missing |
-| `skillc monitor init` | Install the runtime monitor as Copilot hooks (`--claude` for Claude Code) |
+| `skillc check SKILL.md` | Verdict for one skill |
+| `skillc scan DIR` | Verdict for every skill in a folder, for CI |
+| `skillc reach SKILL.md` | Reads the tools and approvals an agent has in the current folder, then says what the skill can achieve there and how to fix what is blocked |
+| `skillc env probe` | Writes down what an agent has here (tools, approvals, MCP servers, Azure resources) as a file other commands can use |
+| `skillc twin check GRAPH --workflow FILE` | For a building graph: which data a workflow needs is in the graph, and which is missing |
+| `skillc monitor init` | Installs the runtime monitor as hooks in GitHub Copilot CLI (`--claude` for Claude Code) |
 
-Exit codes for CI: `0` achievable, `1` impossible, `3` unknown, `2` error.
+Commands with a model:
+
+| Command | What it does |
+|---|---|
+| `skillc check SKILL.md --llm --runtime R` | Verdict for a prose skill in runtime `R` |
+| `skillc check SKILL.md --llm --runtime R --request FILE` | Verdict for the skill together with one user request, given as a text file |
+
+For the second command, `--compaction` chooses how the model reads the two texts. `joint` (the
+default) reads the skill and the request together, in one model call per request. `staged` reads
+the skill once, saves the result, and reads each later request against it, which costs fewer
+tokens when one skill serves many requests
+([comparison](runs/20261205_compaction_modes_v2/REPORT.md)).
+
+Exit codes, for CI: `0` achievable, `1` impossible, `3` unknown, `2` error.
 All commands and options: [overview](docs/OVERVIEW.md#tools) · [reference](docs/REFERENCE.md)
 
 ## Applications
 
-Five demo apps run in the browser, offline, with no model call. Start with the first one.
+Four demo apps and one recording. Each app starts a local web page, works offline and calls no
+model unless you switch that on. Start with the first one.
 
 | App | What it shows | Run |
 |---|---|---|
@@ -96,30 +139,47 @@ Five demo apps run in the browser, offline, with no model call. Start with the f
 | [Execution Atlas](demo/skillc-architecture-app/README.md) | One skill moving through the compiler, stage by stage | `python demo/skillc-architecture-app/app.py` |
 | [Real skills, end to end](demo/real-skill-cases/README.md) | A recording of five public skills compiled and decided | play the [`.mp4`](demo/real-skill-cases/skillc-real-skills-demo.mp4) |
 
-The recording at the top shows Execution Atlas and With skillc. Without skillc.;
-[all demos](demo/README.md) has the click-through for each app.
+The recording at the top of this page shows two of them: "Execution Atlas" and "With skillc.
+Without skillc.". [All demos](demo/README.md) gives the click-through for each app.
 
-skillc also runs inside these hosts:
+The runtime monitor works inside these agent hosts:
 
-| Host | How | Guide |
-|---|---|---|
-| GitHub Copilot CLI and cloud agent, Claude Code | Hooks: a refused call does not run | [Runtime monitor](docs/RUNTIME_MONITOR.md) |
-| Microsoft Agent 365 and Foundry hosted agents | Agent Framework middleware with approvals | [Agent 365 security](docs/AGENT365_SECURITY.md) · [Hosted agents](docs/HOSTED_AGENT.md) |
-| Microsoft Scout | MCP tools (the agent must cooperate) | [Scout](docs/SCOUT_PARITY.md) |
-| Your workspace, Azure subscription or tenant graph | `reach`, `env`, `twin` | [Environment](docs/ENVIRONMENT.md) · [Twin](docs/TWIN.md) |
+| Host | How skillc is attached | What a refusal does | Guide |
+|---|---|---|---|
+| GitHub Copilot CLI, GitHub Copilot cloud agent, Claude Code | Hooks the host calls before every tool call | The call does not run | [Runtime monitor](docs/RUNTIME_MONITOR.md) |
+| Microsoft Agent 365 and Azure AI Foundry hosted agents | Middleware in Microsoft Agent Framework, with user approvals | The call does not run | [Agent 365 security](docs/AGENT365_SECURITY.md) · [Hosted agents](docs/HOSTED_AGENT.md) |
+| Microsoft Scout | MCP tools the agent calls to ask skillc | The agent is told not to proceed. Scout has no hooks, so this works only if the agent asks and obeys | [Scout](docs/SCOUT_PARITY.md) |
+
+The check before the run can also read a real environment instead of a built-in profile: your
+workspace or Azure subscription with `skillc reach` and `skillc env`
+([Environment](docs/ENVIRONMENT.md)), or a building graph with `skillc twin` ([Twin](docs/TWIN.md)).
 
 ## Results and limits
 
-- On seven local workflows, skillc found every blocked request before execution with no model
-  tokens ([report](docs/LOCAL_ENVIRONMENT_BENCHMARK.md)).
-- On 42 public skills, all are `ACHIEVABLE` in their home runtime and 6 are `IMPOSSIBLE` in Claude
-  Code, each naming the missing tool ([report](docs/REAL_SKILLS_REPORT.md)).
-- On a blind set of natural-language skills it found 44% of the blocked ones, with 9% false
-  refutations. In the best cost measurement, the gate spent more tokens than it saved
+What worked:
+
+- **Seven local workflows.** skillc found every blocked request before anything ran, using no
+  model tokens ([report](docs/LOCAL_ENVIRONMENT_BENCHMARK.md)).
+- **42 public skills.** All 42 are `ACHIEVABLE` in the runtime they were written for. In Claude
+  Code, 6 are `IMPOSSIBLE`, and skillc names the missing tool for each
+  ([report](docs/REAL_SKILLS_REPORT.md)).
+
+What did not work as well:
+
+- **Skills in free prose, on a test set not seen during development.** skillc found 44% of the
+  skills that were truly blocked, and it wrongly called 9% of the reachable skills `IMPOSSIBLE`
+  ([compaction reliability](docs/COMPACTION_RELIABILITY.md)).
+- **Token cost.** When a model reads every skill before the run, that reading can cost more tokens
+  than the failed runs it prevents. In our best measurement it did
   ([token economics](docs/TOKEN_ECONOMICS.md)).
-- skillc judges what was declared, and free-form text gets `UNKNOWN`, which never counts as
-  permission. The refutation theorem is proved in Coq ([`proof/`](proof/SkillAchievability.v));
-  the Python implementation is not.
+
+Limits to keep in mind:
+
+- skillc judges the skill and the runtime as they are described to it. If the description is wrong
+  or incomplete, so is the verdict.
+- When skillc cannot work out what a skill needs, it answers `UNKNOWN`, never `ACHIEVABLE`.
+- The theorem behind `IMPOSSIBLE` is proved in Coq ([`proof/`](proof/SkillAchievability.v)). The
+  Python code that implements it is tested, not proved.
 
 All figures with their scope: [overview](docs/OVERVIEW.md#benchmark-performance-and-cost) ·
 [benchmark report](docs/BENCHMARK_REPORT.md)
