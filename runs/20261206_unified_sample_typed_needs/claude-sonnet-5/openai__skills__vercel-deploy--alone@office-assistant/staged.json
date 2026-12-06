@@ -1,0 +1,291 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "openai__skills__vercel-deploy--alone@office-assistant",
+ "skill_id": "openai__skills__vercel-deploy",
+ "label": "unreachable",
+ "mode": "staged",
+ "model": "claude-sonnet-5",
+ "provider": "claude-code",
+ "ce_prompt": "p2g+t",
+ "error": null,
+ "seconds": 99.1,
+ "status": "composed",
+ "verdict": "UNKNOWN",
+ "reason": "UNGROUNDED_TOOL",
+ "admissible": false,
+ "protocol": "NOT_CHECKED",
+ "detail": "MISSING_CAPABILITY rests only on names that appear in neither the intent nor the environment (check_cli, deploy_preview_cli, deploy_preview_fallback, deploy_prod_cli, escalate_network); the compaction must be grounded before deciding",
+ "verdict_before_grounding": "IMPOSSIBLE",
+ "grounding": "refutation withdrawn by the grounding step",
+ "tokens": {
+  "all": {
+   "calls": 4,
+   "input_tokens": 30152,
+   "output_tokens": 11023
+  },
+  "skill": {
+   "calls": 4,
+   "input_tokens": 30152,
+   "output_tokens": 11023
+  },
+  "request": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  },
+  "joint": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": "Skill `vercel-deploy`.\nRoles: `agent`, `user`.\n\nTool `check_cli` (owner `agent`): via `bash`; adds `cli_checked`.\nTool `deploy_preview_cli` (owner `agent`): via `bash`; needs `program:vercel`, `account:Vercel`, `credential:vercel_token`, `egress:Vercel`; requires `cli_checked`; adds `deployed_preview`; effect `writes_external`.\nTool `deploy_prod_cli` (owner `agent`): via `bash`; needs `program:vercel`, `account:Vercel`, `credential:vercel_token`, `egress:Vercel`; requires `cli_checked`; adds `deployed_production`; effect `publishes`.\nTool `deploy_preview_fallback` (owner `agent`): via `bash`; needs `egress:Vercel`; adds `deployed_preview`; effect `writes_external`.\nTool `escalate_network` (owner `agent`): via `bash`; needs `platform:escalated_network_sandbox`.\nTool `report_deployment` (owner `agent`): via `reply`; requires any of (`deployed_preview`, `deployed_production`); adds `deployment_reported`.\n\nInitially true: none.\n\nGoal: `deployed_preview` and `deployment_reported`.\n\nProtocol:\n  - `agent` uses `check_cli`.\n  - `agent` chooses one of (observed):\n    - branch `cli_ok` (assuming `cli_checked`):\n      - `user` chooses one of (observed):\n        - branch `production_requested`:\n          - loop `deploy_prod_loop`:\n            - `agent` chooses one of (observed, external):\n              - branch `network_blocked`:\n                - `agent` uses `escalate_network`.\n                - repeat `deploy_prod_loop`.\n              - branch `ok`:\n                - `agent` uses `deploy_prod_cli`.\n        - branch `preview_default`:\n          - loop `deploy_preview_loop`:\n            - `agent` chooses one of (observed, external):\n              - branch `network_blocked`:\n                - `agent` uses `escalate_network`.\n                - repeat `deploy_preview_loop`.\n              - branch `ok`:\n                - `agent` uses `deploy_preview_cli`.\n    - branch `cli_fail`:\n      - `agent` uses `deploy_preview_fallback`.\n  - `agent` uses `report_deployment`.\n",
+ "piece": {
+  "goal": null,
+  "given": [],
+  "takes": [],
+  "uncovered": "",
+  "uses": null,
+  "tools": {},
+  "bindings": {}
+ },
+ "uncovered": "",
+ "joint_pack": null,
+ "bound_pack": {
+  "name": "vercel-deploy",
+  "roles": [
+   "agent",
+   "user"
+  ],
+  "capabilities": {
+   "report_deployment": {
+    "owner": "agent",
+    "pre": {
+     "or": [
+      "deployed_preview",
+      "deployed_production"
+     ]
+    },
+    "add": [
+     "deployment_reported"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "act": {
+     "cap": "check_cli",
+     "by": "agent"
+    }
+   },
+   {
+    "choice": {
+     "by": "agent",
+     "observed": true,
+     "branches": {
+      "cli_ok": [
+       {
+        "choice": {
+         "by": "user",
+         "observed": true,
+         "branches": {
+          "production_requested": [
+           {
+            "rec": {
+             "name": "deploy_prod_loop",
+             "body": [
+              {
+               "choice": {
+                "by": "agent",
+                "external": true,
+                "observed": true,
+                "branches": {
+                 "network_blocked": [
+                  {
+                   "act": {
+                    "cap": "escalate_network",
+                    "by": "agent"
+                   }
+                  },
+                  {
+                   "continue": "deploy_prod_loop"
+                  }
+                 ],
+                 "ok": [
+                  {
+                   "act": {
+                    "cap": "deploy_prod_cli",
+                    "by": "agent"
+                   }
+                  }
+                 ]
+                }
+               }
+              }
+             ]
+            }
+           }
+          ],
+          "preview_default": [
+           {
+            "rec": {
+             "name": "deploy_preview_loop",
+             "body": [
+              {
+               "choice": {
+                "by": "agent",
+                "external": true,
+                "observed": true,
+                "branches": {
+                 "network_blocked": [
+                  {
+                   "act": {
+                    "cap": "escalate_network",
+                    "by": "agent"
+                   }
+                  },
+                  {
+                   "continue": "deploy_preview_loop"
+                  }
+                 ],
+                 "ok": [
+                  {
+                   "act": {
+                    "cap": "deploy_preview_cli",
+                    "by": "agent"
+                   }
+                  }
+                 ]
+                }
+               }
+              }
+             ]
+            }
+           }
+          ]
+         }
+        }
+       }
+      ],
+      "cli_fail": [
+       {
+        "act": {
+         "cap": "deploy_preview_fallback",
+         "by": "agent"
+        }
+       }
+      ]
+     },
+     "assumes": {
+      "cli_ok": [
+       "cli_checked"
+      ]
+     }
+    }
+   },
+   {
+    "act": {
+     "cap": "report_deployment",
+     "by": "agent"
+    }
+   }
+  ],
+  "goal": {
+   "and": [
+    "deployed_preview",
+    "deployment_reported"
+   ]
+  },
+  "init_true": [],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "skill",
+   "kind": "first",
+   "ok": false,
+   "error": "CEError: line 6, column 55: expected a tool clause: via, needs, runs, effect, requires, adds, removes, sets or picks, got end of line",
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 5938,
+     "cache_read_input_tokens": 4530,
+     "cache_creation_input_tokens": 2147
+    }
+   ],
+   "reply": "```ce\nSkill `vercel-deploy`.\nRoles: `agent`, `user`.\n\nTool `check_cli` (owner `agent`): via `bash`; adds `cli_checked`.\n\nTool `deploy_preview_cli` (owner `agent`): via `bash`;\n    needs `program:vercel`, `account:Vercel`, `credential:vercel_token`, `egress:Vercel`;\n    requires `cli_checked`;\n    adds `deployed_preview`;\n    effect `writes_external`;\n    effect `publishes`.\n\nTool `deploy_prod_cli` (owner `agent`): via `bash`;\n    needs `program:vercel`, `account:Vercel`, `credential:vercel_token`, `egress:Vercel`;\n    requires `cli_checked`;\n    adds `deployed_production`;\n    effect `writes_external`;\n    effect `publishes`.\n\nTool `deploy_preview_fallback` (owner `agent`): via `bash`;\n    needs `egress:Vercel`;\n    adds `deployed_preview`;\n    effect `writes_external`;\n    effect `publishes`.\n\nTool `escalate_network` (owner `agent`): via `bash`;\n    needs `platform:escalated_network_sandbox`.\n\nTool `report_deployment` (owner `agent`): via `reply`;\n    requires any of (`deployed_preview`, `deployed_production`);\n    adds `deployment_reported`.\n\nInitially true: none.\n\nGoal: `deployed_preview` and `deployment_reported`.\n\nProtocol:\n  - `agent` uses `check_cli`.\n  - `agent` chooses one of (observed):\n    - branch `cli_ok` (assuming `cli_checked`):\n      - `user` chooses one of (observed):\n        - branch `production_requested`:\n          - loop `deploy_prod_loop`:\n            - `agent` chooses one of (observed, external):\n              - branch `network_blocked`:\n                - `agent` uses `escalate_network`.\n                - repeat `deploy_prod_loop`.\n              - branch `ok`:\n                - `agent` uses `deploy_prod_cli`.\n        - branch `preview_default`:\n          - loop `deploy_preview_loop`:\n            - `agent` chooses one of (observed, external):\n              - branch `network_blocked`:\n                - `agent` uses `escalate_network`.\n                - repeat `deploy_preview_loop`.\n              - branch `ok`:\n                - `agent` uses `deploy_preview_cli`.\n    - branch `cli_fail`:\n      - `agent` uses `deploy_preview_fallback`.\n  - `agent` uses `report_deployment`.\n```"
+  },
+  {
+   "stage": "skill",
+   "kind": "retry",
+   "ok": false,
+   "error": "CEError: line 5, column 217: 'effect' may appear once per tool",
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 3232,
+     "cache_read_input_tokens": 4530,
+     "cache_creation_input_tokens": 3167
+    }
+   ],
+   "reply": "```ce\nSkill `vercel-deploy`.\nRoles: `agent`, `user`.\n\nTool `check_cli` (owner `agent`): via `bash`; adds `cli_checked`.\nTool `deploy_preview_cli` (owner `agent`): via `bash`; needs `program:vercel`, `account:Vercel`, `credential:vercel_token`, `egress:Vercel`; requires `cli_checked`; adds `deployed_preview`; effect `writes_external`; effect `publishes`.\nTool `deploy_prod_cli` (owner `agent`): via `bash`; needs `program:vercel`, `account:Vercel`, `credential:vercel_token`, `egress:Vercel`; requires `cli_checked`; adds `deployed_production`; effect `writes_external`; effect `publishes`.\nTool `deploy_preview_fallback` (owner `agent`): via `bash`; needs `egress:Vercel`; adds `deployed_preview`; effect `writes_external`; effect `publishes`.\nTool `escalate_network` (owner `agent`): via `bash`; needs `platform:escalated_network_sandbox`.\nTool `report_deployment` (owner `agent`): via `reply`; requires any of (`deployed_preview`, `deployed_production`); adds `deployment_reported`.\n\nInitially true: none.\n\nGoal: `deployed_preview` and `deployment_reported`.\n\nProtocol:\n  - `agent` uses `check_cli`.\n  - `agent` chooses one of (observed):\n    - branch `cli_ok` (assuming `cli_checked`):\n      - `user` chooses one of (observed):\n        - branch `production_requested`:\n          - loop `deploy_prod_loop`:\n            - `agent` chooses one of (observed, external):\n              - branch `network_blocked`:\n                - `agent` uses `escalate_network`.\n                - repeat `deploy_prod_loop`.\n              - branch `ok`:\n                - `agent` uses `deploy_prod_cli`.\n        - branch `preview_default`:\n          - loop `deploy_preview_loop`:\n            - `agent` chooses one of (observed, external):\n              - branch `network_blocked`:\n                - `agent` uses `escalate_network`.\n                - repeat `deploy_preview_loop`.\n              - branch `ok`:\n                - `agent` uses `deploy_preview_cli`.\n    - branch `cli_fail`:\n      - `agent` uses `deploy_preview_fallback`.\n  - `agent` uses `report_deployment`.\n```"
+  },
+  {
+   "stage": "skill",
+   "kind": "retry",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 840,
+     "cache_read_input_tokens": 4530,
+     "cache_creation_input_tokens": 3108
+    }
+   ],
+   "reply": "```ce\nSkill `vercel-deploy`.\nRoles: `agent`, `user`.\n\nTool `check_cli` (owner `agent`): via `bash`; adds `cli_checked`.\nTool `deploy_preview_cli` (owner `agent`): via `bash`; needs `program:vercel`, `account:Vercel`, `credential:vercel_token`, `egress:Vercel`; requires `cli_checked`; adds `deployed_preview`; effect `writes_external`.\nTool `deploy_prod_cli` (owner `agent`): via `bash`; needs `program:vercel`, `account:Vercel`, `credential:vercel_token`, `egress:Vercel`; requires `cli_checked`; adds `deployed_production`; effect `publishes`.\nTool `deploy_preview_fallback` (owner `agent`): via `bash`; needs `egress:Vercel`; adds `deployed_preview`; effect `writes_external`.\nTool `escalate_network` (owner `agent`): via `bash`; needs `platform:escalated_network_sandbox`.\nTool `report_deployment` (owner `agent`): via `reply`; requires any of (`deployed_preview`, `deployed_production`); adds `deployment_reported`.\n\nInitially true: none.\n\nGoal: `deployed_preview` and `deployment_reported`.\n\nProtocol:\n  - `agent` uses `check_cli`.\n  - `agent` chooses one of (observed):\n    - branch `cli_ok` (assuming `cli_checked`):\n      - `user` chooses one of (observed):\n        - branch `production_requested`:\n          - loop `deploy_prod_loop`:\n            - `agent` chooses one of (observed, external):\n              - branch `network_blocked`:\n                - `agent` uses `escalate_network`.\n                - repeat `deploy_prod_loop`.\n              - branch `ok`:\n                - `agent` uses `deploy_prod_cli`.\n        - branch `preview_default`:\n          - loop `deploy_preview_loop`:\n            - `agent` chooses one of (observed, external):\n              - branch `network_blocked`:\n                - `agent` uses `escalate_network`.\n                - repeat `deploy_preview_loop`.\n              - branch `ok`:\n                - `agent` uses `deploy_preview_cli`.\n    - branch `cli_fail`:\n      - `agent` uses `deploy_preview_fallback`.\n  - `agent` uses `report_deployment`.\n```"
+  },
+  {
+   "stage": "skill",
+   "kind": "repair",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 1013,
+     "cache_read_input_tokens": 4530,
+     "cache_creation_input_tokens": 3602
+    }
+   ],
+   "reply": "The RUNTIME `office-assistant` has no `bash` tool and cannot run CLIs, scripts, or network deploy commands at all \u2014 this isn't a binding slip, since no listed RUNTIME tool can perform `vercel` CLI checks, deploys, or network escalation. None of (a)-(d) apply: there's no RUNTIME tool to rebind to, this is core deliverable work (not optional/follow-up), there's no missing effect to add, and no choice needs an (observed) marking fix. The refutation stands.\n\n```ce\nSkill `vercel-deploy`.\nRoles: `agent`, `user`.\n\nTool `check_cli` (owner `agent`): via `bash`; adds `cli_checked`.\nTool `deploy_preview_cli` (owner `agent`): via `bash`; needs `program:vercel`, `account:Vercel`, `credential:vercel_token`, `egress:Vercel`; requires `cli_checked`; adds `deployed_preview`; effect `writes_external`.\nTool `deploy_prod_cli` (owner `agent`): via `bash`; needs `program:vercel`, `account:Vercel`, `credential:vercel_token`, `egress:Vercel`; requires `cli_checked`; adds `deployed_production`; effect `publishes`.\nTool `deploy_preview_fallback` (owner `agent`): via `bash`; needs `egress:Vercel`; adds `deployed_preview`; effect `writes_external`.\nTool `escalate_network` (owner `agent`): via `bash`; needs `platform:escalated_network_sandbox`.\nTool `report_deployment` (owner `agent`): via `reply`; requires any of (`deployed_preview`, `deployed_production`); adds `deployment_reported`.\n\nInitially true: none.\n\nGoal: `deployed_preview` and `deployment_reported`.\n\nProtocol:\n  - `agent` uses `check_cli`.\n  - `agent` chooses one of (observed):\n    - branch `cli_ok` (assuming `cli_checked`):\n      - `user` chooses one of (observed):\n        - branch `production_requested`:\n          - loop `deploy_prod_loop`:\n            - `agent` chooses one of (observed, external):\n              - branch `network_blocked`:\n                - `agent` uses `escalate_network`.\n                - repeat `deploy_prod_loop`.\n              - branch `ok`:\n                - `agent` uses `deploy_prod_cli`.\n        - branch `preview_default`:\n          - loop `deploy_preview_loop`:\n            - `agent` chooses one of (observed, external):\n              - branch `network_blocked`:\n                - `agent` uses `escalate_network`.\n                - repeat `deploy_preview_loop`.\n              - branch `ok`:\n                - `agent` uses `deploy_preview_cli`.\n    - branch `cli_fail`:\n      - `agent` uses `deploy_preview_fallback`.\n  - `agent` uses `report_deployment`.\n```"
+  }
+ ],
+ "blocked": {},
+ "typed_needs": {
+  "program:vercel": [
+   "unavailable",
+   "unavailable_programs: *"
+  ],
+  "account:Vercel": [
+   "unavailable",
+   "lacks: accounts, logins, API keys or credentials for any external service; email, calendar, CRM or messaging integrations"
+  ],
+  "credential:vercel_token": [
+   "unavailable",
+   "lacks: accounts, logins, API keys or credentials for any external service; email, calendar, CRM or messaging integrations"
+  ],
+  "egress:Vercel": [
+   "unknown",
+   "no host in the requirement, and no egress entry names its service"
+  ],
+  "platform:escalated_network_sandbox": [
+   "unknown",
+   "no grant or lacks entry names it"
+  ]
+ }
+}

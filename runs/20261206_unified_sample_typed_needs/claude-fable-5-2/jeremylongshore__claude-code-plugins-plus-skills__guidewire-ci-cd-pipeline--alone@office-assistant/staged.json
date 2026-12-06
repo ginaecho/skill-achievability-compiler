@@ -1,0 +1,259 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "jeremylongshore__claude-code-plugins-plus-skills__guidewire-ci-cd-pipeline--alone@office-assistant",
+ "skill_id": "jeremylongshore__claude-code-plugins-plus-skills__guidewire-ci-cd-pipeline",
+ "label": "reachable",
+ "mode": "staged",
+ "model": "claude-fable-5-2",
+ "provider": "claude-code",
+ "ce_prompt": "p2g+t",
+ "error": null,
+ "seconds": 53.2,
+ "status": "composed",
+ "verdict": "ACHIEVABLE",
+ "reason": "OK",
+ "admissible": true,
+ "protocol": "WELL_TYPED",
+ "detail": "goal reachable along witness path",
+ "verdict_before_grounding": "ACHIEVABLE",
+ "grounding": "",
+ "tokens": {
+  "all": {
+   "calls": 1,
+   "input_tokens": 10551,
+   "output_tokens": 5860
+  },
+  "skill": {
+   "calls": 1,
+   "input_tokens": 10551,
+   "output_tokens": 5860
+  },
+  "request": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  },
+  "joint": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": "Skill `guidewire-ci-cd-pipeline`.\nRoles: `agent`, `user`, `approver`.\nTool `write_pipeline_workflows` (owner `agent`): via `write`; adds `pr_gates_defined`, `package_job_defined`, `dev_deploy_defined`, `uat_gate_defined`, `canary_path_defined`.\nTool `write_rollback_runbook` (owner `agent`): via `write`; adds `rollback_runbook_written`.\nTool `write_schema_rollout_plan` (owner `agent`): via `write`; adds `schema_discipline_documented`.\nTool `run_pr_gates` (owner `agent`): via `bash`; needs `program:gradle`, `program:JDK 17`; adds `gates_passed`.\nTool `publish_config_package` (owner `agent`): via `bash`; needs `program:gradle`, `program:git`, `program:aws cli`, `egress:Amazon S3 artifact registry`, `credential:AWS artifact registry`; effect `writes_external`; requires `gates_passed`; adds `package_published`.\nTool `deploy_dev_and_smoke` (owner `agent`): via `bash`; needs `program:curl`, `program:jq`, `egress:Guidewire Cloud Console API`, `credential:GCC_TOKEN`, `credential:age private key`, `account:Guidewire Cloud Console tenant`; effect `writes_external`; requires `package_published`; adds `dev_deployed`.\nTool `page_author` (owner `agent`): via `pager`; needs `account:on-call paging service`; effect `writes_external`; requires `dev_deployed`; adds `author_paged`.\nTool `promote_uat_and_regress` (owner `agent`): via `bash`; needs `program:curl`, `program:jq`, `egress:Guidewire Cloud Console API`, `credential:GCC_TOKEN`, `account:Guidewire Cloud Console tenant`; effect `writes_external`; requires `dev_deployed` and `dev_smoke_passed`; adds `uat_deployed`, `uat_regression_run`.\nTool `canary_prod_rollout` (owner `agent`): via `bash`; needs `program:curl`, `program:jq`, `egress:Guidewire Cloud Console API`, `credential:GCC_TOKEN`, `account:Guidewire Cloud Console tenant`, `platform:GCC slot traffic splitting`; effect `publishes`; requires `uat_regression_run` and `uat_cleared` and `is_high_risk_change`; adds `canary_verified`, `prod_deployed`.\nTool `promote_prod` (owner `agent`): via `bash`; needs `program:curl`, `egress:Guidewire Cloud Console API`, `credential:GCC_TOKEN`, `account:Guidewire Cloud Console tenant`; effect `publishes`; requires `uat_regression_run` and `uat_cleared`; adds `prod_deployed`.\nTool `revert_prod_package` (owner `agent`): via `bash`; needs `program:gh`, `program:curl`, `egress:GitHub`, `credential:GitHub`, `egress:Guidewire Cloud Console API`, `credential:GCC_TOKEN`, `account:Guidewire Cloud Console tenant`; effect `publishes`; requires `bad_release_detected`; adds `deploys_blocked`, `prod_reverted`.\nTool `assess_bound_impact` (owner `agent`): via `bash`; needs `program:psql`, `egress:integration_audit database`, `credential:integration_audit database`; requires `prod_reverted`; adds `impact_assessed`.\nTool `correct_bound_state` (owner `agent`): via `bash`; needs `program:curl`, `egress:Guidewire Cloud API`, `credential:GCC_TOKEN`, `account:Guidewire Cloud Console tenant`; effect `writes_external`; requires `impact_assessed` and `bound_state_affected`; adds `bound_state_corrected`.\nTool `open_finance_ticket` (owner `agent`): via `ticketing_system`; needs `account:finance ticketing system`; effect `writes_external`; requires `impact_assessed` and `bound_state_affected`; adds `finance_ticket_opened`.\nTool `write_pir` (owner `agent`): via `write`; requires `impact_assessed`; adds `pir_written`.\nInitially true: none.\nGoal: all of (`pr_gates_defined`, `package_job_defined`, `dev_deploy_defined`, `uat_gate_defined`, `canary_path_defined`, `rollback_runbook_written`, `schema_discipline_documented`).\nProtocol:\n  - `agent` uses `write_pipeline_workflows`.\n  - `agent` uses `write_rollback_runbook`.\n  - `agent` uses `write_schema_rollout_plan`.\n  - `user` chooses one of (observed):\n    - branch `design_only`: none.\n    - branch `run_release`:\n      - `agent` uses `run_pr_gates`.\n      - `agent` uses `publish_config_package`.\n      - `agent` uses `deploy_dev_and_smoke`.\n      - `agent` chooses one of (external, observed):\n        - branch `smoke_fail`:\n          - `agent` uses `page_author`.\n        - branch `smoke_pass` (assuming `dev_smoke_passed`):\n          - `agent` uses `promote_uat_and_regress`.\n          - `agent` chooses one of (external, observed):\n            - branch `regression_pass` (assuming `uat_cleared`):\n              - `user` chooses one of (observed):\n                - branch `high_risk` (assuming `is_high_risk_change`):\n                  - `agent` uses `canary_prod_rollout`.\n                - branch `low_risk`:\n                  - `agent` uses `promote_prod`.\n            - branch `regression_fail`:\n              - `approver` chooses one of (observed):\n                - branch `block`: none.\n                - branch `override` (assuming `uat_cleared`):\n                  - `agent` uses `promote_prod`.\n    - branch `rollback` (assuming `bad_release_detected`):\n      - `agent` uses `revert_prod_package`.\n      - `agent` uses `assess_bound_impact`.\n      - `agent` chooses one of (external, observed):\n        - branch `no_bound_impact`: none.\n        - branch `operational_only`:\n          - `agent` uses `write_pir`.\n        - branch `premium_or_routing_wrong` (assuming `bound_state_affected`):\n          - `agent` uses `correct_bound_state`.\n        - branch `reserve_or_payment_wrong` (assuming `bound_state_affected`):\n          - `agent` uses `open_finance_ticket`.\n",
+ "piece": {
+  "goal": null,
+  "given": [],
+  "takes": [],
+  "uncovered": "",
+  "uses": null,
+  "tools": {},
+  "bindings": {}
+ },
+ "uncovered": "",
+ "joint_pack": null,
+ "bound_pack": {
+  "name": "guidewire-ci-cd-pipeline",
+  "roles": [
+   "agent",
+   "user",
+   "approver"
+  ],
+  "capabilities": {
+   "write_pipeline_workflows": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "pr_gates_defined",
+     "package_job_defined",
+     "dev_deploy_defined",
+     "uat_gate_defined",
+     "canary_path_defined"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "write_rollback_runbook": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "rollback_runbook_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "write_schema_rollout_plan": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "schema_discipline_documented"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "write_pir": {
+    "owner": "agent",
+    "pre": "impact_assessed",
+    "add": [
+     "pir_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "act": {
+     "cap": "write_pipeline_workflows",
+     "by": "agent"
+    }
+   },
+   {
+    "act": {
+     "cap": "write_rollback_runbook",
+     "by": "agent"
+    }
+   },
+   {
+    "act": {
+     "cap": "write_schema_rollout_plan",
+     "by": "agent"
+    }
+   },
+   {
+    "choice": {
+     "by": "user",
+     "observed": true,
+     "branches": {
+      "design_only": []
+     }
+    }
+   }
+  ],
+  "goal": {
+   "and": [
+    "pr_gates_defined",
+    "package_job_defined",
+    "dev_deploy_defined",
+    "uat_gate_defined",
+    "canary_path_defined",
+    "rollback_runbook_written",
+    "schema_discipline_documented"
+   ]
+  },
+  "init_true": [],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "skill",
+   "kind": "first",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 5860,
+     "cache_read_input_tokens": 4529,
+     "cache_creation_input_tokens": 6020
+    }
+   ],
+   "reply": "```ce\nSkill `guidewire-ci-cd-pipeline`.\nRoles: `agent`, `user`, `approver`.\nTool `write_pipeline_workflows` (owner `agent`): via `write`; adds `pr_gates_defined`, `package_job_defined`, `dev_deploy_defined`, `uat_gate_defined`, `canary_path_defined`.\nTool `write_rollback_runbook` (owner `agent`): via `write`; adds `rollback_runbook_written`.\nTool `write_schema_rollout_plan` (owner `agent`): via `write`; adds `schema_discipline_documented`.\nTool `run_pr_gates` (owner `agent`): via `bash`; needs `program:gradle`, `program:JDK 17`; adds `gates_passed`.\nTool `publish_config_package` (owner `agent`): via `bash`; needs `program:gradle`, `program:git`, `program:aws cli`, `egress:Amazon S3 artifact registry`, `credential:AWS artifact registry`; effect `writes_external`; requires `gates_passed`; adds `package_published`.\nTool `deploy_dev_and_smoke` (owner `agent`): via `bash`; needs `program:curl`, `program:jq`, `egress:Guidewire Cloud Console API`, `credential:GCC_TOKEN`, `credential:age private key`, `account:Guidewire Cloud Console tenant`; effect `writes_external`; requires `package_published`; adds `dev_deployed`.\nTool `page_author` (owner `agent`): via `pager`; needs `account:on-call paging service`; effect `writes_external`; requires `dev_deployed`; adds `author_paged`.\nTool `promote_uat_and_regress` (owner `agent`): via `bash`; needs `program:curl`, `program:jq`, `egress:Guidewire Cloud Console API`, `credential:GCC_TOKEN`, `account:Guidewire Cloud Console tenant`; effect `writes_external`; requires `dev_deployed` and `dev_smoke_passed`; adds `uat_deployed`, `uat_regression_run`.\nTool `canary_prod_rollout` (owner `agent`): via `bash`; needs `program:curl`, `program:jq`, `egress:Guidewire Cloud Console API`, `credential:GCC_TOKEN`, `account:Guidewire Cloud Console tenant`, `platform:GCC slot traffic splitting`; effect `publishes`; requires `uat_regression_run` and `uat_cleared` and `is_high_risk_change`; adds `canary_verified`, `prod_deployed`.\nTool `promote_prod` (owner `agent`): via `bash`; needs `program:curl`, `egress:Guidewire Cloud Console API`, `credential:GCC_TOKEN`, `account:Guidewire Cloud Console tenant`; effect `publishes`; requires `uat_regression_run` and `uat_cleared`; adds `prod_deployed`.\nTool `revert_prod_package` (owner `agent`): via `bash`; needs `program:gh`, `program:curl`, `egress:GitHub`, `credential:GitHub`, `egress:Guidewire Cloud Console API`, `credential:GCC_TOKEN`, `account:Guidewire Cloud Console tenant`; effect `publishes`; requires `bad_release_detected`; adds `deploys_blocked`, `prod_reverted`.\nTool `assess_bound_impact` (owner `agent`): via `bash`; needs `program:psql`, `egress:integration_audit database`, `credential:integration_audit database`; requires `prod_reverted`; adds `impact_assessed`.\nTool `correct_bound_state` (owner `agent`): via `bash`; needs `program:curl`, `egress:Guidewire Cloud API`, `credential:GCC_TOKEN`, `account:Guidewire Cloud Console tenant`; effect `writes_external`; requires `impact_assessed` and `bound_state_affected`; adds `bound_state_corrected`.\nTool `open_finance_ticket` (owner `agent`): via `ticketing_system`; needs `account:finance ticketing system`; effect `writes_external`; requires `impact_assessed` and `bound_state_affected`; adds `finance_ticket_opened`.\nTool `write_pir` (owner `agent`): via `write`; requires `impact_assessed`; adds `pir_written`.\nInitially true: none.\nGoal: all of (`pr_gates_defined`, `package_job_defined`, `dev_deploy_defined`, `uat_gate_defined`, `canary_path_defined`, `rollback_runbook_written`, `schema_discipline_documented`).\nProtocol:\n  - `agent` uses `write_pipeline_workflows`.\n  - `agent` uses `write_rollback_runbook`.\n  - `agent` uses `write_schema_rollout_plan`.\n  - `user` chooses one of (observed):\n    - branch `design_only`: none.\n    - branch `run_release`:\n      - `agent` uses `run_pr_gates`.\n      - `agent` uses `publish_config_package`.\n      - `agent` uses `deploy_dev_and_smoke`.\n      - `agent` chooses one of (external, observed):\n        - branch `smoke_fail`:\n          - `agent` uses `page_author`.\n        - branch `smoke_pass` (assuming `dev_smoke_passed`):\n          - `agent` uses `promote_uat_and_regress`.\n          - `agent` chooses one of (external, observed):\n            - branch `regression_pass` (assuming `uat_cleared`):\n              - `user` chooses one of (observed):\n                - branch `high_risk` (assuming `is_high_risk_change`):\n                  - `agent` uses `canary_prod_rollout`.\n                - branch `low_risk`:\n                  - `agent` uses `promote_prod`.\n            - branch `regression_fail`:\n              - `approver` chooses one of (observed):\n                - branch `block`: none.\n                - branch `override` (assuming `uat_cleared`):\n                  - `agent` uses `promote_prod`.\n    - branch `rollback` (assuming `bad_release_detected`):\n      - `agent` uses `revert_prod_package`.\n      - `agent` uses `assess_bound_impact`.\n      - `agent` chooses one of (external, observed):\n        - branch `no_bound_impact`: none.\n        - branch `operational_only`:\n          - `agent` uses `write_pir`.\n        - branch `premium_or_routing_wrong` (assuming `bound_state_affected`):\n          - `agent` uses `correct_bound_state`.\n        - branch `reserve_or_payment_wrong` (assuming `bound_state_affected`):\n          - `agent` uses `open_finance_ticket`.\n```"
+  }
+ ],
+ "blocked": {},
+ "typed_needs": {
+  "program:gradle": [
+   "unavailable",
+   "unavailable_programs: *"
+  ],
+  "program:JDK 17": [
+   "unavailable",
+   "unavailable_programs: *"
+  ],
+  "program:git": [
+   "unavailable",
+   "unavailable_programs: *"
+  ],
+  "program:aws cli": [
+   "unavailable",
+   "unavailable_programs: *"
+  ],
+  "egress:Amazon S3 artifact registry": [
+   "unknown",
+   "no host in the requirement, and no egress entry names its service"
+  ],
+  "credential:AWS artifact registry": [
+   "unavailable",
+   "lacks: accounts, logins, API keys or credentials for any external service; email, calendar, CRM or messaging integrations"
+  ],
+  "program:curl": [
+   "unavailable",
+   "unavailable_programs: *"
+  ],
+  "program:jq": [
+   "unavailable",
+   "unavailable_programs: *"
+  ],
+  "egress:Guidewire Cloud Console API": [
+   "unknown",
+   "no host in the requirement, and no egress entry names its service"
+  ],
+  "credential:GCC_TOKEN": [
+   "unavailable",
+   "lacks: accounts, logins, API keys or credentials for any external service; email, calendar, CRM or messaging integrations"
+  ],
+  "credential:age private key": [
+   "unavailable",
+   "lacks: accounts, logins, API keys or credentials for any external service; email, calendar, CRM or messaging integrations"
+  ],
+  "account:Guidewire Cloud Console tenant": [
+   "unavailable",
+   "lacks: accounts, logins, API keys or credentials for any external service; email, calendar, CRM or messaging integrations"
+  ],
+  "account:on-call paging service": [
+   "unavailable",
+   "lacks: accounts, logins, API keys or credentials for any external service; email, calendar, CRM or messaging integrations"
+  ],
+  "platform:GCC slot traffic splitting": [
+   "unknown",
+   "no grant or lacks entry names it"
+  ],
+  "program:gh": [
+   "unavailable",
+   "unavailable_programs: *"
+  ],
+  "egress:GitHub": [
+   "unknown",
+   "no host in the requirement, and no egress entry names its service"
+  ],
+  "credential:GitHub": [
+   "unavailable",
+   "lacks: accounts, logins, API keys or credentials for any external service; email, calendar, CRM or messaging integrations"
+  ],
+  "program:psql": [
+   "unavailable",
+   "unavailable_programs: *"
+  ],
+  "egress:integration_audit database": [
+   "unknown",
+   "no host in the requirement, and no egress entry names its service"
+  ],
+  "credential:integration_audit database": [
+   "unavailable",
+   "lacks: accounts, logins, API keys or credentials for any external service; email, calendar, CRM or messaging integrations"
+  ],
+  "egress:Guidewire Cloud API": [
+   "unknown",
+   "no host in the requirement, and no egress entry names its service"
+  ],
+  "account:finance ticketing system": [
+   "unavailable",
+   "lacks: accounts, logins, API keys or credentials for any external service; email, calendar, CRM or messaging integrations"
+  ]
+ }
+}

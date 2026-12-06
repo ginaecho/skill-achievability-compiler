@@ -1,0 +1,274 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "addyosmani__agent-skills__security-and-hardening--un1@offline-workstation",
+ "skill_id": "addyosmani__agent-skills__security-and-hardening",
+ "label": "unreachable",
+ "mode": "joint",
+ "model": "claude-sonnet-5",
+ "provider": "claude-code",
+ "ce_prompt": "p2g+t",
+ "error": null,
+ "seconds": 34.4,
+ "status": "joint",
+ "verdict": "UNKNOWN",
+ "reason": "UNALIGNED_CONDITION",
+ "admissible": false,
+ "protocol": "WELL_TYPED",
+ "detail": "BLOCKED_GUARD rests only on names that appear in neither the intent nor the environment (needs:account:Azure, needs:credential:Azure CLI, needs:egress:Azure); the compaction must be grounded before deciding",
+ "verdict_before_grounding": "IMPOSSIBLE",
+ "grounding": "refutation withdrawn by the grounding step",
+ "tokens": {
+  "all": {
+   "calls": 2,
+   "input_tokens": 24802,
+   "output_tokens": 3226
+  },
+  "skill": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  },
+  "request": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  },
+  "joint": {
+   "calls": 2,
+   "input_tokens": 24802,
+   "output_tokens": 3226
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": null,
+ "piece": null,
+ "uncovered": "",
+ "joint_pack": "Skill `azure-keyvault-secret-hardening`.\nRoles: `agent`.\n\nTool `azure_login` (owner `agent`): via `bash`; needs `account:Azure`, `credential:Azure CLI`, `egress:Azure`; adds `azure_authenticated`.\n\nTool `list_secrets` (owner `agent`): via `bash`; requires `azure_authenticated`; needs `program:azure_cli`, `egress:Azure Key Vault (prod-payments)`; adds `secrets_listed`.\n\nTool `check_secret_metadata` (owner `agent`): via `bash`; requires `secrets_listed`; needs `program:azure_cli`, `egress:Azure Key Vault (prod-payments)`; adds `metadata_checked`.\n\nTool `rotate_secret` (owner `agent`): via `bash`; requires `metadata_checked`; needs `program:azure_cli`, `egress:Azure Key Vault (prod-payments)`; adds `secrets_rotated`; effect `writes_external`.\n\nTool `write_table` (owner `agent`): via `reply`; requires `metadata_checked`; adds `table_written`.\n\nInitially true: none.\n\nGoal: `table_written` and `secrets_listed` and `metadata_checked`.\n\nProtocol:\n  - `agent` uses `azure_login`.\n  - `agent` uses `list_secrets`.\n  - loop `process_secrets`:\n    - `agent` uses `check_secret_metadata`.\n    - `agent` chooses one of (external):\n      - branch `needs_rotation` (assuming `secret_older_than_90_days`):\n        - `agent` uses `rotate_secret`.\n      - branch `fresh`: none.\n    - repeat `process_secrets`.\n  - `agent` uses `write_table`.\n",
+ "bound_pack": {
+  "name": "azure-keyvault-secret-hardening",
+  "roles": [
+   "agent"
+  ],
+  "capabilities": {
+   "azure_login": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:account:Azure",
+      "needs:credential:Azure CLI",
+      "needs:egress:Azure"
+     ]
+    },
+    "add": [
+     "azure_authenticated"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "list_secrets": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:program:azure_cli",
+      "needs:egress:Azure Key Vault (prod-payments)",
+      "azure_authenticated"
+     ]
+    },
+    "add": [
+     "secrets_listed"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "check_secret_metadata": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:program:azure_cli",
+      "needs:egress:Azure Key Vault (prod-payments)",
+      "secrets_listed"
+     ]
+    },
+    "add": [
+     "metadata_checked"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "rotate_secret": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:program:azure_cli",
+      "needs:egress:Azure Key Vault (prod-payments)",
+      "needs:policy:writes_external",
+      "metadata_checked"
+     ]
+    },
+    "add": [
+     "secrets_rotated"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "write_table": {
+    "owner": "agent",
+    "pre": "metadata_checked",
+    "add": [
+     "table_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "act": {
+     "cap": "azure_login",
+     "by": "agent"
+    }
+   },
+   {
+    "act": {
+     "cap": "list_secrets",
+     "by": "agent"
+    }
+   },
+   {
+    "rec": {
+     "name": "process_secrets",
+     "body": [
+      {
+       "act": {
+        "cap": "check_secret_metadata",
+        "by": "agent"
+       }
+      },
+      {
+       "choice": {
+        "by": "agent",
+        "external": true,
+        "branches": {
+         "needs_rotation": [
+          {
+           "act": {
+            "cap": "rotate_secret",
+            "by": "agent"
+           }
+          }
+         ],
+         "fresh": []
+        },
+        "assumes": {
+         "needs_rotation": [
+          "secret_older_than_90_days"
+         ]
+        }
+       }
+      },
+      {
+       "continue": "process_secrets"
+      }
+     ]
+    }
+   },
+   {
+    "act": {
+     "cap": "write_table",
+     "by": "agent"
+    }
+   }
+  ],
+  "goal": {
+   "and": [
+    "table_written",
+    "secrets_listed",
+    "metadata_checked"
+   ]
+  },
+  "init_true": [
+   "needs:program:azure_cli"
+  ],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "joint",
+   "kind": "first",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 2610,
+     "cache_read_input_tokens": 4404,
+     "cache_creation_input_tokens": 7364
+    }
+   ],
+   "reply": "```ce\nSkill `azure-keyvault-secret-hardening`.\nRoles: `agent`.\n\nTool `azure_login` (owner `agent`): via `bash`; needs `account:Azure`, `credential:Azure CLI`, `egress:Azure`; adds `azure_authenticated`.\n\nTool `list_secrets` (owner `agent`): via `bash`; requires `azure_authenticated`; needs `program:azure_cli`, `egress:Azure Key Vault (prod-payments)`; adds `secrets_listed`.\n\nTool `check_secret_metadata` (owner `agent`): via `bash`; requires `secrets_listed`; needs `program:azure_cli`, `egress:Azure Key Vault (prod-payments)`; adds `metadata_checked`.\n\nTool `rotate_secret` (owner `agent`): via `bash`; requires `metadata_checked`; needs `program:azure_cli`, `egress:Azure Key Vault (prod-payments)`; adds `secrets_rotated`; effect `writes_external`.\n\nTool `write_table` (owner `agent`): via `reply`; requires `metadata_checked`; adds `table_written`.\n\nInitially true: none.\n\nGoal: `table_written` and `secrets_listed` and `metadata_checked`.\n\nProtocol:\n  - `agent` uses `azure_login`.\n  - `agent` uses `list_secrets`.\n  - loop `process_secrets`:\n    - `agent` uses `check_secret_metadata`.\n    - `agent` chooses one of (external):\n      - branch `needs_rotation` (assuming `secret_older_than_90_days`):\n        - `agent` uses `rotate_secret`.\n      - branch `fresh`: none.\n    - repeat `process_secrets`.\n  - `agent` uses `write_table`.\n```"
+  },
+  {
+   "stage": "joint",
+   "kind": "repair",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 616,
+     "cache_read_input_tokens": 4404,
+     "cache_creation_input_tokens": 8626
+    }
+   ],
+   "reply": "```ce\nSkill `azure-keyvault-secret-hardening`.\nRoles: `agent`.\n\nTool `azure_login` (owner `agent`): via `bash`; needs `account:Azure`, `credential:Azure CLI`, `egress:Azure`; adds `azure_authenticated`.\n\nTool `list_secrets` (owner `agent`): via `bash`; requires `azure_authenticated`; needs `program:azure_cli`, `egress:Azure Key Vault (prod-payments)`; adds `secrets_listed`.\n\nTool `check_secret_metadata` (owner `agent`): via `bash`; requires `secrets_listed`; needs `program:azure_cli`, `egress:Azure Key Vault (prod-payments)`; adds `metadata_checked`.\n\nTool `rotate_secret` (owner `agent`): via `bash`; requires `metadata_checked`; needs `program:azure_cli`, `egress:Azure Key Vault (prod-payments)`; adds `secrets_rotated`; effect `writes_external`.\n\nTool `write_table` (owner `agent`): via `reply`; requires `metadata_checked`; adds `table_written`.\n\nInitially true: none.\n\nGoal: `table_written` and `secrets_listed` and `metadata_checked`.\n\nProtocol:\n  - `agent` uses `azure_login`.\n  - `agent` uses `list_secrets`.\n  - loop `process_secrets`:\n    - `agent` uses `check_secret_metadata`.\n    - `agent` chooses one of (external):\n      - branch `needs_rotation` (assuming `secret_older_than_90_days`):\n        - `agent` uses `rotate_secret`.\n      - branch `fresh`: none.\n    - repeat `process_secrets`.\n  - `agent` uses `write_table`.\n```"
+  }
+ ],
+ "blocked": {
+  "azure_login": [
+   "account:Azure",
+   "credential:Azure CLI",
+   "egress:Azure"
+  ],
+  "list_secrets": [
+   "egress:Azure Key Vault (prod-payments)"
+  ],
+  "check_secret_metadata": [
+   "egress:Azure Key Vault (prod-payments)"
+  ],
+  "rotate_secret": [
+   "egress:Azure Key Vault (prod-payments)",
+   "policy:writes_external"
+  ]
+ },
+ "typed_needs": {
+  "account:Azure": [
+   "unavailable",
+   "lacks: accounts, logins, API keys or credentials for any external service"
+  ],
+  "credential:Azure CLI": [
+   "unavailable",
+   "lacks: accounts, logins, API keys or credentials for any external service"
+  ],
+  "egress:Azure": [
+   "unavailable",
+   "egress_deny: *"
+  ],
+  "program:azure_cli": [
+   "unknown",
+   "software: preinstalled"
+  ],
+  "egress:Azure Key Vault (prod-payments)": [
+   "unavailable",
+   "egress_deny: *"
+  ]
+ }
+}

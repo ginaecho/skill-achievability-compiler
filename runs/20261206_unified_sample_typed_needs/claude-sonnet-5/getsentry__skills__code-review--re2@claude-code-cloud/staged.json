@@ -1,0 +1,257 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "getsentry__skills__code-review--re2@claude-code-cloud",
+ "skill_id": "getsentry__skills__code-review",
+ "label": "reachable",
+ "mode": "staged",
+ "model": "claude-sonnet-5",
+ "provider": "claude-code",
+ "ce_prompt": "p2g+t",
+ "error": null,
+ "seconds": 71.4,
+ "status": "composed",
+ "verdict": "ACHIEVABLE",
+ "reason": "OK",
+ "admissible": true,
+ "protocol": "WELL_TYPED",
+ "detail": "goal reachable along witness path",
+ "verdict_before_grounding": "ACHIEVABLE",
+ "grounding": "",
+ "tokens": {
+  "all": {
+   "calls": 2,
+   "input_tokens": 14009,
+   "output_tokens": 6971
+  },
+  "skill": {
+   "calls": 1,
+   "input_tokens": 7921,
+   "output_tokens": 5672
+  },
+  "request": {
+   "calls": 1,
+   "input_tokens": 6088,
+   "output_tokens": 1299
+  },
+  "joint": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": "Skill `code-review`.\nRoles: `agent`, `senior_engineer`.\n\nTool `fetch_pr_diff` (owner `agent`): via `github`; needs `account:GitHub`, `egress:GitHub`; requires `is_github_pr`; adds `diff_fetched`.\nTool `read_local_diff` (owner `agent`): via `bash`; requires `is_local_diff`; adds `diff_fetched`.\nTool `write_review` (owner `agent`): via `reply`; requires `diff_fetched`; adds `review_written`.\nTool `request_senior_review` (owner `agent`): via `github`; needs `account:GitHub`, `egress:GitHub`; effect `writes_external`; requires `review_written` and `is_github_pr` and `has_long_term_impact`; adds `senior_review_requested`.\nTool `post_review_comment` (owner `agent`): via `github`; needs `account:GitHub`, `egress:GitHub`; effect `writes_external`; requires `review_written` and `is_github_pr`; adds `review_posted`.\n\nInitially true: none.\n\nGoal: `review_written`.\n\nProtocol:\n  - `agent` chooses one of (observed):\n    - branch `github_pr` (assuming `is_github_pr`):\n      - `agent` uses `fetch_pr_diff`.\n    - branch `local_diff` (assuming `is_local_diff`):\n      - `agent` uses `read_local_diff`.\n  - `agent` uses `write_review`.\n  - `agent` chooses one of (observed):\n    - branch `flag_long_term` (assuming `has_long_term_impact`):\n      - `agent` uses `request_senior_review`.\n      - `agent` tells `senior_engineer` `flagged_for_review`.\n    - branch `skip_flag`: none.\n  - `agent` chooses one of (observed):\n    - branch `post_github`:\n      - `agent` uses `post_review_comment`.\n    - branch `skip_post`: none.\n",
+ "piece": {
+  "goal": null,
+  "given": [],
+  "takes": [
+   "local_diff",
+   "skip_flag",
+   "skip_post"
+  ],
+  "uncovered": "",
+  "uses": [
+   "read_local_diff",
+   "write_review"
+  ],
+  "tools": {},
+  "bindings": {}
+ },
+ "uncovered": "",
+ "joint_pack": null,
+ "bound_pack": {
+  "name": "code-review",
+  "roles": [
+   "agent",
+   "senior_engineer"
+  ],
+  "capabilities": {
+   "fetch_pr_diff": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      "needs:account:GitHub",
+      "needs:egress:GitHub",
+      "is_github_pr"
+     ]
+    },
+    "add": [
+     "diff_fetched"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "read_local_diff": {
+    "owner": "agent",
+    "pre": "is_local_diff",
+    "add": [
+     "diff_fetched"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "write_review": {
+    "owner": "agent",
+    "pre": "diff_fetched",
+    "add": [
+     "review_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "request_senior_review": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:account:GitHub",
+      "needs:egress:GitHub",
+      "needs:policy:writes_external",
+      {
+       "and": [
+        "review_written",
+        "is_github_pr",
+        "has_long_term_impact"
+       ]
+      }
+     ]
+    },
+    "add": [
+     "senior_review_requested"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "post_review_comment": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:account:GitHub",
+      "needs:egress:GitHub",
+      "needs:policy:writes_external",
+      {
+       "and": [
+        "review_written",
+        "is_github_pr"
+       ]
+      }
+     ]
+    },
+    "add": [
+     "review_posted"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "choice": {
+     "by": "agent",
+     "observed": true,
+     "branches": {
+      "local_diff": [
+       {
+        "act": {
+         "cap": "read_local_diff",
+         "by": "agent"
+        }
+       }
+      ]
+     },
+     "assumes": {
+      "local_diff": [
+       "is_local_diff"
+      ]
+     }
+    }
+   },
+   {
+    "act": {
+     "cap": "write_review",
+     "by": "agent"
+    }
+   },
+   {
+    "choice": {
+     "by": "agent",
+     "observed": true,
+     "branches": {
+      "skip_flag": []
+     }
+    }
+   },
+   {
+    "choice": {
+     "by": "agent",
+     "observed": true,
+     "branches": {
+      "skip_post": []
+     }
+    }
+   }
+  ],
+  "goal": "review_written",
+  "init_true": [
+   "needs:account:GitHub",
+   "needs:egress:GitHub"
+  ],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "skill",
+   "kind": "first",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 5672,
+     "cache_read_input_tokens": 5763,
+     "cache_creation_input_tokens": 2156
+    }
+   ],
+   "reply": "```ce\nSkill `code-review`.\nRoles: `agent`, `senior_engineer`.\n\nTool `fetch_pr_diff` (owner `agent`): via `github`; needs `account:GitHub`, `egress:GitHub`; requires `is_github_pr`; adds `diff_fetched`.\nTool `read_local_diff` (owner `agent`): via `bash`; requires `is_local_diff`; adds `diff_fetched`.\nTool `write_review` (owner `agent`): via `reply`; requires `diff_fetched`; adds `review_written`.\nTool `request_senior_review` (owner `agent`): via `github`; needs `account:GitHub`, `egress:GitHub`; effect `writes_external`; requires `review_written` and `is_github_pr` and `has_long_term_impact`; adds `senior_review_requested`.\nTool `post_review_comment` (owner `agent`): via `github`; needs `account:GitHub`, `egress:GitHub`; effect `writes_external`; requires `review_written` and `is_github_pr`; adds `review_posted`.\n\nInitially true: none.\n\nGoal: `review_written`.\n\nProtocol:\n  - `agent` chooses one of (observed):\n    - branch `github_pr` (assuming `is_github_pr`):\n      - `agent` uses `fetch_pr_diff`.\n    - branch `local_diff` (assuming `is_local_diff`):\n      - `agent` uses `read_local_diff`.\n  - `agent` uses `write_review`.\n  - `agent` chooses one of (observed):\n    - branch `flag_long_term` (assuming `has_long_term_impact`):\n      - `agent` uses `request_senior_review`.\n      - `agent` tells `senior_engineer` `flagged_for_review`.\n    - branch `skip_flag`: none.\n  - `agent` chooses one of (observed):\n    - branch `post_github`:\n      - `agent` uses `post_review_comment`.\n    - branch `skip_post`: none.\n```"
+  },
+  {
+   "stage": "request",
+   "kind": "request",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 1299,
+     "cache_read_input_tokens": 4068,
+     "cache_creation_input_tokens": 2018
+    }
+   ],
+   "reply": "```request\nRequest.\nGoal: default.\nGiven: none.\nTakes: `local_diff`, `skip_flag`, `skip_post`.\nUses: `read_local_diff`, `write_review`.\nNot covered: none.\n```"
+  }
+ ],
+ "blocked": {
+  "request_senior_review": [
+   "policy:writes_external"
+  ],
+  "post_review_comment": [
+   "policy:writes_external"
+  ]
+ },
+ "typed_needs": {
+  "account:GitHub": [
+   "available",
+   "grants: github_account"
+  ],
+  "egress:GitHub": [
+   "available",
+   "egress_allow: github.com"
+  ]
+ }
+}

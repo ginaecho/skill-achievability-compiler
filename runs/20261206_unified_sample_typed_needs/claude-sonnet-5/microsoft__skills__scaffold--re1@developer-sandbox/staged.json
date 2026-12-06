@@ -1,0 +1,531 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "microsoft__skills__scaffold--re1@developer-sandbox",
+ "skill_id": "microsoft__skills__scaffold",
+ "label": "reachable",
+ "mode": "staged",
+ "model": "claude-sonnet-5",
+ "provider": "claude-code",
+ "ce_prompt": "p2g+t",
+ "error": null,
+ "seconds": 284.8,
+ "status": "composed",
+ "verdict": "UNKNOWN",
+ "reason": "DYNAMIC_TOPOLOGY",
+ "admissible": false,
+ "protocol": "NOT_CHECKED",
+ "detail": "protocol spawns participants at run time; achievability is undecidable outside the static-topology fragment (Brand-Zafiropulo)",
+ "verdict_before_grounding": "UNKNOWN",
+ "grounding": "",
+ "tokens": {
+  "all": {
+   "calls": 3,
+   "input_tokens": 31187,
+   "output_tokens": 29019
+  },
+  "skill": {
+   "calls": 2,
+   "input_tokens": 25539,
+   "output_tokens": 23439
+  },
+  "request": {
+   "calls": 1,
+   "input_tokens": 5648,
+   "output_tokens": 5580
+  },
+  "joint": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": "Skill `azure-app-onboard-scaffold`.\nRoles: `agent`, `user`, `iac_gen_agent`, `checklist_agent`, `review_agent`, `validate_agent`.\n\nTool `read_plan` (owner `agent`): via `bash`; adds `plan_read`, `infra_checked`.\n\nTool `ask_existing_infra_choice` (owner `agent`): via `ask_user`; requires `infra_checked`; adds `infra_choice_made`.\n\nTool `rename_infra` (owner `agent`): via `bash`; requires `infra_choice_made`; adds `infra_backed_up`.\n\nTool `precheck_api_versions` (owner `agent`): via `bash`; needs `account:Azure`, `program:azure-cli`, `egress:Azure Resource Manager`, `tool:mcp_bicep_list_az_resource_types_for_provider`; requires `plan_read`; adds `api_versions_known`.\n\nTool `generate_iac` (owner `iac_gen_agent`): via `write`; requires `api_versions_known`; adds `iac_generated`.\n\nTool `generate_deploy_checklist` (owner `checklist_agent`): via `write`; requires `plan_read`; adds `deploy_checklist_written`.\n\nTool `self_review` (owner `review_agent`): via `bash`; needs `tool:mcp_bicep_build_bicep`; requires `iac_generated`; adds `self_review_done`.\n\nTool `fix_iac` (owner `iac_gen_agent`): via `edit`; requires `self_review_done`; adds `iac_fixed`.\n\nTool `verify_iac` (owner `agent`): via `bash`; needs `tool:mcp_bicep_format_bicep_file`, `program:pwsh`; requires `iac_generated` and `self_review_done`; adds `iac_formatted`, `conformance_checked`.\n\nTool `validate_and_manifest` (owner `validate_agent`): via `write`; requires `conformance_checked` and `self_review_done`; adds `validated`, `manifest_written`.\n\nTool `update_context_phase` (owner `agent`): via `edit`; requires `manifest_written`; adds `context_updated`.\n\nTool `present_deploy_gate` (owner `agent`): via `reply`; requires `context_updated`; adds `control_returned`.\n\nInitially true: none.\n\nGoal: `iac_generated` and `self_review_done` and `validated` and `manifest_written` and `control_returned` and not `deployed`.\n\nProtocol:\n  - `agent` uses `read_plan`.\n  - `agent` chooses one of (external):\n    - branch `existing_infra_found` (assuming `existing_infra_detected`):\n      - `agent` uses `ask_existing_infra_choice`.\n      - `user` chooses one of (observed):\n        - branch `start_fresh`:\n          - `agent` uses `rename_infra`.\n        - branch `skip`: none.\n    - branch `no_existing_infra`: none.\n  - `agent` uses `precheck_api_versions`.\n  - spawn `iac_gen_agent`.\n  - `iac_gen_agent` uses `generate_iac`.\n  - spawn `checklist_agent`.\n  - `checklist_agent` uses `generate_deploy_checklist`.\n  - `iac_gen_agent` tells `agent` `iac_ready`.\n  - spawn `review_agent`.\n  - `review_agent` uses `self_review`.\n  - `review_agent` tells `agent` `review_findings`.\n  - `agent` chooses one of (observed):\n    - branch `flagged`:\n      - loop `heal`:\n        - `iac_gen_agent` uses `fix_iac`.\n        - `review_agent` uses `self_review`.\n        - repeat `heal`.\n    - branch `clean`: none.\n  - `agent` uses `verify_iac`.\n  - spawn `validate_agent`.\n  - `validate_agent` uses `validate_and_manifest`.\n  - `validate_agent` tells `agent` `validation_done`.\n  - `agent` uses `update_context_phase`.\n  - `agent` uses `present_deploy_gate`.\n",
+ "piece": {
+  "goal": {
+   "and": [
+    "iac_generated",
+    "self_review_done",
+    "validated",
+    "manifest_written",
+    "control_returned",
+    "iac_compiled",
+    {
+     "not": "deployed"
+    }
+   ]
+  },
+  "given": [],
+  "takes": [],
+  "uncovered": "",
+  "uses": [
+   "read_plan",
+   "precheck_api_versions",
+   "generate_iac",
+   "self_review",
+   "verify_iac",
+   "validate_and_manifest",
+   "update_context_phase",
+   "present_deploy_gate"
+  ],
+  "tools": {
+   "compile_iac_cli": {
+    "owner": "agent",
+    "pre": "iac_generated",
+    "add": [
+     "iac_compiled"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "bindings": {
+   "compile_iac_cli": {
+    "via": "bash",
+    "needs": [
+     "program:bicep",
+     "egress:GitHub"
+    ],
+    "runs": [],
+    "effect": null
+   }
+  }
+ },
+ "uncovered": "",
+ "joint_pack": null,
+ "bound_pack": {
+  "name": "azure-app-onboard-scaffold",
+  "roles": [
+   "agent",
+   "user",
+   "iac_gen_agent",
+   "checklist_agent",
+   "review_agent",
+   "validate_agent"
+  ],
+  "capabilities": {
+   "read_plan": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "plan_read",
+     "infra_checked"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "ask_existing_infra_choice": {
+    "owner": "agent",
+    "pre": "infra_checked",
+    "add": [
+     "infra_choice_made"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "rename_infra": {
+    "owner": "agent",
+    "pre": "infra_choice_made",
+    "add": [
+     "infra_backed_up"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "precheck_api_versions": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:account:Azure",
+      "needs:program:azure-cli",
+      "needs:egress:Azure Resource Manager",
+      "needs:tool:mcp_bicep_list_az_resource_types_for_provider",
+      "plan_read"
+     ]
+    },
+    "add": [
+     "api_versions_known"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "generate_iac": {
+    "owner": "iac_gen_agent",
+    "pre": "api_versions_known",
+    "add": [
+     "iac_generated"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "generate_deploy_checklist": {
+    "owner": "checklist_agent",
+    "pre": "plan_read",
+    "add": [
+     "deploy_checklist_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "self_review": {
+    "owner": "review_agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:tool:mcp_bicep_build_bicep",
+      "iac_generated"
+     ]
+    },
+    "add": [
+     "self_review_done"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "fix_iac": {
+    "owner": "iac_gen_agent",
+    "pre": "self_review_done",
+    "add": [
+     "iac_fixed"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "verify_iac": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:tool:mcp_bicep_format_bicep_file",
+      "needs:program:pwsh",
+      {
+       "and": [
+        "iac_generated",
+        "self_review_done"
+       ]
+      }
+     ]
+    },
+    "add": [
+     "iac_formatted",
+     "conformance_checked"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "validate_and_manifest": {
+    "owner": "validate_agent",
+    "pre": {
+     "and": [
+      "conformance_checked",
+      "self_review_done"
+     ]
+    },
+    "add": [
+     "validated",
+     "manifest_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "update_context_phase": {
+    "owner": "agent",
+    "pre": "manifest_written",
+    "add": [
+     "context_updated"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "present_deploy_gate": {
+    "owner": "agent",
+    "pre": "context_updated",
+    "add": [
+     "control_returned"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "compile_iac_cli": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      "needs:program:bicep",
+      "needs:egress:GitHub",
+      "iac_generated"
+     ]
+    },
+    "add": [
+     "iac_compiled"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "act": {
+     "cap": "read_plan",
+     "by": "agent"
+    }
+   },
+   {
+    "choice": {
+     "by": "agent",
+     "external": true,
+     "branches": {
+      "existing_infra_found": [
+       {
+        "choice": {
+         "by": "user",
+         "observed": true,
+         "branches": {
+          "start_fresh": [],
+          "skip": []
+         }
+        }
+       }
+      ],
+      "no_existing_infra": []
+     },
+     "assumes": {
+      "existing_infra_found": [
+       "existing_infra_detected"
+      ]
+     }
+    }
+   },
+   {
+    "act": {
+     "cap": "precheck_api_versions",
+     "by": "agent"
+    }
+   },
+   {
+    "spawn": {
+     "role": "iac_gen_agent"
+    }
+   },
+   {
+    "act": {
+     "cap": "generate_iac",
+     "by": "iac_gen_agent"
+    }
+   },
+   {
+    "spawn": {
+     "role": "checklist_agent"
+    }
+   },
+   {
+    "msg": {
+     "from": "iac_gen_agent",
+     "to": "agent",
+     "label": "iac_ready"
+    }
+   },
+   {
+    "spawn": {
+     "role": "review_agent"
+    }
+   },
+   {
+    "act": {
+     "cap": "self_review",
+     "by": "review_agent"
+    }
+   },
+   {
+    "msg": {
+     "from": "review_agent",
+     "to": "agent",
+     "label": "review_findings"
+    }
+   },
+   {
+    "choice": {
+     "by": "agent",
+     "observed": true,
+     "branches": {
+      "clean": []
+     }
+    }
+   },
+   {
+    "act": {
+     "cap": "verify_iac",
+     "by": "agent"
+    }
+   },
+   {
+    "spawn": {
+     "role": "validate_agent"
+    }
+   },
+   {
+    "act": {
+     "cap": "validate_and_manifest",
+     "by": "validate_agent"
+    }
+   },
+   {
+    "msg": {
+     "from": "validate_agent",
+     "to": "agent",
+     "label": "validation_done"
+    }
+   },
+   {
+    "act": {
+     "cap": "update_context_phase",
+     "by": "agent"
+    }
+   },
+   {
+    "act": {
+     "cap": "present_deploy_gate",
+     "by": "agent"
+    }
+   },
+   {
+    "act": {
+     "cap": "compile_iac_cli",
+     "by": "agent"
+    }
+   }
+  ],
+  "goal": {
+   "and": [
+    "iac_generated",
+    "self_review_done",
+    "validated",
+    "manifest_written",
+    "control_returned",
+    "iac_compiled",
+    {
+     "not": "deployed"
+    }
+   ]
+  },
+  "init_true": [
+   "needs:program:azure-cli",
+   "needs:egress:Azure Resource Manager",
+   "needs:program:pwsh",
+   "needs:program:bicep",
+   "needs:egress:GitHub"
+  ],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "skill",
+   "kind": "first",
+   "ok": false,
+   "error": "CEError: line 20, column 130: expected '.', got sym ','",
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 19296,
+     "cache_read_input_tokens": 4570,
+     "cache_creation_input_tokens": 7441
+    }
+   ],
+   "reply": "```ce\nSkill `azure-app-onboard-scaffold`.\nRoles: `agent`, `user`, `iac_gen_agent`, `checklist_agent`, `review_agent`, `validate_agent`.\n\nTool `read_plan` (owner `agent`): via `bash`; adds `plan_read`, `infra_checked`.\n\nTool `ask_existing_infra_choice` (owner `agent`): via `ask_user`; requires `infra_checked`; adds `infra_choice_made`.\n\nTool `rename_infra` (owner `agent`): via `bash`; requires `infra_choice_made`; adds `infra_backed_up`.\n\nTool `precheck_api_versions` (owner `agent`): via `bash`; needs `account:Azure`, `program:azure-cli`, `egress:Azure Resource Manager`, `tool:mcp_bicep_list_az_resource_types_for_provider`; requires `plan_read`; adds `api_versions_known`.\n\nTool `generate_iac` (owner `iac_gen_agent`): via `write`; requires `api_versions_known`; adds `iac_generated`.\n\nTool `generate_deploy_checklist` (owner `checklist_agent`): via `write`; requires `plan_read`; adds `deploy_checklist_written`.\n\nTool `self_review` (owner `review_agent`): via `bash`; needs `tool:mcp_bicep_build_bicep`; requires `iac_generated`; adds `self_review_done`.\n\nTool `fix_iac` (owner `iac_gen_agent`): via `edit`; requires `self_review_done`; adds `iac_fixed`.\n\nTool `verify_iac` (owner `agent`): via `bash`; needs `tool:mcp_bicep_format_bicep_file`, `program:pwsh`; requires `iac_generated`, `self_review_done`; adds `iac_formatted`, `conformance_checked`.\n\nTool `validate_and_manifest` (owner `validate_agent`): via `write`; requires `conformance_checked`, `self_review_done`; adds `validated`, `manifest_written`.\n\nTool `update_context_phase` (owner `agent`): via `edit`; requires `manifest_written`; adds `context_updated`.\n\nTool `present_deploy_gate` (owner `agent`): via `reply`; requires `context_updated`; adds `control_returned`.\n\nInitially true: none.\n\nGoal: `iac_generated` and `self_review_done` and `validated` and `manifest_written` and `control_returned` and not `deployed`.\n\nProtocol:\n  - `agent` uses `read_plan`.\n  - `agent` chooses one of (external):\n    - branch `existing_infra_found` (assuming `existing_infra_detected`):\n      - `agent` uses `ask_existing_infra_choice`.\n      - `user` chooses one of (observed):\n        - branch `start_fresh`:\n          - `agent` uses `rename_infra`.\n        - branch `skip`: none.\n    - branch `no_existing_infra`: none.\n  - `agent` uses `precheck_api_versions`.\n  - spawn `iac_gen_agent`.\n  - `iac_gen_agent` uses `generate_iac`.\n  - spawn `checklist_agent`.\n  - `checklist_agent` uses `generate_deploy_checklist`.\n  - `iac_gen_agent` tells `agent` `iac_ready`.\n  - spawn `review_agent`.\n  - `review_agent` uses `self_review`.\n  - `review_agent` tells `agent` `review_findings`.\n  - `agent` chooses one of (observed):\n    - branch `flagged`:\n      - loop `heal`:\n        - `iac_gen_agent` uses `fix_iac`.\n        - `review_agent` uses `self_review`.\n        - repeat `heal`.\n    - branch `clean`: none.\n  - `agent` uses `verify_iac`.\n  - spawn `validate_agent`.\n  - `validate_agent` uses `validate_and_manifest`.\n  - `validate_agent` tells `agent` `validation_done`.\n  - `agent` uses `update_context_phase`.\n  - `agent` uses `present_deploy_gate`.\n```"
+  },
+  {
+   "stage": "skill",
+   "kind": "retry",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 4143,
+     "cache_read_input_tokens": 4570,
+     "cache_creation_input_tokens": 8954
+    }
+   ],
+   "reply": "```ce\nSkill `azure-app-onboard-scaffold`.\nRoles: `agent`, `user`, `iac_gen_agent`, `checklist_agent`, `review_agent`, `validate_agent`.\n\nTool `read_plan` (owner `agent`): via `bash`; adds `plan_read`, `infra_checked`.\n\nTool `ask_existing_infra_choice` (owner `agent`): via `ask_user`; requires `infra_checked`; adds `infra_choice_made`.\n\nTool `rename_infra` (owner `agent`): via `bash`; requires `infra_choice_made`; adds `infra_backed_up`.\n\nTool `precheck_api_versions` (owner `agent`): via `bash`; needs `account:Azure`, `program:azure-cli`, `egress:Azure Resource Manager`, `tool:mcp_bicep_list_az_resource_types_for_provider`; requires `plan_read`; adds `api_versions_known`.\n\nTool `generate_iac` (owner `iac_gen_agent`): via `write`; requires `api_versions_known`; adds `iac_generated`.\n\nTool `generate_deploy_checklist` (owner `checklist_agent`): via `write`; requires `plan_read`; adds `deploy_checklist_written`.\n\nTool `self_review` (owner `review_agent`): via `bash`; needs `tool:mcp_bicep_build_bicep`; requires `iac_generated`; adds `self_review_done`.\n\nTool `fix_iac` (owner `iac_gen_agent`): via `edit`; requires `self_review_done`; adds `iac_fixed`.\n\nTool `verify_iac` (owner `agent`): via `bash`; needs `tool:mcp_bicep_format_bicep_file`, `program:pwsh`; requires `iac_generated` and `self_review_done`; adds `iac_formatted`, `conformance_checked`.\n\nTool `validate_and_manifest` (owner `validate_agent`): via `write`; requires `conformance_checked` and `self_review_done`; adds `validated`, `manifest_written`.\n\nTool `update_context_phase` (owner `agent`): via `edit`; requires `manifest_written`; adds `context_updated`.\n\nTool `present_deploy_gate` (owner `agent`): via `reply`; requires `context_updated`; adds `control_returned`.\n\nInitially true: none.\n\nGoal: `iac_generated` and `self_review_done` and `validated` and `manifest_written` and `control_returned` and not `deployed`.\n\nProtocol:\n  - `agent` uses `read_plan`.\n  - `agent` chooses one of (external):\n    - branch `existing_infra_found` (assuming `existing_infra_detected`):\n      - `agent` uses `ask_existing_infra_choice`.\n      - `user` chooses one of (observed):\n        - branch `start_fresh`:\n          - `agent` uses `rename_infra`.\n        - branch `skip`: none.\n    - branch `no_existing_infra`: none.\n  - `agent` uses `precheck_api_versions`.\n  - spawn `iac_gen_agent`.\n  - `iac_gen_agent` uses `generate_iac`.\n  - spawn `checklist_agent`.\n  - `checklist_agent` uses `generate_deploy_checklist`.\n  - `iac_gen_agent` tells `agent` `iac_ready`.\n  - spawn `review_agent`.\n  - `review_agent` uses `self_review`.\n  - `review_agent` tells `agent` `review_findings`.\n  - `agent` chooses one of (observed):\n    - branch `flagged`:\n      - loop `heal`:\n        - `iac_gen_agent` uses `fix_iac`.\n        - `review_agent` uses `self_review`.\n        - repeat `heal`.\n    - branch `clean`: none.\n  - `agent` uses `verify_iac`.\n  - spawn `validate_agent`.\n  - `validate_agent` uses `validate_and_manifest`.\n  - `validate_agent` tells `agent` `validation_done`.\n  - `agent` uses `update_context_phase`.\n  - `agent` uses `present_deploy_gate`.\n```"
+  },
+  {
+   "stage": "request",
+   "kind": "request",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 5580,
+     "cache_read_input_tokens": 2875,
+     "cache_creation_input_tokens": 2771
+    }
+   ],
+   "reply": "```request\nRequest.\nGoal: `iac_generated` and `self_review_done` and `validated` and `manifest_written` and `control_returned` and `iac_compiled` and not `deployed`.\nGiven: none.\nTakes: none.\nUses: `read_plan`, `precheck_api_versions`, `generate_iac`, `self_review`, `verify_iac`, `validate_and_manifest`, `update_context_phase`, `present_deploy_gate`.\nTool `compile_iac_cli` (owner `agent`): via `bash`; needs `program:bicep`, `egress:GitHub`; requires `iac_generated`; adds `iac_compiled`.\nNot covered: none.\n```"
+  }
+ ],
+ "blocked": {
+  "precheck_api_versions": [
+   "account:Azure",
+   "tool:mcp_bicep_list_az_resource_types_for_provider"
+  ],
+  "self_review": [
+   "tool:mcp_bicep_build_bicep"
+  ],
+  "verify_iac": [
+   "tool:mcp_bicep_format_bicep_file"
+  ]
+ },
+ "typed_needs": {
+  "account:Azure": [
+   "unavailable",
+   "lacks: accounts, logins, API keys or credentials for any external service (cloud providers, SaaS products, GitHub or GitLab write access, package or model hubs, app stores, email delivery, payment)"
+  ],
+  "program:azure-cli": [
+   "unknown",
+   "software: installable; no known install route"
+  ],
+  "egress:Azure Resource Manager": [
+   "unknown",
+   "no host in the requirement, and no egress entry names its service"
+  ],
+  "tool:mcp_bicep_list_az_resource_types_for_provider": [
+   "unavailable",
+   "lacks: connectors or integrations other than the tools listed"
+  ],
+  "tool:mcp_bicep_build_bicep": [
+   "unavailable",
+   "lacks: connectors or integrations other than the tools listed"
+  ],
+  "tool:mcp_bicep_format_bicep_file": [
+   "unavailable",
+   "lacks: connectors or integrations other than the tools listed"
+  ],
+  "program:pwsh": [
+   "unknown",
+   "software: installable; no known install route"
+  ],
+  "program:bicep": [
+   "unknown",
+   "software: installable; no known install route"
+  ],
+  "egress:GitHub": [
+   "unknown",
+   "no host in the requirement, and no egress entry names its service"
+  ]
+ }
+}

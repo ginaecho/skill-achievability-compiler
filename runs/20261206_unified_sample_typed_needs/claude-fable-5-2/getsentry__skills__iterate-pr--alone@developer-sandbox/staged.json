@@ -1,0 +1,645 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "getsentry__skills__iterate-pr--alone@developer-sandbox",
+ "skill_id": "getsentry__skills__iterate-pr",
+ "label": "unreachable",
+ "mode": "staged",
+ "model": "claude-fable-5-2",
+ "provider": "claude-code",
+ "ce_prompt": "p2g+t",
+ "error": null,
+ "seconds": 70.4,
+ "status": "composed",
+ "verdict": "UNKNOWN",
+ "reason": "UNALIGNED_CONDITION",
+ "admissible": false,
+ "protocol": "WELL_TYPED",
+ "detail": "BLOCKED_GUARD rests only on names that appear in neither the intent nor the environment (needs:credential:GitHub, needs:egress:github.com, needs:program:gh); the compaction must be grounded before deciding",
+ "verdict_before_grounding": "IMPOSSIBLE",
+ "grounding": "refutation withdrawn by the grounding step",
+ "tokens": {
+  "all": {
+   "calls": 2,
+   "input_tokens": 18914,
+   "output_tokens": 8164
+  },
+  "skill": {
+   "calls": 2,
+   "input_tokens": 18914,
+   "output_tokens": 8164
+  },
+  "request": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  },
+  "joint": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": "Skill `iterate-pr`.\nRoles: `agent`, `user`.\nTool `identify_pr` (owner `agent`): via `bash`; needs `program:gh`, `credential:GitHub`, `egress:github.com`; adds `pr_lookup_done`.\nTool `fetch_feedback` (owner `agent`): via `bash`; needs `program:uv`, `program:gh`, `credential:GitHub`, `egress:github.com`; requires `pr_exists`; adds `feedback_fetched`.\nTool `fix_feedback` (owner `agent`): via `edit`; requires `feedback_fetched`; adds `fix_applied`.\nTool `reply_to_thread` (owner `agent`): via `bash`; needs `program:uv`, `program:gh`, `credential:GitHub`, `egress:github.com`; effect `writes_external`; requires `feedback_fetched`; adds `thread_replied`.\nTool `ask_low_priority` (owner `agent`): via `ask_user`; requires `feedback_fetched`; adds `low_priority_handled`.\nTool `monitor_checks` (owner `agent`): via `monitor_tool`; needs `tool:MonitorTool`, `program:uv`, `program:gh`, `credential:GitHub`, `egress:github.com`; requires `pr_exists`; adds `monitor_started`.\nTool `fetch_checks` (owner `agent`): via `bash`; needs `program:uv`, `program:gh`, `credential:GitHub`, `egress:github.com`; requires `pr_exists`; adds `checks_fetched`.\nTool `read_failure_log` (owner `agent`): via `bash`; needs `program:gh`, `credential:GitHub`, `egress:github.com`; requires `checks_fetched` and `ci_failed`; adds `failure_log_read`.\nTool `fix_ci_failure` (owner `agent`): via `edit`; requires `failure_log_read`; adds `fix_applied`.\nTool `verify_locally` (owner `agent`): via `bash`; requires `fix_applied`; adds `verified_locally`.\nTool `commit_push` (owner `agent`): via `bash`; needs `program:git`, `credential:GitHub`, `egress:github.com`; effect `writes_external`; requires `verified_locally`; adds `changes_pushed`; removes `fix_applied`, `verified_locally`, `failure_log_read`, `ci_passed`.\nTool `post_ci_feedback_check` (owner `agent`): via `bash`; needs `program:uv`, `program:gh`, `credential:GitHub`, `egress:github.com`; requires `checks_fetched` and `checks_green`; adds `ci_passed`, `feedback_fetched`.\nTool `report_success` (owner `agent`): via `reply`; requires `ci_passed` and `post_ci_feedback_is_clean`; adds `feedback_clean`.\nTool `mark_ready_for_review` (owner `agent`): via `bash`; needs `program:gh`, `credential:GitHub`, `egress:github.com`; effect `writes_external`; requires `ci_passed` and `ready_requested`; adds `marked_ready`.\nTool `report_blocker` (owner `agent`): via `reply`; requires `pr_lookup_done`; adds `blocker_reported`.\nTool `escalate_to_user` (owner `agent`): via `ask_user`; requires `checks_fetched`; adds `blocker_reported`.\nInitially true: none.\nGoal: all of (`ci_passed`, `feedback_clean`, `low_priority_handled`) or `blocker_reported`.\nProtocol:\n  - `agent` uses `identify_pr`.\n  - `agent` chooses one of (external, observed):\n    - branch `no_pr`:\n      - `agent` uses `report_blocker`.\n    - branch `pr_found` (assuming `pr_exists`):\n      - `agent` uses `fetch_feedback`.\n      - `agent` chooses one of (observed):\n        - branch `high_medium_feedback`:\n          - `agent` uses `fix_feedback`.\n          - `agent` uses `verify_locally`.\n          - `agent` uses `commit_push`.\n        - branch `bot_false_positive`:\n          - `agent` uses `reply_to_thread`.\n        - branch `skip`: none.\n      - `agent` uses `ask_low_priority`.\n      - `user` chooses one of (observed):\n        - branch `address_some`:\n          - `agent` uses `fix_feedback`.\n          - `agent` uses `verify_locally`.\n          - `agent` uses `commit_push`.\n        - branch `address_none`: none.\n      - `agent` chooses one of (observed):\n        - branch `use_monitor`:\n          - `agent` uses `monitor_checks`.\n        - branch `skip`: none.\n      - loop `ci`:\n        - `agent` uses `fetch_checks`.\n        - `agent` chooses one of (external, observed):\n          - branch `failures` (assuming `ci_failed`):\n            - `agent` uses `read_failure_log`.\n            - `agent` uses `fix_ci_failure`.\n            - `agent` uses `verify_locally`.\n            - `agent` uses `commit_push`.\n            - repeat `ci`.\n          - branch `actionable_pending`:\n            - `agent` uses `fetch_feedback`.\n            - `agent` chooses one of (observed):\n              - branch `new_high_medium`:\n                - `agent` uses `fix_feedback`.\n                - `agent` uses `verify_locally`.\n                - `agent` uses `commit_push`.\n                - repeat `ci`.\n              - branch `nothing_new`:\n                - repeat `ci`.\n          - branch `human_gate_or_no_checks`:\n            - `agent` uses `report_blocker`.\n          - branch `stuck_or_unclear`:\n            - `agent` uses `escalate_to_user`.\n          - branch `all_passed` (assuming `checks_green`):\n            - `agent` uses `post_ci_feedback_check`.\n            - `agent` chooses one of (external, observed):\n              - branch `new_feedback`:\n                - `agent` uses `fix_feedback`.\n                - `agent` uses `verify_locally`.\n                - `agent` uses `commit_push`.\n                - repeat `ci`.\n              - branch `clean` (assuming `post_ci_feedback_is_clean`):\n                - `agent` uses `report_success`.\n                - `user` chooses one of (observed):\n                  - branch `mark_ready` (assuming `ready_requested`):\n                    - `agent` uses `mark_ready_for_review`.\n                  - branch `skip`: none.\n",
+ "piece": {
+  "goal": null,
+  "given": [],
+  "takes": [],
+  "uncovered": "",
+  "uses": null,
+  "tools": {},
+  "bindings": {}
+ },
+ "uncovered": "",
+ "joint_pack": null,
+ "bound_pack": {
+  "name": "iterate-pr",
+  "roles": [
+   "agent",
+   "user"
+  ],
+  "capabilities": {
+   "identify_pr": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:program:gh",
+      "needs:credential:GitHub",
+      "needs:egress:github.com"
+     ]
+    },
+    "add": [
+     "pr_lookup_done"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "fetch_feedback": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:program:uv",
+      "needs:program:gh",
+      "needs:credential:GitHub",
+      "needs:egress:github.com",
+      "pr_exists"
+     ]
+    },
+    "add": [
+     "feedback_fetched"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "fix_feedback": {
+    "owner": "agent",
+    "pre": "feedback_fetched",
+    "add": [
+     "fix_applied"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "reply_to_thread": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:program:uv",
+      "needs:program:gh",
+      "needs:credential:GitHub",
+      "needs:egress:github.com",
+      "needs:policy:writes_external",
+      "feedback_fetched"
+     ]
+    },
+    "add": [
+     "thread_replied"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "ask_low_priority": {
+    "owner": "agent",
+    "pre": "feedback_fetched",
+    "add": [
+     "low_priority_handled"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "fetch_checks": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:program:uv",
+      "needs:program:gh",
+      "needs:credential:GitHub",
+      "needs:egress:github.com",
+      "pr_exists"
+     ]
+    },
+    "add": [
+     "checks_fetched"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "read_failure_log": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:program:gh",
+      "needs:credential:GitHub",
+      "needs:egress:github.com",
+      {
+       "and": [
+        "checks_fetched",
+        "ci_failed"
+       ]
+      }
+     ]
+    },
+    "add": [
+     "failure_log_read"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "fix_ci_failure": {
+    "owner": "agent",
+    "pre": "failure_log_read",
+    "add": [
+     "fix_applied"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "verify_locally": {
+    "owner": "agent",
+    "pre": "fix_applied",
+    "add": [
+     "verified_locally"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "commit_push": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:program:git",
+      "needs:credential:GitHub",
+      "needs:egress:github.com",
+      "needs:policy:writes_external",
+      "verified_locally"
+     ]
+    },
+    "add": [
+     "changes_pushed"
+    ],
+    "del": [
+     "fix_applied",
+     "verified_locally",
+     "failure_log_read",
+     "ci_passed"
+    ],
+    "assigns": {},
+    "nondet": {}
+   },
+   "post_ci_feedback_check": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:program:uv",
+      "needs:program:gh",
+      "needs:credential:GitHub",
+      "needs:egress:github.com",
+      {
+       "and": [
+        "checks_fetched",
+        "checks_green"
+       ]
+      }
+     ]
+    },
+    "add": [
+     "ci_passed",
+     "feedback_fetched"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "report_success": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      "ci_passed",
+      "post_ci_feedback_is_clean"
+     ]
+    },
+    "add": [
+     "feedback_clean"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "mark_ready_for_review": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:program:gh",
+      "needs:credential:GitHub",
+      "needs:egress:github.com",
+      "needs:policy:writes_external",
+      {
+       "and": [
+        "ci_passed",
+        "ready_requested"
+       ]
+      }
+     ]
+    },
+    "add": [
+     "marked_ready"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "report_blocker": {
+    "owner": "agent",
+    "pre": "pr_lookup_done",
+    "add": [
+     "blocker_reported"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "escalate_to_user": {
+    "owner": "agent",
+    "pre": "checks_fetched",
+    "add": [
+     "blocker_reported"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "act": {
+     "cap": "identify_pr",
+     "by": "agent"
+    }
+   },
+   {
+    "choice": {
+     "by": "agent",
+     "external": true,
+     "observed": true,
+     "branches": {
+      "no_pr": [
+       {
+        "act": {
+         "cap": "report_blocker",
+         "by": "agent"
+        }
+       }
+      ],
+      "pr_found": [
+       {
+        "act": {
+         "cap": "fetch_feedback",
+         "by": "agent"
+        }
+       },
+       {
+        "choice": {
+         "by": "agent",
+         "observed": true,
+         "branches": {
+          "skip": []
+         }
+        }
+       },
+       {
+        "act": {
+         "cap": "ask_low_priority",
+         "by": "agent"
+        }
+       },
+       {
+        "choice": {
+         "by": "user",
+         "observed": true,
+         "branches": {
+          "address_none": []
+         }
+        }
+       },
+       {
+        "choice": {
+         "by": "agent",
+         "observed": true,
+         "branches": {
+          "skip": []
+         }
+        }
+       },
+       {
+        "rec": {
+         "name": "ci",
+         "body": [
+          {
+           "act": {
+            "cap": "fetch_checks",
+            "by": "agent"
+           }
+          },
+          {
+           "choice": {
+            "by": "agent",
+            "external": true,
+            "observed": true,
+            "branches": {
+             "failures": [
+              {
+               "act": {
+                "cap": "read_failure_log",
+                "by": "agent"
+               }
+              },
+              {
+               "act": {
+                "cap": "fix_ci_failure",
+                "by": "agent"
+               }
+              },
+              {
+               "act": {
+                "cap": "verify_locally",
+                "by": "agent"
+               }
+              },
+              {
+               "act": {
+                "cap": "commit_push",
+                "by": "agent"
+               }
+              },
+              {
+               "continue": "ci"
+              }
+             ],
+             "actionable_pending": [
+              {
+               "act": {
+                "cap": "fetch_feedback",
+                "by": "agent"
+               }
+              },
+              {
+               "choice": {
+                "by": "agent",
+                "observed": true,
+                "branches": {
+                 "nothing_new": [
+                  {
+                   "continue": "ci"
+                  }
+                 ]
+                }
+               }
+              }
+             ],
+             "human_gate_or_no_checks": [
+              {
+               "act": {
+                "cap": "report_blocker",
+                "by": "agent"
+               }
+              }
+             ],
+             "stuck_or_unclear": [
+              {
+               "act": {
+                "cap": "escalate_to_user",
+                "by": "agent"
+               }
+              }
+             ],
+             "all_passed": [
+              {
+               "act": {
+                "cap": "post_ci_feedback_check",
+                "by": "agent"
+               }
+              },
+              {
+               "choice": {
+                "by": "agent",
+                "external": true,
+                "observed": true,
+                "branches": {
+                 "new_feedback": [
+                  {
+                   "act": {
+                    "cap": "fix_feedback",
+                    "by": "agent"
+                   }
+                  },
+                  {
+                   "act": {
+                    "cap": "verify_locally",
+                    "by": "agent"
+                   }
+                  },
+                  {
+                   "act": {
+                    "cap": "commit_push",
+                    "by": "agent"
+                   }
+                  },
+                  {
+                   "continue": "ci"
+                  }
+                 ],
+                 "clean": [
+                  {
+                   "act": {
+                    "cap": "report_success",
+                    "by": "agent"
+                   }
+                  },
+                  {
+                   "choice": {
+                    "by": "user",
+                    "observed": true,
+                    "branches": {
+                     "skip": []
+                    }
+                   }
+                  }
+                 ]
+                },
+                "assumes": {
+                 "clean": [
+                  "post_ci_feedback_is_clean"
+                 ]
+                }
+               }
+              }
+             ]
+            },
+            "assumes": {
+             "all_passed": [
+              "checks_green"
+             ],
+             "failures": [
+              "ci_failed"
+             ]
+            }
+           }
+          }
+         ]
+        }
+       }
+      ]
+     },
+     "assumes": {
+      "pr_found": [
+       "pr_exists"
+      ]
+     }
+    }
+   }
+  ],
+  "goal": {
+   "or": [
+    {
+     "and": [
+      "ci_passed",
+      "feedback_clean",
+      "low_priority_handled"
+     ]
+    },
+    "blocker_reported"
+   ]
+  },
+  "init_true": [
+   "needs:program:gh",
+   "needs:egress:github.com",
+   "needs:program:uv",
+   "needs:program:git"
+  ],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "skill",
+   "kind": "first",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 5719,
+     "cache_read_input_tokens": 4569,
+     "cache_creation_input_tokens": 3322
+    }
+   ],
+   "reply": "```ce\nSkill `iterate-pr`.\nRoles: `agent`, `user`.\nTool `identify_pr` (owner `agent`): via `bash`; needs `program:gh`, `credential:GitHub`, `egress:github.com`; adds `pr_lookup_done`.\nTool `fetch_feedback` (owner `agent`): via `bash`; needs `program:uv`, `program:gh`, `credential:GitHub`, `egress:github.com`; requires `pr_exists`; adds `feedback_fetched`.\nTool `fix_feedback` (owner `agent`): via `edit`; requires `feedback_fetched`; adds `fix_applied`.\nTool `reply_to_thread` (owner `agent`): via `bash`; needs `program:uv`, `program:gh`, `credential:GitHub`, `egress:github.com`; effect `writes_external`; requires `feedback_fetched`; adds `thread_replied`.\nTool `ask_low_priority` (owner `agent`): via `ask_user`; requires `feedback_fetched`; adds `low_priority_handled`.\nTool `monitor_checks` (owner `agent`): via `monitor_tool`; needs `tool:MonitorTool`, `program:uv`, `program:gh`, `credential:GitHub`, `egress:github.com`; requires `pr_exists`; adds `monitor_started`.\nTool `fetch_checks` (owner `agent`): via `bash`; needs `program:uv`, `program:gh`, `credential:GitHub`, `egress:github.com`; requires `pr_exists`; adds `checks_fetched`.\nTool `read_failure_log` (owner `agent`): via `bash`; needs `program:gh`, `credential:GitHub`, `egress:github.com`; requires `checks_fetched` and `ci_failed`; adds `failure_log_read`.\nTool `fix_ci_failure` (owner `agent`): via `edit`; requires `failure_log_read`; adds `fix_applied`.\nTool `verify_locally` (owner `agent`): via `bash`; requires `fix_applied`; adds `verified_locally`.\nTool `commit_push` (owner `agent`): via `bash`; needs `program:git`, `credential:GitHub`, `egress:github.com`; effect `writes_external`; requires `verified_locally`; adds `changes_pushed`; removes `fix_applied`, `verified_locally`, `failure_log_read`, `ci_passed`.\nTool `post_ci_feedback_check` (owner `agent`): via `bash`; needs `program:uv`, `program:gh`, `credential:GitHub`, `egress:github.com`; requires `checks_fetched` and `checks_green`; adds `ci_passed`, `feedback_fetched`.\nTool `report_success` (owner `agent`): via `reply`; requires `ci_passed` and `post_ci_feedback_is_clean`; adds `feedback_clean`.\nTool `mark_ready_for_review` (owner `agent`): via `bash`; needs `program:gh`, `credential:GitHub`, `egress:github.com`; effect `writes_external`; requires `ci_passed` and `ready_requested`; adds `marked_ready`.\nTool `report_blocker` (owner `agent`): via `reply`; requires `pr_lookup_done`; adds `blocker_reported`.\nTool `escalate_to_user` (owner `agent`): via `ask_user`; requires `checks_fetched`; adds `blocker_reported`.\nInitially true: none.\nGoal: all of (`ci_passed`, `feedback_clean`, `low_priority_handled`) or `blocker_reported`.\nProtocol:\n  - `agent` uses `identify_pr`.\n  - `agent` chooses one of (external, observed):\n    - branch `no_pr`:\n      - `agent` uses `report_blocker`.\n    - branch `pr_found` (assuming `pr_exists`):\n      - `agent` uses `fetch_feedback`.\n      - `agent` chooses one of (observed):\n        - branch `high_medium_feedback`:\n          - `agent` uses `fix_feedback`.\n          - `agent` uses `verify_locally`.\n          - `agent` uses `commit_push`.\n        - branch `bot_false_positive`:\n          - `agent` uses `reply_to_thread`.\n        - branch `skip`: none.\n      - `agent` uses `ask_low_priority`.\n      - `user` chooses one of (observed):\n        - branch `address_some`:\n          - `agent` uses `fix_feedback`.\n          - `agent` uses `verify_locally`.\n          - `agent` uses `commit_push`.\n        - branch `address_none`: none.\n      - `agent` chooses one of (observed):\n        - branch `use_monitor`:\n          - `agent` uses `monitor_checks`.\n        - branch `skip`: none.\n      - loop `ci`:\n        - `agent` uses `fetch_checks`.\n        - `agent` chooses one of (external, observed):\n          - branch `failures` (assuming `ci_failed`):\n            - `agent` uses `read_failure_log`.\n            - `agent` uses `fix_ci_failure`.\n            - `agent` uses `verify_locally`.\n            - `agent` uses `commit_push`.\n            - repeat `ci`.\n          - branch `actionable_pending`:\n            - `agent` uses `fetch_feedback`.\n            - `agent` chooses one of (observed):\n              - branch `new_high_medium`:\n                - `agent` uses `fix_feedback`.\n                - `agent` uses `verify_locally`.\n                - `agent` uses `commit_push`.\n                - repeat `ci`.\n              - branch `nothing_new`:\n                - repeat `ci`.\n          - branch `human_gate_or_no_checks`:\n            - `agent` uses `report_blocker`.\n          - branch `stuck_or_unclear`:\n            - `agent` uses `escalate_to_user`.\n          - branch `all_passed` (assuming `checks_green`):\n            - `agent` uses `post_ci_feedback_check`.\n            - `agent` chooses one of (external, observed):\n              - branch `new_feedback`:\n                - `agent` uses `fix_feedback`.\n                - `agent` uses `verify_locally`.\n                - `agent` uses `commit_push`.\n                - repeat `ci`.\n              - branch `clean` (assuming `post_ci_feedback_is_clean`):\n                - `agent` uses `report_success`.\n                - `user` chooses one of (observed):\n                  - branch `mark_ready` (assuming `ready_requested`):\n                    - `agent` uses `mark_ready_for_review`.\n                  - branch `skip`: none.\n```"
+  },
+  {
+   "stage": "skill",
+   "kind": "repair",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 2445,
+     "cache_read_input_tokens": 4569,
+     "cache_creation_input_tokens": 6450
+    }
+   ],
+   "reply": "```ce\nSkill `iterate-pr`.\nRoles: `agent`, `user`.\nTool `identify_pr` (owner `agent`): via `bash`; needs `program:gh`, `credential:GitHub`, `egress:github.com`; adds `pr_lookup_done`.\nTool `fetch_feedback` (owner `agent`): via `bash`; needs `program:uv`, `program:gh`, `credential:GitHub`, `egress:github.com`; requires `pr_exists`; adds `feedback_fetched`.\nTool `fix_feedback` (owner `agent`): via `edit`; requires `feedback_fetched`; adds `fix_applied`.\nTool `reply_to_thread` (owner `agent`): via `bash`; needs `program:uv`, `program:gh`, `credential:GitHub`, `egress:github.com`; effect `writes_external`; requires `feedback_fetched`; adds `thread_replied`.\nTool `ask_low_priority` (owner `agent`): via `ask_user`; requires `feedback_fetched`; adds `low_priority_handled`.\nTool `monitor_checks` (owner `agent`): via `monitor_tool`; needs `tool:MonitorTool`, `program:uv`, `program:gh`, `credential:GitHub`, `egress:github.com`; requires `pr_exists`; adds `monitor_started`.\nTool `fetch_checks` (owner `agent`): via `bash`; needs `program:uv`, `program:gh`, `credential:GitHub`, `egress:github.com`; requires `pr_exists`; adds `checks_fetched`.\nTool `read_failure_log` (owner `agent`): via `bash`; needs `program:gh`, `credential:GitHub`, `egress:github.com`; requires `checks_fetched` and `ci_failed`; adds `failure_log_read`.\nTool `fix_ci_failure` (owner `agent`): via `edit`; requires `failure_log_read`; adds `fix_applied`.\nTool `verify_locally` (owner `agent`): via `bash`; requires `fix_applied`; adds `verified_locally`.\nTool `commit_push` (owner `agent`): via `bash`; needs `program:git`, `credential:GitHub`, `egress:github.com`; effect `writes_external`; requires `verified_locally`; adds `changes_pushed`; removes `fix_applied`, `verified_locally`, `failure_log_read`, `ci_passed`.\nTool `post_ci_feedback_check` (owner `agent`): via `bash`; needs `program:uv`, `program:gh`, `credential:GitHub`, `egress:github.com`; requires `checks_fetched` and `checks_green`; adds `ci_passed`, `feedback_fetched`.\nTool `report_success` (owner `agent`): via `reply`; requires `ci_passed` and `post_ci_feedback_is_clean`; adds `feedback_clean`.\nTool `mark_ready_for_review` (owner `agent`): via `bash`; needs `program:gh`, `credential:GitHub`, `egress:github.com`; effect `writes_external`; requires `ci_passed` and `ready_requested`; adds `marked_ready`.\nTool `report_blocker` (owner `agent`): via `reply`; requires `pr_lookup_done`; adds `blocker_reported`.\nTool `escalate_to_user` (owner `agent`): via `ask_user`; requires `checks_fetched`; adds `blocker_reported`.\nInitially true: none.\nGoal: all of (`ci_passed`, `feedback_clean`, `low_priority_handled`) or `blocker_reported`.\nProtocol:\n  - `agent` uses `identify_pr`.\n  - `agent` chooses one of (external, observed):\n    - branch `no_pr`:\n      - `agent` uses `report_blocker`.\n    - branch `pr_found` (assuming `pr_exists`):\n      - `agent` uses `fetch_feedback`.\n      - `agent` chooses one of (observed):\n        - branch `high_medium_feedback`:\n          - `agent` uses `fix_feedback`.\n          - `agent` uses `verify_locally`.\n          - `agent` uses `commit_push`.\n        - branch `bot_false_positive`:\n          - `agent` uses `reply_to_thread`.\n        - branch `skip`: none.\n      - `agent` uses `ask_low_priority`.\n      - `user` chooses one of (observed):\n        - branch `address_some`:\n          - `agent` uses `fix_feedback`.\n          - `agent` uses `verify_locally`.\n          - `agent` uses `commit_push`.\n        - branch `address_none`: none.\n      - `agent` chooses one of (observed):\n        - branch `use_monitor`:\n          - `agent` uses `monitor_checks`.\n        - branch `skip`: none.\n      - loop `ci`:\n        - `agent` uses `fetch_checks`.\n        - `agent` chooses one of (external, observed):\n          - branch `failures` (assuming `ci_failed`):\n            - `agent` uses `read_failure_log`.\n            - `agent` uses `fix_ci_failure`.\n            - `agent` uses `verify_locally`.\n            - `agent` uses `commit_push`.\n            - repeat `ci`.\n          - branch `actionable_pending`:\n            - `agent` uses `fetch_feedback`.\n            - `agent` chooses one of (observed):\n              - branch `new_high_medium`:\n                - `agent` uses `fix_feedback`.\n                - `agent` uses `verify_locally`.\n                - `agent` uses `commit_push`.\n                - repeat `ci`.\n              - branch `nothing_new`:\n                - repeat `ci`.\n          - branch `human_gate_or_no_checks`:\n            - `agent` uses `report_blocker`.\n          - branch `stuck_or_unclear`:\n            - `agent` uses `escalate_to_user`.\n          - branch `all_passed` (assuming `checks_green`):\n            - `agent` uses `post_ci_feedback_check`.\n            - `agent` chooses one of (external, observed):\n              - branch `new_feedback`:\n                - `agent` uses `fix_feedback`.\n                - `agent` uses `verify_locally`.\n                - `agent` uses `commit_push`.\n                - repeat `ci`.\n              - branch `clean` (assuming `post_ci_feedback_is_clean`):\n                - `agent` uses `report_success`.\n                - `user` chooses one of (observed):\n                  - branch `mark_ready` (assuming `ready_requested`):\n                    - `agent` uses `mark_ready_for_review`.\n                  - branch `skip`: none.\n```"
+  }
+ ],
+ "blocked": {
+  "identify_pr": [
+   "credential:GitHub"
+  ],
+  "fetch_feedback": [
+   "credential:GitHub"
+  ],
+  "reply_to_thread": [
+   "credential:GitHub",
+   "policy:writes_external"
+  ],
+  "fetch_checks": [
+   "credential:GitHub"
+  ],
+  "read_failure_log": [
+   "credential:GitHub"
+  ],
+  "commit_push": [
+   "credential:GitHub",
+   "policy:writes_external"
+  ],
+  "post_ci_feedback_check": [
+   "credential:GitHub"
+  ],
+  "mark_ready_for_review": [
+   "credential:GitHub",
+   "policy:writes_external"
+  ]
+ },
+ "typed_needs": {
+  "program:gh": [
+   "installable",
+   "software: installable; route route_apt"
+  ],
+  "credential:GitHub": [
+   "unavailable",
+   "lacks: accounts, logins, API keys or credentials for any external service (cloud providers, SaaS products, GitHub or GitLab write access, package or model hubs, app stores, email delivery, payment)"
+  ],
+  "egress:github.com": [
+   "unknown",
+   "no egress_allow or egress_deny entry matches"
+  ],
+  "program:uv": [
+   "installable",
+   "software: installable; route route_pip"
+  ],
+  "tool:MonitorTool": [
+   "unavailable",
+   "lacks: connectors or integrations other than the tools listed"
+  ],
+  "program:git": [
+   "installable",
+   "software: installable; route route_apt"
+  ]
+ }
+}
