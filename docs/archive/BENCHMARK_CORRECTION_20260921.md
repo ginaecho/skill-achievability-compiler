@@ -1,8 +1,19 @@
 # Corrected SkillC benchmark and refutation accuracy
 
+[Documentation index](../README.md)
+
 Date: 2026-09-21. This report separates compiler correctness, simulated
 runtime costs, and the question "does an IMPOSSIBLE verdict mean the goal
 really cannot be achieved?"
+
+## Contents
+
+- [Confirmed defects and repairs](#confirmed-defects-and-repairs)
+- [Ground truth: failure is not impossibility](#ground-truth-failure-is-not-impossibility)
+- [Precision, recall, and false positives](#precision-recall-and-false-positives)
+- [Corrected with/without comparison](#corrected-withwithout-comparison)
+- [Effect on previous results](#effect-on-previous-results)
+- [Reproduce](#reproduce)
 
 ## Confirmed defects and repairs
 

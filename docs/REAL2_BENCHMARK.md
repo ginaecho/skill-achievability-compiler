@@ -1,5 +1,7 @@
 # Real-use round 2: 300 new skills, blind execution, three repeats
 
+[Documentation index](README.md)
+
 Completed 2026-11-06 on `gc/paper-revision`.
 
 **Result:** skillc catches more blocked skills than a direct model verdict, but
@@ -7,6 +9,17 @@ wrongly refutes more working skills and agrees less across repeats. C1 and C4
 pass; C2 and C3 fail. The final 27 repeat-3 repairs use a user-approved successor
 model and a different harness. These are mixed-model results, not a clean
 single-model replication.
+
+## Contents
+
+- [Evidence and reproduction](#evidence-and-reproduction)
+- [Method and continuation](#method-and-continuation)
+- [Ground truth: every case retained](#ground-truth-every-case-retained)
+- [Accuracy and errors](#accuracy-and-errors)
+- [Sensitivity analyses](#sensitivity-analyses)
+- [Runtime and repository slices](#runtime-and-repository-slices)
+- [Tokens and time](#tokens-and-time)
+- [Interpretation and limits](#interpretation-and-limits)
 
 ## Evidence and reproduction
 

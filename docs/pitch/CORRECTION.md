@@ -1,7 +1,14 @@
 # Correction note for the pitch documents
 
+[Documentation index](../README.md)
+
 Date: 2026-11-30. The pitch files in this folder were not edited. This note lists the token-saving
 claims found in them and what is now known.
+
+## Contents
+
+- [Measured net result](#measured-net-result)
+- [Claims found](#claims-found)
 
 ## Measured net result
 

@@ -1,8 +1,22 @@
 # Interaction awareness: benchmark report (2026-10-13)
 
+[Documentation index](README.md)
+
 Plan and fairness rules: [`INTERACTION_BENCHMARK_PLAN.md`](INTERACTION_BENCHMARK_PLAN.md) (frozen
 before any result; Amendments A and B recorded when held-out sets were consumed). This report
 states what was built, how it was measured, and what came out, including the failures.
+
+## Contents
+
+- [1. Question and answer in one paragraph](#1-question-and-answer-in-one-paragraph)
+- [2. What was built](#2-what-was-built)
+- [3. Data](#3-data)
+- [4. Results](#4-results)
+- [5. Round 3 in detail](#5-round-3-in-detail)
+- [6. Why the blind sets are hard, and what that means](#6-why-the-blind-sets-are-hard-and-what-that-means)
+- [7. Compaction (the other question asked)](#7-compaction-the-other-question-asked)
+- [8. Reproduce](#8-reproduce)
+- [9. Limitations (beyond §6)](#9-limitations-beyond-6)
 
 ## 1. Question and answer in one paragraph
 

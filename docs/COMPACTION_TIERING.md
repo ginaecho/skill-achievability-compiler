@@ -1,5 +1,7 @@
 # Tiered compaction: deterministic first, LLM only when needed
 
+[Documentation index](README.md)
+
 Question: if SkillC runs the rule-based front-end first and calls the LLM only on some inputs,
 how much accuracy does it lose, and how many LLM calls and tokens does it save?
 
@@ -21,6 +23,15 @@ calls, never add one. A `scan` row says which tier decided in `front_end`: `dete
 `deterministic-reader` or `llm`. The numbers on this page were computed before the reader
 existed and do not include it. Its own numbers on set3 are in
 `docs/COMPACTION_RELIABILITY.md`.
+
+## Contents
+
+- [Method](#method)
+- [Sanity check: the two pure modes against the report](#sanity-check-the-two-pure-modes-against-the-report)
+- [Labelled topics (396 inputs, 345 labelled)](#labelled-topics-396-inputs-345-labelled)
+- [Real public files (429 files, home environment)](#real-public-files-429-files-home-environment)
+- [Disagreement analysis](#disagreement-analysis)
+- [Conclusions](#conclusions)
 
 ## Method
 

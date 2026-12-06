@@ -1,5 +1,7 @@
 # Token-economics benchmark: primary-source research and design
 
+[Documentation index](../README.md)
+
 Research-only design study. First draft 2026-08-27; **revised 2026-08-27 after two independent
 adversarial reviews** whose corrections are incorporated throughout (see §16 for the change log).
 
@@ -30,6 +32,26 @@ Every statement is tagged:
 > achievement). The benchmark measures the compiler; it never enters its trusted path.
 
 ---
+
+## Contents
+
+- [1. What the artifact measures today](#1-what-the-artifact-measures-today)
+- [2. Exact token-accounting fields](#2-exact-token-accounting-fields)
+- [3. Tokenizer-vs-billed usage caveats](#3-tokenizer-vs-billed-usage-caveats)
+- [4. Platform-side accounting (reconciliation channel, not primary measurement)](#4-platform-side-accounting-reconciliation-channel-not-primary-measurement)
+- [5. Cost model and break-even](#5-cost-model-and-break-even)
+- [6. Arm B, defined: restricted avoidable cost under an enforced cap](#6-arm-b-defined-restricted-avoidable-cost-under-an-enforced-cap)
+- [7. Experimental units, blocking, and inference](#7-experimental-units-blocking-and-inference)
+- [8. Dataset strata — pre-treatment only as primary](#8-dataset-strata--pre-treatment-only-as-primary)
+- [9. Quality and non-inferiority gates](#9-quality-and-non-inferiority-gates)
+- [10. OFFLINE PRE-BENCHMARK ESTIMATE (tokenizer only — not billed usage)](#10-offline-pre-benchmark-estimate-tokenizer-only--not-billed-usage)
+- [11. Threats to validity](#11-threats-to-validity)
+- [12. Endpoint assignment and pre-registered configuration](#12-endpoint-assignment-and-pre-registered-configuration)
+- [13. Telemetry conventions, and a rejected dependency](#13-telemetry-conventions-and-a-rejected-dependency)
+- [14. Instrumentation this repository would need](#14-instrumentation-this-repository-would-need)
+- [15. Unknowns a pilot must settle before any headline number](#15-unknowns-a-pilot-must-settle-before-any-headline-number)
+- [16. Change log against the first draft (2026-08-27)](#16-change-log-against-the-first-draft-2026-08-27)
+- [17. Primary sources](#17-primary-sources)
 
 ## 1. What the artifact measures today
 

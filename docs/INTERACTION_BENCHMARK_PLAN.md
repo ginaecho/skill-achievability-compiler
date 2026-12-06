@@ -1,7 +1,22 @@
 # Interaction awareness: experiment plan (frozen 2026-10-13)
 
+[Documentation index](README.md)
+
 This plan is written before the results exist. It fixes what is measured, on what, and
 what counts as success, so that the numbers reported afterwards cannot be shaped by them.
+
+## Contents
+
+- [1. Question](#1-question)
+- [2. Systems under test](#2-systems-under-test)
+- [3. Data](#3-data)
+- [4. Metrics](#4-metrics)
+- [5. Procedure](#5-procedure)
+- [6. Success criteria (set before running)](#6-success-criteria-set-before-running)
+- [7. Threats to validity, and what is done about them](#7-threats-to-validity-and-what-is-done-about-them)
+- [8. Compaction (separate question, same discipline)](#8-compaction-separate-question-same-discipline)
+- [Amendment A (2026-10-13, after scoring guard v1)](#amendment-a-2026-10-13-after-scoring-guard-v1)
+- [Amendment B (2026-10-13, after scoring guard v2 on HELD-OUT-2)](#amendment-b-2026-10-13-after-scoring-guard-v2-on-held-out-2)
 
 ## 1. Question
 

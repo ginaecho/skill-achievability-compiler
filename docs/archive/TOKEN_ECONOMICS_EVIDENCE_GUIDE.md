@@ -1,5 +1,7 @@
 # Understanding SkillC token-economics measurements
 
+[Documentation index](../README.md)
+
 SkillC token economics compare two paths for a skill that cannot complete in
 the available runtime:
 
@@ -11,6 +13,18 @@ the available runtime:
 The compaction call and the agent execution call are separate API calls. A real
 agent run does not imply that a real compaction call was also made for the same
 skill.
+
+## Contents
+
+- [API calls, subagents, and estimates](#api-calls-subagents-and-estimates)
+- [What an invocation means](#what-an-invocation-means)
+- [Why test one invocation and repeated invocations](#why-test-one-invocation-and-repeated-invocations)
+- [September five-skill benchmark](#september-five-skill-benchmark)
+- [Larger 134-run experiment](#larger-134-run-experiment)
+- [Compaction cost for the larger failure set](#compaction-cost-for-the-larger-failure-set)
+- [Fully measured PDF and XLSX comparison](#fully-measured-pdf-and-xlsx-comparison)
+- [Which comparison to report](#which-comparison-to-report)
+- [Evidence locations](#evidence-locations)
 
 ## API calls, subagents, and estimates
 

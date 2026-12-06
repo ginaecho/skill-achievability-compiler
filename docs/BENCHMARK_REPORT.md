@@ -1,6 +1,17 @@
 # SkillC benchmark report (2026-10-05)
 
+[Documentation index](README.md)
+
 This report explains, in plain English, what we tested SkillC on and how well it did.
+
+## Contents
+
+- [What SkillC answers](#what-skillc-answers)
+- [Two ways to read the text ("compaction")](#two-ways-to-read-the-text-compaction)
+- [Test set 1: labelled topics (we know the right answer)](#test-set-1-labelled-topics-we-know-the-right-answer)
+- [Test set 2: real files from public repositories](#test-set-2-real-files-from-public-repositories)
+- [Honest caveats](#honest-caveats)
+- [How to reproduce](#how-to-reproduce)
 
 ## What SkillC answers
 

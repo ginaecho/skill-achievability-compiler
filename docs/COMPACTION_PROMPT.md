@@ -1,5 +1,7 @@
 # LLM Compaction: natural-language skill → formal achievability pack
 
+[Documentation index](README.md)
+
 This is the **untrusted** front-end of the pipeline. An LLM reads a
 natural-language skill / agent markdown and *compacts* it into a formal
 **pack**: capabilities with preconditions and effects, a goal-marked global
@@ -10,6 +12,14 @@ false IMPOSSIBLE about the pack it actually emitted.
 
 The compaction is exactly the "abstract away the prose into packs of
 precondition / effect / deduction, then see if the goal is reachable" step.
+
+## Contents
+
+- [Trust boundary](#trust-boundary)
+- [Pack schema](#pack-schema)
+- [Prompt source of truth](#prompt-source-of-truth)
+- [What compaction costs](#what-compaction-costs)
+- [Live vs. reference compaction](#live-vs-reference-compaction)
 
 ## Trust boundary
 

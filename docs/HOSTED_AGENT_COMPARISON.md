@@ -1,5 +1,7 @@
 # The same hosted agent, with and without skillc: a controlled comparison
 
+[Documentation index](README.md)
+
 **Status:** running, 2026-10-07. The agent is the Quarterly Finance Report
 hosted agent in `examples/hosted-agent-finance`, built with Microsoft Agent
 Framework and deployed to Foundry (`finance-report-agent`). Both arms are the
@@ -7,6 +9,14 @@ same code, the same skills, the same model (`gpt-5.4`), the same six
 prompts, each prompt repeated three times in a fresh conversation. The only
 difference is whether skillc is attached. Results go into section 5 as they
 arrive; the design is fixed before the results.
+
+## Contents
+
+- [1. The two arms](#1-the-two-arms)
+- [2. Scenarios and what each arm is expected to do](#2-scenarios-and-what-each-arm-is-expected-to-do)
+- [3. What is measured, per run](#3-what-is-measured-per-run)
+- [4. What this comparison cannot show, and does not claim](#4-what-this-comparison-cannot-show-and-does-not-claim)
+- [5. Results (2026-10-08)](#5-results-2026-10-08)
 
 ## 1. The two arms
 

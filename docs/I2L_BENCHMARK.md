@@ -1,5 +1,7 @@
 # I2L: benchmarking compaction from intent to logical block
 
+[Documentation index](README.md)
+
 > **Data:** the experiment data this document cites (`runs/`, `benchmark/`) is kept on the
 > branch [`gc/data_train_test`](https://github.com/ginaecho/skill-achievability-compiler/tree/gc/data_train_test),
 > not on `main`. Check out that branch to reproduce the numbers or run the experiment scripts.
@@ -9,6 +11,14 @@
 - **Data:** `runs/20260928_i2l/`.
 - **Scoring:** `python scripts/i2l.py blocks && python scripts/i2l.py score` writes
   `metrics.json`.
+
+## Contents
+
+- [Question](#question)
+- [Arms (200 skill–runtime pairs: held-out 40, fresh 40, gr 120)](#arms-200-skillruntime-pairs-held-out-40-fresh-40-gr-120)
+- [Results](#results)
+- [What this says](#what-this-says)
+- [Caveats](#caveats)
 
 ## Question
 

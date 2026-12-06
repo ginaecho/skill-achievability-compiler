@@ -1,8 +1,20 @@
 # skillc inside a Foundry hosted agent: implementation plan
 
+[Documentation index](README.md)
+
 **Status:** plan (branch `gc/hosted_agent`), 2026-10-07. Companion to
 `docs/HOSTED_AGENT.md`, which holds the investigation; this document holds
 the decisions and the work, in order, with what "done" means for each step.
+
+## Contents
+
+- [0. Decision: no fork of Agent Framework](#0-decision-no-fork-of-agent-framework)
+- [1. Target architecture](#1-target-architecture)
+- [2. Work packages](#2-work-packages)
+- [3. Packaging and deployment rules](#3-packaging-and-deployment-rules)
+- [4. Risks and mitigations](#4-risks-and-mitigations)
+- [5. Schedule: agent-executed, in sessions](#5-schedule-agent-executed-in-sessions)
+- [6. Governance](#6-governance)
 
 ## 0. Decision: no fork of Agent Framework
 

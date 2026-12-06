@@ -1,6 +1,25 @@
 # Source Research and Final Selection for Ten Agent 365 Cases
 
+[Documentation index](../README.md)
+
 Research date / retrieval date for all sources below: **2026-10-13**.
+
+## Contents
+
+- [Final selection correction](#final-selection-correction)
+- [Purpose and method](#purpose-and-method)
+- [1. KPMG — global Agent 365 + Copilot deployment (professional services governance)](#1-kpmg--global-agent-365--copilot-deployment-professional-services-governance)
+- [2. Integra LifeSciences — excluded candidate (insufficient concrete workflow detail)](#2-integra-lifesciences--excluded-candidate-insufficient-concrete-workflow-detail)
+- [3. Zendesk AI teammate — Agent 365 integration for customer support (service)](#3-zendesk-ai-teammate--agent-365-integration-for-customer-support-service)
+- [4. Rox — Agent 365 integration for sales revenue intelligence (sales)](#4-rox--agent-365-integration-for-sales-revenue-intelligence-sales)
+- [5. Gloat — Agent 365 integration for internal talent mobility (HR)](#5-gloat--agent-365-integration-for-internal-talent-mobility-hr)
+- [6. Kasisto (KAI platform) — Agent 365 agent factory for regulated banking/financial-services workflows (finance)](#6-kasisto-kai-platform--agent-365-agent-factory-for-regulated-bankingfinancial-services-workflows-finance)
+- [7. Egnyte — Agent 365 integration for content governance (legal / compliance)](#7-egnyte--agent-365-integration-for-content-governance-legal--compliance)
+- [8. Celonis — Agent 365 process intelligence in an insurance claims operation (IT ops / claims)](#8-celonis--agent-365-process-intelligence-in-an-insurance-claims-operation-it-ops--claims)
+- [9. Sophos — Agent 365 integration for security alert triage (IT ops / security)](#9-sophos--agent-365-integration-for-security-alert-triage-it-ops--security)
+- [10. Microsoft Copilot Cowork — excluded candidate (replaced with directly linked Adobe case)](#10-microsoft-copilot-cowork--excluded-candidate-replaced-with-directly-linked-adobe-case)
+- [Original candidate mapping (superseded by the final selection above)](#original-candidate-mapping-superseded-by-the-final-selection-above)
+- [Gaps and follow-up](#gaps-and-follow-up)
 
 ## Final selection correction
 

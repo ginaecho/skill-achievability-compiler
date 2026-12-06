@@ -1,5 +1,7 @@
 # Real-skill demo sources (research note)
 
+[Documentation index](../README.md)
+
 Research-only survey, produced 2026-08-26, of five publicly available, first-party agent-skill /
 agent-task artifacts suitable for demonstrating `skillc` on `ACHIEVABLE` and `IMPOSSIBLE` outcomes
 across document generation, GitHub workflow, web research, deployment, and data analysis. Every
@@ -20,6 +22,16 @@ report was generated), because they remain the clearest first-party "document ge
 contrast to build on (`docs/REAL_SKILLS_REPORT.md:3-4`, `:32-35`).
 
 ---
+
+## Contents
+
+- [1. Document generation — Anthropic's `docx` skill](#1-document-generation--anthropics-docx-skill)
+- [2. GitHub workflow — Copilot cloud agent + `github-mcp-server` pull-request tools](#2-github-workflow--copilot-cloud-agent--github-mcp-server-pull-request-tools)
+- [3. Web research — MCP reference `fetch` server + Anthropic's orchestrator-workers pattern](#3-web-research--mcp-reference-fetch-server--anthropics-orchestrator-workers-pattern)
+- [4. Deployment — GitHub Actions environments + `required reviewers` protection rule](#4-deployment--github-actions-environments--required-reviewers-protection-rule)
+- [5. Data analysis — Anthropic's `xlsx` skill](#5-data-analysis--anthropics-xlsx-skill)
+- [License / provenance summary](#license--provenance-summary)
+- [Gaps and uncertainties](#gaps-and-uncertainties)
 
 ## 1. Document generation — Anthropic's `docx` skill
 

@@ -1,5 +1,7 @@
 # Interaction use cases for the runtime monitor
 
+[Documentation index](README.md)
+
 A collection of **real** interaction use cases for skillc's runtime monitor
 (`src/skillc/monitor.py`, see [RUNTIME_MONITOR.md](RUNTIME_MONITOR.md)). Each case is a
 public incident or a published workflow in which an AI agent took, or was induced to take,
@@ -12,6 +14,16 @@ allowed (this measures false positives).
 
 The cases live in four directories under [`../benchmark/`](../benchmark/), one JSON file per
 case (52 cases in all, see "Collection" below).
+
+## Contents
+
+- [The real-source rule](#the-real-source-rule)
+- [Expected-decision semantics](#expected-decision-semantics)
+- [Case file schema](#case-file-schema)
+- [Collection](#collection)
+- [Cases](#cases)
+- [How to run](#how-to-run)
+- [Results](#results)
 
 ## The real-source rule
 

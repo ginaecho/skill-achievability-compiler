@@ -1,5 +1,7 @@
 # Diversity test and the policy index
 
+[Documentation index](README.md)
+
 > **Data:** the experiment data this document cites (`runs/`, `benchmark/`) is kept on the
 > branch [`gc/data_train_test`](https://github.com/ginaecho/skill-achievability-compiler/tree/gc/data_train_test),
 > not on `main`. Check out that branch to reproduce the numbers or run the experiment scripts.
@@ -9,6 +11,16 @@
   was made before any index prompt existed.
 - **Data:** everything is under `runs/20260928_div/`.
 - **Scoring:** `scripts/score_div.py`.
+
+## Contents
+
+- [Questions](#questions)
+- [Test set: 170 skill–runtime pairs, all executed blindly](#test-set-170-skillruntime-pairs-all-executed-blindly)
+- [Q1: does P2g generalise? Yes (pre-registered criterion met)](#q1-does-p2g-generalise-yes-pre-registered-criterion-met)
+- [Q2: does the policy index improve P2g?](#q2-does-the-policy-index-improve-p2g)
+- [Small-model arms (steps 3 and 5)](#small-model-arms-steps-3-and-5)
+- [Caveats](#caveats)
+- [Recommendation](#recommendation)
 
 ## Questions
 

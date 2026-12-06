@@ -1,5 +1,7 @@
 # Environment topology and reach
 
+[Documentation index](README.md)
+
 `skillc check` asks whether a *skill* is achievable in a declared capability
 profile. `skillc reach` asks the question an operator actually has:
 
@@ -20,6 +22,19 @@ It works in three parts:
 3. **The operation catalogue** (`skillc.ops/1`). This is provider data: for each
    operation, the conditions it requires and adds, the permission it needs and
    where, the resource type it creates, and optionally an MCP route.
+
+## Contents
+
+- [Commands](#commands)
+- [The agent's own runtime: what can a SKILL.md or agent.md achieve here?](#the-agents-own-runtime-what-can-a-skillmd-or-agentmd-achieve-here)
+- [What is decided, and how](#what-is-decided-and-how)
+- [What is assumed, never refuted](#what-is-assumed-never-refuted)
+- [Safety of the probe](#safety-of-the-probe)
+- [Formats](#formats)
+- [Declared environment from an azd project](#declared-environment-from-an-azd-project)
+- [Deploy gate](#deploy-gate)
+- [Observed environment of a deployed hosted agent](#observed-environment-of-a-deployed-hosted-agent)
+- [Limits](#limits)
 
 ## Commands
 

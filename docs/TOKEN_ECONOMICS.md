@@ -1,5 +1,20 @@
 # Token economics: what the check costs, and what it saves
 
+[Documentation index](README.md)
+
+## Contents
+
+- [Measured net result (read this first)](#measured-net-result-read-this-first)
+- [1. Measured](#1-measured)
+- [2. Where the tokens go](#2-where-the-tokens-go)
+- [3. Why a doomed run is expensive: the quadratic term](#3-why-a-doomed-run-is-expensive-the-quadratic-term)
+- [4. What each refutation reason prevents](#4-what-each-refutation-reason-prevents)
+- [5. Break-even](#5-break-even)
+- [6. What it costs when the skill is fine](#6-what-it-costs-when-the-skill-is-fine)
+- [7. Corpus results](#7-corpus-results)
+- [8. What is measured and what is modelled](#8-what-is-measured-and-what-is-modelled)
+- [9. The proof's amortization](#9-the-proofs-amortization)
+
 ## Measured net result (read this first)
 
 The best measurement in this repository is a 400-trial study (20 public-skill tasks, 6 unreachable and 14 reachable, 4 models, 5 repeats, every execution really run). The numbers are in

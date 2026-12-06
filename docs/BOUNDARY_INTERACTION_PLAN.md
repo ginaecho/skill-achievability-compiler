@@ -1,8 +1,23 @@
 # Boundary and interaction benchmark: pre-registration
 
+[Documentation index](README.md)
+
 Written on 2026-11-30, before any model call on this benchmark.
 Script: `scripts/bi_benchmark.py`. Data: `benchmark/boundary_interaction/`.
 Build: `python scripts/bi_benchmark.py build --seed 20261130`.
+
+## Contents
+
+- [1. Purpose](#1-purpose)
+- [2. Material](#2-material)
+- [3. Families and label rules](#3-families-and-label-rules)
+- [4. Why the labels do not depend on the compactor](#4-why-the-labels-do-not-depend-on-the-compactor)
+- [5. Arms, model, samples](#5-arms-model-samples)
+- [6. Metrics](#6-metrics)
+- [7. Pass bars](#7-pass-bars)
+- [8. Number of calls](#8-number-of-calls)
+- [9. Threats to validity](#9-threats-to-validity)
+- [Amendment 1 (2026-11-30, before any scored result)](#amendment-1-2026-11-30-before-any-scored-result)
 
 ## 1. Purpose
 

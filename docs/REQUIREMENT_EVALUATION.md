@@ -1,11 +1,20 @@
 # Requirement evaluation against a runtime manifest (Rdet)
 
+[Documentation index](README.md)
+
 `skillc.env.manifest` decides, from a runtime manifest alone, whether each requirement of a
 document is available. It is the deterministic arm **Rdet** of Addendum C (fix F-g) in
 `runs/20261015_review_response/PLAN.md`. It uses no model, no network and no subprocess.
 
 `refute_text(text, "claude-code-cloud")` returns an `Evaluation` (`verdict`, `blocking`,
 `witness`, `to_dict()`); `evaluate(intent, facts)` does the same for an intent.
+
+## Contents
+
+- [What it reads](#what-it-reads)
+- [Decision rules](#decision-rules)
+- [Additive manifest fields](#additive-manifest-fields)
+- [Unknown by design](#unknown-by-design)
 
 ## What it reads
 
