@@ -1,5 +1,7 @@
 # Testing a tool-policy library with P2g
 
+[Documentation index](README.md)
+
 > **Data:** the experiment data this document cites (`runs/`, `benchmark/`) is kept on the
 > branch [`gc/data_train_test`](https://github.com/ginaecho/skill-achievability-compiler/tree/gc/data_train_test),
 > not on `main`. Check out that branch to reproduce the numbers or run the experiment scripts.
@@ -22,6 +24,13 @@ The library was seeded from execution reports of this sandbox.
 
 Two designs were tested, each against a plan committed before any test skill
 was compacted or executed.
+
+## Contents
+
+- [Test 1: library in the prompt (TPL v0)](#test-1-library-in-the-prompt-tpl-v0)
+- [Test 2: library as a deterministic veto on P2g (v1)](#test-2-library-as-a-deterministic-veto-on-p2g-v1)
+- [Conclusion](#conclusion)
+- [Follow-up: an index to look up instead of a library that decides](#follow-up-an-index-to-look-up-instead-of-a-library-that-decides)
 
 ## Test 1: library in the prompt (TPL v0)
 

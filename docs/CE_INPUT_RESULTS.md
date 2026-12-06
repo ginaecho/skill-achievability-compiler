@@ -1,7 +1,20 @@
 # Controlled-English input experiment: results
 
+[Documentation index](README.md)
+
 Run finished 2026-12-02. Plan (written before the run): `docs/CE_INPUT_PLAN.md`.
 Raw report: `runs/20261130_ce_input/REPORT.md`. Script: `scripts/ce_input.py`.
+
+## Contents
+
+- [The question](#the-question)
+- [The answer](#the-answer)
+- [How to read the numbers](#how-to-read-the-numbers)
+- [Results](#results)
+- [The tests](#the-tests)
+- [Other findings](#other-findings)
+- [Cost](#cost)
+- [Limits](#limits)
 
 ## The question
 

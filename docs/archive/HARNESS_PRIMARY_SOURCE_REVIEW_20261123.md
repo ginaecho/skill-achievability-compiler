@@ -1,10 +1,22 @@
 # Harness introduction: primary-source review
 
+[Documentation index](../README.md)
+
 Review date: 2026-11-23. Scope: the six references introduced with the
 harness-framed introduction in `paper\skillachievability.tex`.
 The earlier quantitative introduction paragraph is commented out and is not
 part of the rendered paper. Its values must not be restored without the
 qualifications below. No experimental measurements come from this review.
+
+## Contents
+
+- [Survey (`harnesssurvey`)](#survey-harnesssurvey)
+- [HarnessFix (`harnessfix`)](#harnessfix-harnessfix)
+- [Agent Skills (`agentskills`)](#agent-skills-agentskills)
+- [ADAS (`adas`)](#adas-adas)
+- [AFlow (`aflow`)](#aflow-aflow)
+- [Multi-agent failures (`cemri`)](#multi-agent-failures-cemri)
+- [Integration boundary](#integration-boundary)
 
 ## Survey (`harnesssurvey`)
 

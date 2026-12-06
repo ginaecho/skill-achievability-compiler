@@ -1,5 +1,7 @@
 # SkillC vs. TypeSafe AI: A Complete Comparison
 
+[Documentation index](../README.md)
+
 **Assessment date:** 2026-09-21.
 **Conclusion:** TypeSafe AI's Jev is an adjacent product and a potential
 complement to SkillC, not a direct substitute for its static achievability
@@ -13,6 +15,18 @@ documentation at commit `47ebb3b`, especially the [README](../../README.md),
 Uncommitted compiler experiments are not evidence of established features.
 Product descriptions are distinguished below from vendor performance claims
 and proposed integrations.
+
+## Contents
+
+- [1. Executive assessment](#1-executive-assessment)
+- [2. What TypeSafe AI actually provides](#2-what-typesafe-ai-actually-provides)
+- [3. What SkillC actually establishes](#3-what-skillc-actually-establishes)
+- [4. Side-by-side comparison](#4-side-by-side-comparison)
+- [5. Applying the distinction to a Bosch-style backend failure](#5-applying-the-distinction-to-a-bosch-style-backend-failure)
+- [6. Proposed integration](#6-proposed-integration)
+- [7. Competition and positioning](#7-competition-and-positioning)
+- [8. Evidence limits and corrections](#8-evidence-limits-and-corrections)
+- [Sources](#sources)
 
 ## 1. Executive assessment
 

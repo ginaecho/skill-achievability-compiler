@@ -1,6 +1,20 @@
 # Compaction precision: deterministic versus LLM
 
+[Documentation index](../README.md)
+
 Date: 2026-09-21. Positive class throughout this report: **IMPOSSIBLE**.
+
+## Contents
+
+- [Main conclusion](#main-conclusion)
+- [Dataset and what "real" means here](#dataset-and-what-real-means-here)
+- [Fairness and independent labels](#fairness-and-independent-labels)
+- [Baseline: six paired configurations](#baseline-six-paired-configurations)
+- [Fresh follow-up with the clarified LLM prompt](#fresh-follow-up-with-the-clarified-llm-prompt)
+- [Implemented improvements](#implemented-improvements)
+- [Replay of the previous five-source benchmark](#replay-of-the-previous-five-source-benchmark)
+- [Accounting, provenance and reproduction](#accounting-provenance-and-reproduction)
+- [Deployment recommendation and remaining work](#deployment-recommendation-and-remaining-work)
 
 ## Main conclusion
 

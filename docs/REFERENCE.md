@@ -1,7 +1,27 @@
 # skillc reference
 
+[Documentation index](README.md)
+
 The detailed guide that used to be the README: every integration, the checker's judgments and the full
 results. Start with the [README](../README.md) for the short version.
+
+## Contents
+
+- [Where skillc runs today](#where-skillc-runs-today)
+- [Quick start](#quick-start)
+- [skillc in Microsoft Agent 365](#skillc-in-microsoft-agent-365)
+- [skillc in Microsoft Scout](#skillc-in-microsoft-scout)
+- [Runtime monitor in coding agents](#runtime-monitor-in-coding-agents)
+- [Controlled English (CE)](#controlled-english-ce)
+- [What can I achieve in *my* environment? (`skillc reach`)](#what-can-i-achieve-in-my-environment-skillc-reach)
+- [Graphs and ontologies: what can be established from this data? (`skillc twin`)](#graphs-and-ontologies-what-can-be-established-from-this-data-skillc-twin)
+- [Protocol checks versus goal-only checks](#protocol-checks-versus-goal-only-checks)
+- [What the checker decides](#what-the-checker-decides)
+- [More than tool checking: stop impossible agent coordination](#more-than-tool-checking-stop-impossible-agent-coordination)
+- [Results](#results)
+- [What checking costs (`skillc cost`)](#what-checking-costs-skillc-cost)
+- [Honest limitations](#honest-limitations)
+- [Development and resources](#development-and-resources)
 
 ## Where skillc runs today
 

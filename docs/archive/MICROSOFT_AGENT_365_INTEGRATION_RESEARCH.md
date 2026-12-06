@@ -1,5 +1,7 @@
 # Microsoft Agent 365 Integration Research
 
+[Documentation index](../README.md)
+
 Research date: **2026-10-13**
 
 Scope: Understand what Microsoft Agent 365 is, how it relates to Microsoft 365 Agents SDK,
@@ -14,6 +16,15 @@ pages from links surfaced but not independently verified. Availability and licen
 statements should be checked for the target tenant before implementation.
 
 ---
+
+## Contents
+
+- [1. Verified facts (Microsoft primary sources)](#1-verified-facts-microsoft-primary-sources)
+- [2. Verified SkillC implementation and integration gaps](#2-verified-skillc-implementation-and-integration-gaps)
+- [3. Proposed applications (labeled PROPOSAL — not implemented, not endorsed as sufficient)](#3-proposed-applications-labeled-proposal--not-implemented-not-endorsed-as-sufficient)
+- [4. Phased recommendation (PROPOSAL, non-binding)](#4-phased-recommendation-proposal-non-binding)
+- [5. Uncertainties and open questions](#5-uncertainties-and-open-questions)
+- [6. Source list (all fetched or search-surfaced in this research pass, 2026-10-13)](#6-source-list-all-fetched-or-search-surfaced-in-this-research-pass-2026-10-13)
 
 ## 1. Verified facts (Microsoft primary sources)
 

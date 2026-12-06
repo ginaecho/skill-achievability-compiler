@@ -1,5 +1,7 @@
 # Token-economics A/Y/D/V pilot results
 
+[Documentation index](../README.md)
+
 Run: `runs/20260827_113833Z_token_economics_pilot`
 
 Date: 2026-08-27. Model deployment: `gpt-5.4`; resolved model:
@@ -12,6 +14,14 @@ It measures provider-reported token usage on the repository's 15 labelled corpus
 cases. The raw one-row-per-call ledger, complete provider `usage` objects,
 request hashes, response classifications, and latency are preserved under the
 run directory.
+
+## Contents
+
+- [Definitions used](#definitions-used)
+- [Aggregate measurements](#aggregate-measurements)
+- [Per-case results](#per-case-results)
+- [Economic calculation and why it does not establish a win](#economic-calculation-and-why-it-does-not-establish-a-win)
+- [Conclusion](#conclusion)
 
 ## Definitions used
 

@@ -1,6 +1,16 @@
 # SkillC and TokenMasterX: formal checking, chronology and attribution
 
+[Documentation index](../README.md)
+
 Investigation date: November 2, 2026.
+
+## Contents
+
+- [Conclusion and attribution assessment](#conclusion-and-attribution-assessment)
+- [Verified chronology](#verified-chronology)
+- [What the projects actually check](#what-the-projects-actually-check)
+- [Source references](#source-references)
+- [Method and limitations](#method-and-limitations)
 
 ## Conclusion and attribution assessment
 

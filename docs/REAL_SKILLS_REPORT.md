@@ -1,5 +1,7 @@
 # Real-skill scan report
 
+[Documentation index](README.md)
+
 `skillc 0.3.0` run over the public skills corpus ([anthropics/skills](https://github.com/anthropics/skills)): 42 `SKILL.md` files, checked under each capability profile.  Regenerate with `python3 scripts/make_report.py <dir>`.
 
 A verdict is always *relative to a capability context*: `IMPOSSIBLE [MISSING_CAPABILITY]` means the skill's instructions invoke a tool that this runtime does not grant -- the skill cannot be carried out as written there.  It is not a defect of the skill.
@@ -50,6 +52,10 @@ A verdict is always *relative to a capability context*: `IMPOSSIBLE [MISSING_CAP
 | `public/xlsx` | ACHIEVABLE | ACHIEVABLE |
 
 **Totals:** 42/42 achievable under `claude-ai`, 24/42 achievable under `claude-code`
+
+## Contents
+
+- [With equivalent tool names (the default since skillc counts them)](#with-equivalent-tool-names-the-default-since-skillc-counts-them)
 
 ## With equivalent tool names (the default since skillc counts them)
 

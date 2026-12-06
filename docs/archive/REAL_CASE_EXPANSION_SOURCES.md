@@ -1,5 +1,7 @@
 # REAL Case Expansion — Sourced SKILL.md / Task Workflow Artifacts
 
+[Documentation index](../README.md)
+
 Research note for the skill-achievability-compiler benchmark. Goal: identify 8-10
 **additional** real, first-party SKILL.md/task-workflow artifacts (distinct from the
 existing five Anthropics Apache-2.0 skills already in the benchmark: `webapp-testing`,
@@ -33,6 +35,15 @@ scenario semantics, harness design, and the deterministic-vs-LLM compaction /
 precision-recall evaluation.
 
 ---
+
+## Contents
+
+- [Methodology](#methodology)
+- [License-override finding (important caveat)](#license-override-finding-important-caveat)
+- [Selected artifacts (9 total, 6 categories)](#selected-artifacts-9-total-6-categories)
+- [Machine-readable summary](#machine-readable-summary)
+- [Coverage summary](#coverage-summary)
+- [Licensing/ground-truth caveats for the parent session](#licensingground-truth-caveats-for-the-parent-session)
 
 ## Methodology
 

@@ -1,10 +1,21 @@
 # Can this workflow finish here? SkillC versus plain and guided LLM agents
 
+[Documentation index](README.md)
+
 **Finding:** on seven bounded local workflows, SkillC consistently identified the
 blocked tasks before task execution, without spending model tokens. The LLMs
 also avoided false definitive claims, but sometimes performed task work
 or stopped with `UNKNOWN`. This is evidence for predictable, low-cost preflight
 on an authored workflow graph, not universal superiority over an LLM.
+
+## Contents
+
+- [1. The three questions](#1-the-three-questions)
+- [2. Setup: same task and operation graph, different decision method](#2-setup-same-task-and-operation-graph-different-decision-method)
+- [3. Results](#3-results)
+- [4. The seven workflows and observed outcomes](#4-the-seven-workflows-and-observed-outcomes)
+- [5. What not to infer](#5-what-not-to-infer)
+- [6. See or reproduce it](#6-see-or-reproduce-it)
 
 ## 1. The three questions
 

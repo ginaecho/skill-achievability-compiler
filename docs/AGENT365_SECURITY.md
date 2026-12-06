@@ -1,9 +1,19 @@
 # SkillC finance security: static validation and runtime verification
 
+[Documentation index](README.md)
+
 This is an offline, synthetic application of SkillC to:
 SharePoint documents -> analysis -> independent approval -> Outlook/Teams delivery.
 It does not connect to Microsoft 365, implement Entra authentication, or claim a
 production Agent 365 integration.
+
+## Contents
+
+- [Threat model and findings](#threat-model-and-findings)
+- [New reusable module: `skillc.security`](#new-reusable-module-skillcsecurity)
+- [Strict Agent Framework middleware](#strict-agent-framework-middleware)
+- [Group receive bridge: intentional compatibility change](#group-receive-bridge-intentional-compatibility-change)
+- [Reproduce without accounts, models or network](#reproduce-without-accounts-models-or-network)
 
 ## Threat model and findings
 

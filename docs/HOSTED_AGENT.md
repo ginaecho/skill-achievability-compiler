@@ -1,5 +1,7 @@
 # skillc for hosted agents: difficulties and a proposal
 
+[Documentation index](README.md)
+
 **Status:** proposal (branch `gc/hosted_agent`), with one part implemented:
 the runtime monitor now attaches through **GitHub Copilot hooks** (Copilot
 CLI and the Copilot cloud agent), with no Claude or other model API in the
@@ -17,6 +19,20 @@ integration with Microsoft Agent Framework is now implemented
 violated the protocol and skillc denied nothing; with the policy removed
 from the prompt the bare agent delivered unapproved reports and skillc
 refused them every time, with the reason visible in Application Insights.
+
+## Contents
+
+- [0. Constraint: no model API, hooks only](#0-constraint-no-model-api-hooks-only)
+- [1. What skillc does today, and where it assumes a local machine](#1-what-skillc-does-today-and-where-it-assumes-a-local-machine)
+- [2. What a hosted agent is (facts the design rests on)](#2-what-a-hosted-agent-is-facts-the-design-rests-on)
+- [2b. How a hosted agent is actually built and deployed (investigated 2026-10-07)](#2b-how-a-hosted-agent-is-actually-built-and-deployed-investigated-2026-10-07)
+- [2c. A group of hosted agents: the verified interaction model (2026-10-07)](#2c-a-group-of-hosted-agents-the-verified-interaction-model-2026-10-07)
+- [3. The difficulties, one by one](#3-the-difficulties-one-by-one)
+- [4. Proposal](#4-proposal)
+- [5. Order of work and what each step proves](#5-order-of-work-and-what-each-step-proves)
+- [6. What stays assumed, never refuted](#6-what-stays-assumed-never-refuted)
+- [7. Open questions to settle before step 2](#7-open-questions-to-settle-before-step-2)
+- [Sources](#sources)
 
 ## 0. Constraint: no model API, hooks only
 

@@ -1,5 +1,7 @@
 # SkillC Controlled English (CE)
 
+[Documentation index](README.md)
+
 > **Data:** the experiment data this document cites (`runs/`, `benchmark/`) is kept on the
 > branch [`gc/data_train_test`](https://github.com/ginaecho/skill-achievability-compiler/tree/gc/data_train_test),
 > not on `main`. Check out that branch to reproduce the numbers or run the experiment scripts.
@@ -31,6 +33,11 @@ Protocol:
   - `effect local | reads_external | writes_external | publishes`.
 - **Live goal.** An optional `Live goal:` line states the deployed outcome
   separately from the core deliverable.
+
+## Contents
+
+- [Guarantees (tested in `tests/test_ce.py`)](#guarantees-tested-in-teststest_cepy)
+- [A/B against JSON compaction (150 real skills, 32 labelled scenarios)](#ab-against-json-compaction-150-real-skills-32-labelled-scenarios)
 
 ## Guarantees (tested in `tests/test_ce.py`)
 

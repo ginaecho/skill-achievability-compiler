@@ -1,5 +1,7 @@
 # Runtime monitor: skillc active while the agent thinks and acts
 
+[Documentation index](README.md)
+
 > **Data:** the experiment data this document cites (`runs/`, `benchmark/`) is kept on the
 > branch [`gc/data_train_test`](https://github.com/ginaecho/skill-achievability-compiler/tree/gc/data_train_test),
 > not on `main`. Check out that branch to reproduce the numbers or run the experiment scripts.
@@ -32,6 +34,18 @@ aliases, unknown owners and unknown preconditions are denied. Default mode retai
 the pack's ordinary frame semantics. This does not authenticate tool
 results or bind Boolean facts to payloads. Use the separate evidence-bound
 `ApprovalGate` at a sensitive delivery tool; see [finance security](AGENT365_SECURITY.md).
+
+## Contents
+
+- [Signals and decisions](#signals-and-decisions)
+- [Stop, explain, re-plan](#stop-explain-re-plan)
+- [Interaction awareness: stop the wrong action while the agent is still thinking](#interaction-awareness-stop-the-wrong-action-while-the-agent-is-still-thinking)
+- [Use](#use)
+- [GitHub Copilot hooks: Copilot CLI and the Copilot cloud agent](#github-copilot-hooks-copilot-cli-and-the-copilot-cloud-agent)
+- [MCP server: hosts without hooks (Microsoft Scout)](#mcp-server-hosts-without-hooks-microsoft-scout)
+- [Agent Framework middleware (hosted agents)](#agent-framework-middleware-hosted-agents)
+- [Live test: a real headless Claude Code agent](#live-test-a-real-headless-claude-code-agent)
+- [Limits (observed, not hypothetical)](#limits-observed-not-hypothetical)
 
 ## Signals and decisions
 

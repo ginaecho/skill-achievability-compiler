@@ -1,5 +1,7 @@
 # Review response: what was built, measured and changed (2026-10-15)
 
+[Documentation index](README.md)
+
 The VerifyAgents reviews (meta-review; reviewers JaUr, ri6M, ijdA, km6X) left five points
 open. This document is the index of what was done about each, with the numbers as measured.
 The pre-registered plan, its addenda and the run directories are under
@@ -7,6 +9,17 @@ The pre-registered plan, its addenda and the run directories are under
 
 Every number below comes from a run whose prompts and replies are on disk with sha256s. Where
 a pre-registered criterion was not met, it says so.
+
+## Contents
+
+- [1. Protocol rejections were reported as IMPOSSIBLE without a covering theorem](#1-protocol-rejections-were-reported-as-impossible-without-a-covering-theorem)
+- [2. Compaction was never evaluated](#2-compaction-was-never-evaluated)
+- [3. No baseline](#3-no-baseline)
+- [4. The 87x saving was a model stated as fact](#4-the-87x-saving-was-a-model-stated-as-fact)
+- [5. Host evidence rested on authored packs](#5-host-evidence-rested-on-authored-packs)
+- [Fixes made from the measurements, and their blind validation](#fixes-made-from-the-measurements-and-their-blind-validation)
+- [Addendum: a decision model on the compaction layer (Decision-1)](#addendum-a-decision-model-on-the-compaction-layer-decision-1)
+- [What is still open](#what-is-still-open)
 
 ## 1. Protocol rejections were reported as IMPOSSIBLE without a covering theorem
 
