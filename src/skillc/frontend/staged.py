@@ -498,7 +498,8 @@ def compact_skill(skill: str, runtime, *, model: str | None = None,
 
 def read_request(ce_text: str, pack: dict, request: str, *, runtime=None,
                  model: str | None = None, provider: str | None = None,
-                 retries: int = 1, timeout: int = 600) -> dict:
+                 retries: int = 1, timeout: int = 600,
+                 version: str | None = None) -> dict:
     """Step 2: one request stated in the names of the skill pack `pack`
     (whose CE document is `ce_text`).
 
@@ -506,7 +507,7 @@ def read_request(ce_text: str, pack: dict, request: str, *, runtime=None,
     a retry with the error, at most `retries` times.  Returns {"ok", "piece",
     "error", "rounds"}; "ok" False means no round produced a valid piece."""
     selected = providers.resolve_provider(provider)
-    system, user = request_messages(ce_text, request, runtime)
+    system, user = request_messages(ce_text, request, runtime, version=version)
     out: dict = {"ok": False, "piece": None, "error": None, "rounds": []}
     prompt = user
     for _ in range(retries + 1):
@@ -609,7 +610,7 @@ def decide_request(skill: str, request: str | None, runtime, *, mode: str | None
         piece = DEFAULT_PIECE
         if request and request.strip():
             rq = read_request(sk["ce_text"], base, request, runtime=rt, model=model,
-                              provider=provider, timeout=timeout)
+                              provider=provider, timeout=timeout, version=version)
             out["request"] = rq
             out["usage"] += _usage(rq["rounds"])
             if rq["ok"]:

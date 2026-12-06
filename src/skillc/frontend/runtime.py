@@ -364,3 +364,104 @@ def runtime_note(runtime: Runtime, universal: bool = False) -> str:
         f"Its tools (the ONLY values allowed after 'via'):\n{tools}\n"
         f"It does NOT provide:\n{lacks}\n"
         f"Resources it grants (usable after 'needs'): {grants}.\n")
+
+
+# --------------------------------------------------------------------------
+# Typed needs (compaction prompt P2g+t)
+# --------------------------------------------------------------------------
+# Under P2g+ a Tool's `needs` is a free resource name, and the prompt shows the
+# runtime's grants.  A model can then write the name of a grant it saw
+# (`allowlisted_internet`, `preinstalled_software`) for work that needs one
+# particular host or program, and such a need is satisfied by construction.
+# With P2g+t the Tool names the thing itself as `kind:name` and the manifest
+# evaluator decides whether the runtime has it: the model states the
+# dependency and never its availability.
+
+import re  # noqa: E402  (kept below the binder: documentation quotes its line numbers)
+
+TYPED_NEED_KINDS = ("program", "egress", "credential", "account", "connector", "tool",
+                    "platform", "hardware")
+
+
+def is_typed_need(need: str) -> bool:
+    """Whether a `needs` name is a typed dependency `kind:name`."""
+    kind, sep, name = need.partition(":")
+    return bool(sep) and kind.strip().lower() in TYPED_NEED_KINDS and bool(name.strip())
+
+
+# A lacks sentence that closes the network: only the listed hosts are open.
+EGRESS_CLOSED = re.compile(r"\bhosts outside the egress allow-list\b|"
+                           r"\bother hosts are refused\b", re.I)
+# A host or service on the machine itself is not egress.
+LOCAL_EGRESS = re.compile(r"\b(localhost|127\.0\.0\.1|0\.0\.0\.0|local|loopback)\b", re.I)
+# File tools under the names other agent products give them.
+FILE_TOOL_ALIASES = {"strreplace": "edit", "strreplaceeditor": "edit",
+                     "strreplacebasededittool": "edit", "applypatch": "edit",
+                     "editfile": "edit", "createfile": "write", "writefile": "write",
+                     "readfile": "read", "view": "read", "viewfile": "read"}
+
+
+def typed_need(need: str, runtime: Runtime) -> tuple[str, str]:
+    """(status, basis) of a typed need in `runtime`, from the manifest
+    evaluator (`env.manifest.typed_requirement_status`).
+
+    Only `unavailable` blocks a Tool.  `unknown` does not: a manifest that is
+    silent about a host or a program is no evidence against it.  Three cases
+    are decided around the evaluator, each from what the manifest states:
+      * a file tool under another product's name (`StrReplace`) is the
+        runtime's own file tool;
+      * a host or service on the machine itself is available;
+      * a host or service the evaluator cannot place is unavailable when the
+        runtime denies every host (`egress_deny: ["*"]`) or a lacks sentence
+        says that only the allow-listed hosts are open."""
+    from ..env.manifest import manifest_facts, typed_requirement_status
+    kind, _, name = need.partition(":")
+    kind, name = kind.strip().lower(), name.strip()
+    if kind == "tool":
+        alias = FILE_TOOL_ALIASES.get(re.sub(r"[^a-z0-9]", "", name.lower()))
+        if alias and runtime.has_tool(alias):
+            return "available", f"tools: {alias}"
+    if kind == "egress" and LOCAL_EGRESS.search(name):
+        return "available", "a host on the machine itself"
+    facts = manifest_facts(runtime)
+    status, basis = typed_requirement_status(kind, name, facts)
+    if kind == "egress" and status == "unknown":
+        if "*" in (facts.egress_deny or ()):
+            return "unavailable", "egress_deny: *"
+        if facts.egress_allow:
+            for entry in facts.lacks:
+                if EGRESS_CLOSED.search(entry):
+                    return "unavailable", f"lacks: {entry}"
+    return status, basis
+
+
+_bind_runtime_untyped = bind_runtime
+
+
+def bind_runtime(pack: dict, bindings: dict, runtime: Runtime,    # noqa: F811
+                 prune: bool = True, library=None, software: bool = False) -> Binding:
+    """`bind_runtime` with typed needs and declared effects.
+
+    A typed need (`program:docker`, `egress:npm registry`, ...) that the
+    manifest does not make unavailable counts as granted; one it makes
+    unavailable blocks its Tool like any resource the runtime does not grant.
+    Without a tool-policy library, a Tool that declares an effect the runtime
+    forbids is blocked by a `policy:<effect>` need.  Everything else is the
+    binding above, unchanged; `Binding.typed` maps each typed need to its
+    (status, basis)."""
+    from dataclasses import replace
+    typed: dict = {}
+    bindings = {name: dict(b) for name, b in bindings.items()}
+    for b in bindings.values():
+        for need in b.get("needs") or []:
+            if is_typed_need(need) and need not in typed:
+                typed[need] = typed_need(need, runtime)
+        if library is None and b.get("effect") in runtime.forbid_effects:
+            b["needs"] = list(b.get("needs") or []) + [f"policy:{b['effect']}"]
+    usable = tuple(n for n, (status, _) in typed.items()
+                   if status != "unavailable" and n not in runtime.grants)
+    bound_to = replace(runtime, grants=tuple(runtime.grants) + usable) if usable else runtime
+    res = _bind_runtime_untyped(pack, bindings, bound_to, prune=prune, library=library,
+                                software=software)
+    res.typed = typed
+    return res

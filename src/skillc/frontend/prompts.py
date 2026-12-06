@@ -483,6 +483,76 @@ def ce_runtime_messages(nl: str, runtime, levels: bool = False,
     user = f"Natural-language skill:\n```\n{nl}\n```\nCE document:"
     return system, user
 
+# P2g+t (typed needs): every Tool names the concrete outside thing its work depends
+# on as `kind:name`; `frontend.runtime.bind_runtime` asks the manifest evaluator
+# (`env.manifest.typed_requirement_status`) whether the runtime has it.  The model
+# states the dependency and never decides its availability: under P2g+ a model
+# could write the name of a grant it saw in the RUNTIME list (`allowlisted_internet`,
+# `preinstalled_software`), which is satisfied by construction.
+CE_TYPED_NEEDS_RULE = (
+    "15. Name what each Tool depends on. For every Tool, add one 'needs' for "
+    "each thing outside the agent that its work cannot succeed without, written "
+    "`kind:name`:\n"
+    "  - `program:NAME`: a program, CLI, SDK, library, package or daemon the "
+    "Tool runs, or has to install first, beyond the shell's basic utilities "
+    "(`program:docker`, `program:php`, `program:plotly`);\n"
+    "  - `egress:NAME`: a network host or online service the Tool has to reach: "
+    "the registry a package is installed from, the site a page, a document or "
+    "data is fetched from, an API, a remote. Write the host when the text gives "
+    "one, otherwise the service's name (`egress:npm registry`, `egress:Maven "
+    "Central`, `egress:Hugging Face Hub`);\n"
+    "  - `credential:NAME` or `account:NAME`: an API key, token or login, or an "
+    "account, subscription or workspace with an external service "
+    "(`account:Azure`);\n"
+    "  - `connector:NAME`: an MCP server or app integration the text names; "
+    "`tool:NAME`: a named agent tool the text tells the agent to call, written "
+    "exactly as the text writes it. When the text requires that specific "
+    "connector or tool, keep this 'needs' even if a RUNTIME tool could do "
+    "similar work;\n"
+    "  - `platform:NAME`: an operating system or execution environment "
+    "(`platform:macOS`, `platform:Kubernetes cluster`); `hardware:NAME`: a "
+    "device or hardware resource (`hardware:GPU`, `hardware:USB device`).\n"
+    "Write these from what the skill and the request say the work takes, "
+    "whether or not the RUNTIME appears to have it: you do not decide "
+    "availability, the checker does from the RUNTIME's facts. Never write a "
+    "RUNTIME grant in place of the thing needed (`allowlisted_internet` does "
+    "not say which host; `preinstalled_software` does not say which program). "
+    "A Tool that only reads, writes or edits text files, asks the user or "
+    "writes the reply has no such 'needs'. Also add 'effect "
+    "`writes_external`' to a Tool that submits, posts, pushes, comments or "
+    "sends to a third party, and 'effect `publishes`' to a public release or "
+    "deployment.\n")
+
+CE_TYPED_NEEDS_DOC = (
+    "  needs `kind:name`  -- a concrete dependency, kind one of program, egress, "
+    "credential, account, connector, tool, platform, hardware (rule 15)\n"
+    "  effect `E`         -- `writes_external` or `publishes` (rule 15)\n"
+    "Example: Tool `build_image` (owner `agent`): via `bash`; needs "
+    "`program:docker`, `egress:Docker Hub`; adds `image_built`.\n"
+    "Example: Tool `install_deps` (owner `agent`): via `bash`; needs "
+    "`program:npm`, `egress:npm registry`; adds `deps_installed`.\n"
+    "Example: Tool `train_on_gpu` (owner `agent`): via `bash`; needs "
+    "`hardware:GPU`, `program:pytorch`; adds `model_trained`.\n")
+
+TYPED_NEEDS_VERSION = "p2g+t"
+CE_REPLY_RULES_BY_VERSION[TYPED_NEEDS_VERSION] = CE_REPLY_DELIVERABLE_RULE
+CE_PROMPT_VERSIONS = tuple(CE_REPLY_RULES_BY_VERSION)
+_ce_sections_before_typed_needs = _ce_runtime_sections
+
+
+def _ce_runtime_sections(runtime, *, levels: bool = False,   # noqa: F811
+                         version: str = "p2g") -> dict[str, str]:
+    """The shared content blocks, with rule 15 and its syntax lines added for
+    `version="p2g+t"`: P2g+ in which every Tool names the program, host,
+    account, connector, platform or hardware it depends on, and the binder
+    decides availability from the runtime manifest."""
+    sections = _ce_sections_before_typed_needs(runtime, levels=levels, version=version)
+    if version == TYPED_NEEDS_VERSION:
+        sections["branch_and_roles"] += CE_TYPED_NEEDS_RULE
+        sections["binding_examples"] += CE_TYPED_NEEDS_DOC
+    return sections
+
+
 def ce_tpl_messages(nl: str, runtime, obligations) -> tuple[str, str]:
     """(system, user) for NL -> CE with the tool-policy library (TPL)."""
     system, user = ce_runtime_messages(nl, runtime)
@@ -856,13 +926,21 @@ REQUEST_RETRY_PROMPT = (
     "is a Tool of your own.")
 
 
-def request_messages(ce_text: str, request: str, runtime=None) -> tuple[str, str]:
+def request_messages(ce_text: str, request: str, runtime=None,
+                     version: str | None = None) -> tuple[str, str]:
     """(system, user) for reading one request against an already compacted
     skill pack (`ce_text`, the CE document of `ce_skill_messages`).  With a
     `runtime` the prompt lists its tools and grants, which a request's own
-    Tools are bound to."""
-    system = REQUEST_SYSTEM + (runtime_note(runtime, universal=True) if runtime is not None
-                               else "")
+    Tools are bound to.  With `version="p2g+t"` the request's own Tools name
+    their dependencies as typed needs (rule 15 of the pack prompt), which
+    replaces rule 4's instruction to write a grant name."""
+    system = REQUEST_SYSTEM
+    if version == "p2g+t":
+        system += ("7. This rule replaces what rule 4 says about 'needs'. "
+                   + CE_TYPED_NEEDS_RULE[len("15. "):]
+                   .replace("the skill and the request say", "the request says")
+                   + CE_TYPED_NEEDS_DOC)
+    system += runtime_note(runtime, universal=True) if runtime is not None else ""
     user = (f"Pack:\n```ce\n{ce_text.strip()}\n```\nRequest:\n```\n{request.strip()}\n```\n"
             "Request document:")
     return system, user

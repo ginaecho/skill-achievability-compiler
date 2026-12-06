@@ -238,14 +238,16 @@ def _tokens(rounds: list) -> dict:
     return staged.token_totals([u for r in rounds for u in r["usage"]])
 
 
-def decide(case: dict, mode: str, model: str, provider: str, cache: Path) -> dict:
+def decide(case: dict, mode: str, model: str, provider: str, cache: Path,
+           version: str | None = None) -> dict:
     record = {"schema": SCHEMA, "case": case["key"], "skill_id": case["skill_id"],
-              "label": case["label"], "mode": mode, "model": model, "provider": provider}
+              "label": case["label"], "mode": mode, "model": model, "provider": provider,
+              "ce_prompt": version or "default"}
     started = time.monotonic()
     try:
         out = staged.decide_request(case["skill"], case["request"], Runtime.from_dict(case["runtime"]),
                                     mode=mode, model=model, provider=provider, cache_dir=cache,
-                                    on_uncovered="fallback")
+                                    on_uncovered="fallback", version=version)
     except Exception as e:                                  # the failure is a result, kept
         record.update(error=f"{type(e).__name__}: {e}"[:600],
                       seconds=round(time.monotonic() - started, 1))
@@ -276,11 +278,15 @@ def decide(case: dict, mode: str, model: str, provider: str, cache: Path) -> dic
         piece=out["piece"].to_dict() if out["piece"] is not None else None,
         uncovered=out["uncovered"],
         joint_pack=out["joint"]["ce_text"] if out["joint"] else None,
-        bound_pack=out["pack"], rounds=rounds)
+        bound_pack=out["pack"], rounds=rounds,
+        blocked=dict(out["bound"].blocked) if out.get("bound") is not None else {},
+        typed_needs={k: list(v) for k, v in getattr(out["bound"], "typed", {}).items()}
+        if out.get("bound") is not None else {})
     return record
 
 
-def run_skill(cases: list[dict], model: str, provider: str, out: Path) -> None:
+def run_skill(cases: list[dict], model: str, provider: str, out: Path,
+              version: str | None = None) -> None:
     """Both modes for every request of one skill, in order, so that the staged
     mode's second request of a skill finds the pack the first one stored."""
     folder = out / model
@@ -289,7 +295,7 @@ def run_skill(cases: list[dict], model: str, provider: str, out: Path) -> None:
             path = folder / case["key"] / f"{mode}.json"
             if path.is_file():
                 continue
-            record = decide(case, mode, model, provider, folder / "packs")
+            record = decide(case, mode, model, provider, folder / "packs", version)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
             print(f"{model} {case['key'][:58]:58} {mode:6} "
@@ -439,6 +445,9 @@ def main() -> int:
     ap.add_argument("--provider", default="claude-code", choices=providers.PROVIDERS)
     ap.add_argument("--model", action="append", default=[])
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--ce-prompt", default=None, metavar="VERSION",
+                    help="compaction prompt version (default: the checker's default; "
+                         "p2g+t names every Tool's dependencies as typed needs)")
     ap.add_argument("--only", action="append", default=[], metavar="TEXT",
                     help="only cases whose key contains TEXT (repeatable)")
     ap.add_argument("--summarize", action="store_true", help="only rebuild summary.json")
@@ -471,7 +480,7 @@ def main() -> int:
             by_skill.setdefault(c["skill_id"], []).append(c)
         with ProcessPoolExecutor(max_workers=args.workers) as pool:  # Z3 is not safe across threads
             jobs = [pool.submit(calibrate, m, args.provider, args.out) for m in args.model]
-            jobs += [pool.submit(run_skill, group, m, args.provider, args.out)
+            jobs += [pool.submit(run_skill, group, m, args.provider, args.out, args.ce_prompt)
                      for m in args.model for group in by_skill.values()]
             for job in jobs:
                 job.result()
