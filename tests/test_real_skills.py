@@ -31,6 +31,18 @@ def _id(p: Path) -> str:
 CLAUDE_AI = load_profile("claude-ai")
 CLAUDE_CODE = load_profile("claude-code")
 
+# A connector skill is written for a claude.ai account with that connector switched on, so
+# its home runtime is the claude-ai profile plus the connector's tools. The profile alone
+# lists only the built-in tools: without the connector the skill is correctly refuted.
+HOME_CONNECTOR_TOOLS = {
+    "examples/google-workspace": ("get_file_metadata", "update_file", "trash_file", "share_file"),
+}
+
+
+def _home_profile(path: Path):
+    tools = HOME_CONNECTOR_TOOLS.get(_id(path), ())
+    return CLAUDE_AI.with_tools(list(tools)) if tools else CLAUDE_AI
+
 
 @pytest.mark.parametrize("path", all_skill_files(), ids=_id)
 def test_every_real_skill_compiles_to_a_valid_pack(path):
@@ -47,7 +59,7 @@ def test_real_skills_achievable_in_their_home_runtime(path):
     """Every skill shipped for the consumer runtime must be achievable under
     the claude-ai profile: these skills are real and deployed, so a refutation
     here would be a false alarm (a soundness bug in the front-end mapping)."""
-    v = check(compile_file(path, CLAUDE_AI).pack)
+    v = check(compile_file(path, _home_profile(path)).pack)
     assert v.achievable, (
         f"{path}: false refutation {v.reason} {v.frontier} -- "
         f"deployed skill judged impossible in its home runtime")

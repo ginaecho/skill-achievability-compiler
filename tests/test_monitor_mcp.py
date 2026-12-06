@@ -1,6 +1,7 @@
 """The runtime monitor as MCP tools (skillc.monitor_mcp), for hosts without hooks."""
 import asyncio
 import json
+import os
 import sys
 
 import pytest
@@ -178,7 +179,8 @@ def test_served_over_stdio(tmp_path):
     async def run():
         params = StdioServerParameters(command=sys.executable, args=[
             "-m", "skillc.cli", "monitor", "mcp", "--runtime", "scout-desktop",
-            "--root", str(tmp_path)])
+            "--root", str(tmp_path)],
+            env={"PYTHONPATH": os.environ.get("PYTHONPATH", "")})
         async with stdio_client(params) as (r, w), ClientSession(r, w) as s:
             await s.initialize()
             names = {t.name for t in (await s.list_tools()).tools}

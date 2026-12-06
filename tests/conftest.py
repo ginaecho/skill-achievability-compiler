@@ -19,6 +19,13 @@ from pathlib import Path
 
 import pytest
 
+# Tests that start `python -m skillc...` in a child process must find the package even
+# when it is not installed: pytest's `pythonpath` setting covers this process only.
+_SRC = str(Path(__file__).resolve().parents[1] / "src")
+if _SRC not in os.environ.get("PYTHONPATH", "").split(os.pathsep):
+    os.environ["PYTHONPATH"] = os.pathsep.join(
+        p for p in (_SRC, os.environ.get("PYTHONPATH", "")) if p)
+
 LIVE = os.environ.get("SKILLC_LIVE_LLM") == "1"
 _SECRET_VARS = ("AZURE_OPENAI_API_KEY", "AZURE_OPENAI_ENDPOINT", "AZURE_DECISION_API_KEY",
                 "AZURE_DECISION_ENDPOINT", "ANTHROPIC_API_KEY", "AZURE_SUBSCRIPTION_ID",

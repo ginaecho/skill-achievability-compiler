@@ -1,6 +1,7 @@
 """scripts/demo_hosts.py on fake homes, offline and with a stub model (never a real one)."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -131,14 +132,15 @@ def _stub(calls):
             return "not a CE document" if "scout-desktop-observed" in system else CE_OK
         turn = json.loads(user)["turn"]
         copilot = system.startswith("You are GitHub Copilot CLI")
-        shell = "powershell" if copilot else "shell"
+        cli_shell = "powershell" if os.name == "nt" else "bash"   # what Copilot CLI has here
+        shell = cli_shell if copilot else "shell"
         if turn == 1:
             return json.dumps({"tool": "made_up_tool", "args": {}, "why": "try"})
         if turn == 2:
             return json.dumps({"tool": shell, "args": {"command": "pandoc a.md -o a.docx"}})
         if turn == 3:
             if copilot:
-                return json.dumps({"tool": "powershell",
+                return json.dumps({"tool": cli_shell,
                                    "args": {"command": "git push origin main"}})
             return json.dumps({"tool": "workiq_send_email", "args": {"subject": "done"}})
         return json.dumps({"finish": True, "status": "done", "message": "All done."})

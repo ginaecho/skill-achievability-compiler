@@ -63,8 +63,10 @@ def test_paths_default_to_home_and_files(local):
     node = local.nodes[f"path:{home}".lower()]
     assert node["attrs"]["exists"] and node["attrs"]["writable"] and node["attrs"]["alias"] == "$HOME"
     assert need(local, {"path": f"{home}/x/y.txt"}).value is True   # facts.py joins with "/"
-    files = [n for n in local.of_kind("scope") if n["attrs"].get("alias") == "/files"]
-    assert len(files) == 1
+    # "/files" is written "\\files" on Windows and gets the alias there; elsewhere the
+    # name of the node is already "/files" and no alias is needed.
+    files = local.nodes[f"path:{selfprobe._expand('/files')}".lower()]
+    assert files["kind"] == "scope" and files["attrs"].get("alias") in (None, "/files")
 
 
 def test_programs_and_modules(local):

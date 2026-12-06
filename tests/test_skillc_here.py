@@ -356,6 +356,7 @@ def test_graph_tab_explores_and_checks():
 
 
 def test_graph_tab_refuses_jsonld():
+    pytest.importorskip("rdflib")   # the graph tab needs the optional `twin` extra
     with pytest.raises(ValueError, match="JSON-LD"):
         app.twin_explore("graph.jsonld", b"{}")
     with pytest.raises(ValueError, match="JSON-LD"):

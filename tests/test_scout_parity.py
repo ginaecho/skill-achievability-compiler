@@ -1,6 +1,7 @@
 """Scout (MCP) parity with the A365 runtime capabilities, through the MCP interface."""
 import asyncio
 import json
+import os
 import sys
 
 import pytest
@@ -249,7 +250,8 @@ def _serve(tmp_path, elicitation):
     async def run():
         params = StdioServerParameters(command=sys.executable, args=[
             "-m", "skillc.cli", "monitor", "mcp", "--runtime", "scout-desktop",
-            "--root", str(tmp_path), "--approval-policy", str(policy)])
+            "--root", str(tmp_path), "--approval-policy", str(policy)],
+            env={"PYTHONPATH": os.environ.get("PYTHONPATH", "")})
         callback = answer if elicitation else None
         async with stdio_client(params) as (r, w), \
                 ClientSession(r, w, elicitation_callback=callback) as s:

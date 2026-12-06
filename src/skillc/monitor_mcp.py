@@ -48,9 +48,12 @@ from .monitor import ALLOW, ASK_USER, DENY, Config, Decision, Monitor, state_loc
 from .security import AuthorizationError
 
 try:  # the MCP server is an optional extra; tool annotations resolve against this name
-    from mcp.server.fastmcp import Context as McpContext
+    try:  # mcp 1.x; in mcp 2.x the same server class is named MCPServer
+        from mcp.server.fastmcp import Context as McpContext, FastMCP as _McpServer
+    except ImportError:
+        from mcp.server.mcpserver import Context as McpContext, MCPServer as _McpServer
 except ImportError:  # pragma: no cover - without the extra `serve` is unavailable anyway
-    McpContext = None
+    McpContext = _McpServer = None
 
 MCP_TOOLS = ("skillc_start", "skillc_check_plan", "skillc_check_reasoning",
              "skillc_check_action", "skillc_report_result", "skillc_status",
@@ -379,7 +382,9 @@ STRICT_GUIDE = (
 
 def serve(root: Path, runtime: str, thinking: str = "ask", *, strict: bool = False,
           host_plan: Path | None = None, policy_path: Path | None = None) -> None:
-    from mcp.server.fastmcp import FastMCP
+    if _McpServer is None:
+        raise ModuleNotFoundError("skillc monitor mcp needs the mcp package")
+    FastMCP = _McpServer
     from pydantic import BaseModel, Field
 
     plan_text = Path(host_plan).read_text(encoding="utf-8") if host_plan else None

@@ -8,6 +8,7 @@ loopback address inside the test sandbox.
 import http.client
 import importlib.util
 import json
+import os
 import re
 import threading
 import time
@@ -19,6 +20,7 @@ import pytest
 from skillc.frontend import providers
 
 ROOT = Path(__file__).resolve().parents[1]
+SEP = os.sep          # the demo prints file paths the way this system writes them
 DEMO = ROOT / "demo" / "skillc-check-and-monitor"
 SPEC = importlib.util.spec_from_file_location("skillc_check_and_monitor_live", DEMO / "app.py")
 app = importlib.util.module_from_spec(SPEC)
@@ -1242,9 +1244,9 @@ def test_run_agent_reuses_the_receipt_of_with_skillc(cli_run, monkeypatch, capsy
     assert code == 0 and h.receipt_calls == [] and len(h.agent_calls) == 1
     assert [x.strip() for x in out.splitlines()[:5]] == [
         "--case command-development (the default) stands for these files:",
-        r"--skill cases\command-development\SKILL.md",
-        r"--request cases\command-development\request.txt",
-        r"--env cases\command-development\environment.json",
+        f"--skill cases{SEP}command-development{SEP}SKILL.md",
+        f"--request cases{SEP}command-development{SEP}request.txt",
+        f"--env cases{SEP}command-development{SEP}environment.json",
         "Agent run · claude-opus-5.5 · case command-development"]
     in_order(out, AGENT_STEPS)
     c = lv.load_case(lv.DEFAULT_CASE)
@@ -1410,14 +1412,14 @@ def test_the_recorded_replay_on_the_command_line(monkeypatch, capsys, key, lane_
     c = lv.load_case(key)
     assert cli.skill_line(c) in out and c["case"]["task_request"] in out
     skill_lines = c["skill"].decode().split("\n")[:-1]
-    in_order(out, ("1. Load the skill", f"file:      cases\\{key}\\SKILL.md",
+    in_order(out, ("1. Load the skill", f"file:      cases{SEP}{key}{SEP}SKILL.md",
                    f"full path: {DEMO / 'cases' / key / 'SKILL.md'}",
                    cli.skill_line(c), "--- the skill file, as read (first 25 lines) ---",
                    printed("\n".join(skill_lines[:25])),
                    f"… {len(skill_lines) - 25} more lines (use --show-skill to print all)",
-                   "2. Load the request", f"file:      cases\\{key}\\request.txt",
+                   "2. Load the request", f"file:      cases{SEP}{key}{SEP}request.txt",
                    printed(c["case"]["task_request"]),
-                   "3. ", f"file:      cases\\{key}\\environment.json",
+                   "3. ", f"file:      cases{SEP}{key}{SEP}environment.json",
                    c["runtime"]["description"]))
     assert printed("\n".join(skill_lines[:26])) not in out          # only the first 25 lines
     assert f"the whole skill file ({len(c['skill'].decode()):,} characters) and the whole " \
@@ -1519,7 +1521,7 @@ def test_the_page_lists_the_two_terminal_commands_of_the_case(local, fresh, key)
     assert cli_["with"] == f".\\with-skillc.cmd {files}"
     assert cli_["agent"] == f".\\run-agent.cmd --model claude-opus-5.5 {files}"
     assert cli_["steps"][0] == f".\\with-skillc.cmd compact --case {key}"
-    assert cli_["steps"][1].endswith(f'skillc-live-session\\{key}.pack.txt" --case {key}')
+    assert cli_["steps"][1].endswith(f'skillc-live-session{SEP}{key}.pack.txt" --case {key}')
     assert cli_["rehearse"][1:] == [cli_["with"] + " --recorded", cli_["agent"] + " --recorded"]
     # the commands parse as the command line expects, and their files are the case's
     for line in (cli_["with"], cli_["agent"], cli_["steps"][0], *cli_["rehearse"][1:]):
@@ -1528,6 +1530,8 @@ def test_the_page_lists_the_two_terminal_commands_of_the_case(local, fresh, key)
         a = cli.parser().parse_args([lane_cmd, *argv])
         if a.case is None:
             assert (a.skill, a.request, a.env) == tuple(cli_["files"].values())
+            # the page writes these paths for a Windows prompt; read them the local way
+            a.skill, a.request, a.env = (x.replace("\\", SEP) for x in (a.skill, a.request, a.env))
             os_cwd = Path.cwd()
             try:
                 import os

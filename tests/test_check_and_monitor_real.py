@@ -260,7 +260,7 @@ def test_release_note_fixture_is_a_clean_git_repository(tmp_path):
     task, env, intent, values, r, verdict, ms = app.real_context("release-note-here", {}, "check")
     lane = rr.make_lane("alone", tmp_path, task, env, intent, values, "check",
                         rr.Options(stub=True))
-    log = subprocess.run([str(rr._git_dir() / "git.exe"), "log", "--merges", "--oneline"],
+    log = subprocess.run([rr.git_exe(), "log", "--merges", "--oneline"],
                          cwd=lane.work, capture_output=True, text=True, env=lane.env).stdout
     assert log.count("Merge pull request") == 4
     assert not rr.find_urls(log) and "@" not in log
