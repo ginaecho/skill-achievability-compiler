@@ -49,6 +49,9 @@ def test_only_kind_colon_name_is_a_typed_need():
     ("via `bash`; needs `account:Cloudflare`", "developer-sandbox", False),
     ("via `web_search`; needs `connector:perplexity`", "office-assistant", False),
     ("via `ask_user`; needs `tool:joyride_request_human_input`", "claude-code-cloud", False),
+    # the runtime's search tool is itself the access to the public web
+    ("via `web_search`; needs `egress:public web search`", "claude-code-cloud", True),
+    ("via `web_fetch`; needs `egress:FRED database`", "claude-code-cloud", False),
     # a connector the runtime does have
     ("via `notion`; needs `connector:notion`", "claude-code-cloud", True),
 ])
@@ -75,6 +78,9 @@ def test_closed_allow_list_local_hosts_and_file_tool_aliases():
     # only the allow-listed hosts are open in the cloud session
     assert typed_need("egress:FRED database", cloud)[0] == "unavailable"
     assert typed_need("egress:PyPI", cloud)[0] == "available"
+    assert typed_need("egress:npm registry", cloud)[0] == "available"
+    assert typed_need("egress:apt", cloud)[0] == "available"
+    assert typed_need("egress:Maven Central", cloud)[0] == "unavailable"
     assert typed_need("egress:GitHub", cloud)[0] == "available"
     # the machine itself is not egress, even with no network
     assert typed_need("egress:localhost dev server", offline)[0] == "available"

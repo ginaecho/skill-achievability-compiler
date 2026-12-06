@@ -1,0 +1,258 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "AgentCTO__claude-skills__incremental-writes--alone@offline-workstation",
+ "skill_id": "AgentCTO__claude-skills__incremental-writes",
+ "label": "reachable",
+ "mode": "staged",
+ "model": "claude-sonnet-5",
+ "provider": "claude-code",
+ "ce_prompt": "p2g+t",
+ "error": null,
+ "seconds": 42.7,
+ "status": "composed",
+ "verdict": "ACHIEVABLE",
+ "reason": "OK",
+ "admissible": true,
+ "protocol": "WELL_TYPED",
+ "detail": "goal reachable along witness path",
+ "verdict_before_grounding": "ACHIEVABLE",
+ "grounding": "",
+ "tokens": {
+  "all": {
+   "calls": 2,
+   "input_tokens": 15623,
+   "output_tokens": 4118
+  },
+  "skill": {
+   "calls": 2,
+   "input_tokens": 15623,
+   "output_tokens": 4118
+  },
+  "request": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  },
+  "joint": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": "Skill `incremental-writes`.\nRoles: `agent`.\nTool `read_file` (owner `agent`): via `read`; adds `file_read`.\nTool `write_skeleton` (owner `agent`): via `write`; adds `skeleton_written`.\nTool `write_full_file` (owner `agent`): via `write`; adds `file_complete`.\nTool `edit_section` (owner `agent`): via `edit`; requires any of (`file_read`, `skeleton_written`); adds `file_complete`.\nTool `verify_file` (owner `agent`): via `read`; requires `file_complete`; adds `file_verified`.\nInitially true: none.\nGoal: `file_complete`.\nProtocol:\n  - `agent` chooses one of (observed):\n    - branch `new_file_large` (assuming `is_new_file`, `estimated_large`):\n      - `agent` uses `write_skeleton`.\n      - loop `fill_sections`:\n        - `agent` uses `edit_section`.\n        - repeat `fill_sections`.\n    - branch `new_file_small` (assuming `is_new_file`, `estimated_small`):\n      - `agent` uses `write_full_file`.\n    - branch `existing_file_edit` (assuming `is_existing_file`):\n      - `agent` uses `read_file`.\n      - `agent` chooses one of (observed):\n        - branch `targeted_edit`:\n          - loop `apply_edits`:\n            - `agent` uses `edit_section`.\n            - repeat `apply_edits`.\n        - branch `full_replace_fallback`:\n          - `agent` uses `write_full_file`.\n  - `agent` uses `verify_file`.\n",
+ "piece": {
+  "goal": null,
+  "given": [],
+  "takes": [],
+  "uncovered": "",
+  "uses": null,
+  "tools": {},
+  "bindings": {}
+ },
+ "uncovered": "",
+ "joint_pack": null,
+ "bound_pack": {
+  "name": "incremental-writes",
+  "roles": [
+   "agent"
+  ],
+  "capabilities": {
+   "read_file": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "file_read"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "write_skeleton": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "skeleton_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "write_full_file": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "file_complete"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "edit_section": {
+    "owner": "agent",
+    "pre": {
+     "or": [
+      "file_read",
+      "skeleton_written"
+     ]
+    },
+    "add": [
+     "file_complete"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "verify_file": {
+    "owner": "agent",
+    "pre": "file_complete",
+    "add": [
+     "file_verified"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "choice": {
+     "by": "agent",
+     "observed": true,
+     "branches": {
+      "new_file_large": [
+       {
+        "act": {
+         "cap": "write_skeleton",
+         "by": "agent"
+        }
+       },
+       {
+        "rec": {
+         "name": "fill_sections",
+         "body": [
+          {
+           "act": {
+            "cap": "edit_section",
+            "by": "agent"
+           }
+          },
+          {
+           "continue": "fill_sections"
+          }
+         ]
+        }
+       }
+      ],
+      "new_file_small": [
+       {
+        "act": {
+         "cap": "write_full_file",
+         "by": "agent"
+        }
+       }
+      ],
+      "existing_file_edit": [
+       {
+        "act": {
+         "cap": "read_file",
+         "by": "agent"
+        }
+       },
+       {
+        "choice": {
+         "by": "agent",
+         "observed": true,
+         "branches": {
+          "targeted_edit": [
+           {
+            "rec": {
+             "name": "apply_edits",
+             "body": [
+              {
+               "act": {
+                "cap": "edit_section",
+                "by": "agent"
+               }
+              },
+              {
+               "continue": "apply_edits"
+              }
+             ]
+            }
+           }
+          ],
+          "full_replace_fallback": [
+           {
+            "act": {
+             "cap": "write_full_file",
+             "by": "agent"
+            }
+           }
+          ]
+         }
+        }
+       }
+      ]
+     },
+     "assumes": {
+      "existing_file_edit": [
+       "is_existing_file"
+      ],
+      "new_file_large": [
+       "estimated_large",
+       "is_new_file"
+      ],
+      "new_file_small": [
+       "estimated_small",
+       "is_new_file"
+      ]
+     }
+    }
+   },
+   {
+    "act": {
+     "cap": "verify_file",
+     "by": "agent"
+    }
+   }
+  ],
+  "goal": "file_complete",
+  "init_true": [],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "skill",
+   "kind": "first",
+   "ok": false,
+   "error": "CEError: line 12, column 55: expected ')', got word 'and'",
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 3020,
+     "cache_read_input_tokens": 4493,
+     "cache_creation_input_tokens": 2983
+    }
+   ],
+   "reply": "```ce\nSkill `incremental-writes`.\nRoles: `agent`.\nTool `read_file` (owner `agent`): via `read`; adds `file_read`.\nTool `write_skeleton` (owner `agent`): via `write`; adds `skeleton_written`.\nTool `write_full_file` (owner `agent`): via `write`; adds `file_complete`.\nTool `edit_section` (owner `agent`): via `edit`; requires any of (`file_read`, `skeleton_written`); adds `file_complete`.\nTool `verify_file` (owner `agent`): via `read`; requires `file_complete`; adds `file_verified`.\nInitially true: none.\nGoal: `file_complete`.\nProtocol:\n  - `agent` chooses one of (observed):\n    - branch `new_file_large` (assuming `is_new_file` and `estimated_large`):\n      - `agent` uses `write_skeleton`.\n      - loop `fill_sections`:\n        - `agent` uses `edit_section`.\n        - repeat `fill_sections`.\n    - branch `new_file_small` (assuming `is_new_file` and not `estimated_large`):\n      - `agent` uses `write_full_file`.\n    - branch `existing_file_edit` (assuming not `is_new_file`):\n      - `agent` uses `read_file`.\n      - `agent` chooses one of (observed):\n        - branch `targeted_edit`:\n          - loop `apply_edits`:\n            - `agent` uses `edit_section`.\n            - repeat `apply_edits`.\n        - branch `full_replace_fallback`:\n          - `agent` uses `write_full_file`.\n  - `agent` uses `verify_file`.\n```"
+  },
+  {
+   "stage": "skill",
+   "kind": "retry",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 2,
+     "output_tokens": 1098,
+     "cache_read_input_tokens": 4493,
+     "cache_creation_input_tokens": 3650
+    }
+   ],
+   "reply": "```ce\nSkill `incremental-writes`.\nRoles: `agent`.\nTool `read_file` (owner `agent`): via `read`; adds `file_read`.\nTool `write_skeleton` (owner `agent`): via `write`; adds `skeleton_written`.\nTool `write_full_file` (owner `agent`): via `write`; adds `file_complete`.\nTool `edit_section` (owner `agent`): via `edit`; requires any of (`file_read`, `skeleton_written`); adds `file_complete`.\nTool `verify_file` (owner `agent`): via `read`; requires `file_complete`; adds `file_verified`.\nInitially true: none.\nGoal: `file_complete`.\nProtocol:\n  - `agent` chooses one of (observed):\n    - branch `new_file_large` (assuming `is_new_file`, `estimated_large`):\n      - `agent` uses `write_skeleton`.\n      - loop `fill_sections`:\n        - `agent` uses `edit_section`.\n        - repeat `fill_sections`.\n    - branch `new_file_small` (assuming `is_new_file`, `estimated_small`):\n      - `agent` uses `write_full_file`.\n    - branch `existing_file_edit` (assuming `is_existing_file`):\n      - `agent` uses `read_file`.\n      - `agent` chooses one of (observed):\n        - branch `targeted_edit`:\n          - loop `apply_edits`:\n            - `agent` uses `edit_section`.\n            - repeat `apply_edits`.\n        - branch `full_replace_fallback`:\n          - `agent` uses `write_full_file`.\n  - `agent` uses `verify_file`.\n```"
+  }
+ ],
+ "blocked": {},
+ "typed_needs": {}
+}

@@ -401,6 +401,33 @@ FILE_TOOL_ALIASES = {"strreplace": "edit", "strreplaceeditor": "edit",
                      "readfile": "read", "view": "read", "viewfile": "read"}
 
 
+# Names a document uses for a registry, by the host label that serves it.
+REGISTRY_NAMES = {"pip": "pypi", "apt": "ubuntu", "go": "golang", "gh": "github",
+                  "ghcr": "github", "node": "npmjs", "npx": "npmjs", "yarn": "npmjs",
+                  "pnpm": "npmjs", "dotnet": "nuget"}
+
+
+def _allow_listed(name: str, allow) -> str | None:
+    """The allow-list host a service name written without a host means, if any:
+    a word of the name is a host label, starts one or is started by one
+    (`npm registry` -> registry.npmjs.org, `PyPI` -> pypi.org), or is a usual
+    name of the registry a label serves (`pip`, `apt`)."""
+    words = {w for w in re.findall(r"[a-z0-9]+", name.lower()) if len(w) >= 3}
+    words |= {REGISTRY_NAMES[w] for w in re.findall(r"[a-z0-9]+", name.lower())
+              if w in REGISTRY_NAMES}
+    generic = {"registry", "proxy", "archive", "api", "www", "files", "raw", "objects",
+               "codeload", "sum", "com", "org", "net", "the", "and", "site", "server",
+               "package", "packages", "index", "download", "downloads", "hub", "docs"}
+    words -= generic
+    for host in allow:
+        for label in host.lower().lstrip("*.").split(".")[:-1]:
+            if label in generic or len(label) < 3:
+                continue
+            if any(label.startswith(w) or w.startswith(label) for w in words):
+                return host
+    return None
+
+
 def typed_need(need: str, runtime: Runtime) -> tuple[str, str]:
     """(status, basis) of a typed need in `runtime`, from the manifest
     evaluator (`env.manifest.typed_requirement_status`).
@@ -428,6 +455,9 @@ def typed_need(need: str, runtime: Runtime) -> tuple[str, str]:
     if kind == "egress" and status == "unknown":
         if "*" in (facts.egress_deny or ()):
             return "unavailable", "egress_deny: *"
+        opened = _allow_listed(name, facts.egress_allow or ())
+        if opened:
+            return "available", f"egress_allow: {opened}"
         if facts.egress_allow:
             for entry in facts.lacks:
                 if EGRESS_CLOSED.search(entry):
@@ -452,10 +482,18 @@ def bind_runtime(pack: dict, bindings: dict, runtime: Runtime,    # noqa: F811
     from dataclasses import replace
     typed: dict = {}
     bindings = {name: dict(b) for name, b in bindings.items()}
+    searched = set()
     for b in bindings.values():
         for need in b.get("needs") or []:
-            if is_typed_need(need) and need not in typed:
+            if not is_typed_need(need):
+                continue
+            if b.get("via") == "web_search" and need.lower().startswith("egress:"):
+                # the runtime's search tool is the access to the public web
+                searched.add(need)
+            elif need not in typed:
                 typed[need] = typed_need(need, runtime)
+        if searched & set(b.get("needs") or []):
+            b["needs"] = [n for n in b["needs"] if n not in searched or b.get("via") != "web_search"]
         if library is None and b.get("effect") in runtime.forbid_effects:
             b["needs"] = list(b.get("needs") or []) + [f"policy:{b['effect']}"]
     usable = tuple(n for n, (status, _) in typed.items()
