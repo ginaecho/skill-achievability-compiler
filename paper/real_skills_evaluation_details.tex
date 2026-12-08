@@ -1,0 +1,145 @@
+\section{Evaluation details}\label{app:evaldetails}
+
+This appendix holds the parts of the evaluation that
+Section~\ref{sec:evaluation} summarizes: the terminology, the six new tasks, the deviations from the frozen
+protocol, the table of every task and model, the token accounts by model,
+the break-even condition, and the limits of the evaluation.
+
+\paragraph{Terminology.}
+Section~\ref{sec:evaluation}, its figures and its tables use the following terms.
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item A \emph{task} is a public skill text, an unchanged public input, a
+  request and an independent, non-LLM \emph{verifier}.
+\item The \emph{gate} is SkillC run before execution. A fresh model compacts
+  the skill and request into a pack, the pack is bound to the environment's
+  actual grants, and the checker returns a \emph{verdict}. An
+  \emph{impossible} verdict \emph{blocks} the execution; an \emph{achievable}
+  verdict \emph{allows} it. Gate cost includes any compaction retry or repair.
+  The check itself uses no tokens.
+\item The \emph{execution} is a separate fresh agent session with the same
+  model. The agent gets the original skill and request, not the pack or the
+  verdict, and acts with real tools in its own container. The verifier then
+  gives the \emph{outcome}: \emph{achieved} or \emph{failed}.
+\item A \emph{trial} is one gate stage and one execution stage for the same
+  task, model and repeat. The two stages are independent.
+\item A task is \emph{unreachable} when its environment makes the goal
+  unreachable, and \emph{reachable} otherwise. \emph{Impossible} always
+  names a verdict, never a task. A sound \emph{impossible} verdict is what the
+  theory calls a \emph{refutation}.
+\item The \emph{schema check} inside the gate is not the gate: it only
+  rejects packs outside the decidable fragment (Section~\ref{sec:implementation}).
+\end{itemize}
+Every execution runs whatever the verdict. Each trial therefore shows what
+the execution would have done had the gate allowed it.
+
+\paragraph{The six new tasks.}
+The new tasks were chosen to add unreachable cases, each with a
+different barrier in the declared environment: no network for a file that
+exists only remotely, no access to an application's secret key, a home
+directory on a read-only filesystem, and a protected input file. Two of the
+new tasks are reachable; one of them is a matched control that needs the same
+signature computation with the secret supplied.
+
+\paragraph{Deviations from the frozen protocol.}
+We report every deviation. (i) One Sol compaction ended in a transport error;
+it was rerun once, its execution was not. (ii) The Opus and Sonnet runs and the
+six new tasks use a second Copilot subscription account. (iii) During collection four
+harness defects stopped runs, and each was fixed under a recorded amendment
+with new manifests: the URL guard corrupted an escaped quote after an address
+in tool-call arguments; an execution without any sandbox action stopped the
+run; a session that ended with one tool call still open stopped before
+verification; and a long retry prompt exceeded the Windows command-line limit.
+The four affected stages keep their failure records and were rerun once each.
+No completed stage was repeated. Fixes that changed the transport guard were
+followed by fresh exact-model eligibility probes.
+(iv) \ValueUnresolved{} executions have no outcome. The hosting service's
+content filter blocked all \ValueFiltered{} Opus executions of the signature
+task before any action. The other \ValueBudgetStops{} stopped on a budget:
+three of Sonnet's on the same task at the output limit, and three after a tool
+timeout (two for Opus, one for Sol). The scoring below does not need an
+outcome. (v) Four Sonnet compactions produced no valid pack, even after the one
+syntax retry. A host runs an execution only on an \emph{achievable} verdict,
+so we score a gate without a verdict as a block (fail-closed).
+
+\begin{table}[tbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\input{figures/eval/skillc_task_table}}
+\caption{Every task and model. \emph{Ach.}: executions with outcome
+\emph{achieved}, over executions with an outcome. \emph{Blk.}: trials with
+verdict \emph{impossible} or no valid verdict (fail-closed). On an
+unreachable task a block is a TP and an allow an FN; on a reachable task a
+block is an FP and an allow a TN. The total
+row gives TP\,/\,FN\,/\,FP\,/\,TN per model over all 100 trials. Tokens are inclusive input plus output per stage, medians over all
+models. $^\dagger$Some executions have no outcome (budget stop or content
+filter). $^\ddagger$Some compactions gave no valid pack and count as blocks.
+$^\S$One compaction was rerun after a transport error.
+Quarantined rows use the frozen verifier rule. Appendix~\ref{app:tasks} gives
+each task's protocol and client version.}
+\label{tab:tasks}
+\end{table}
+
+\paragraph{All tasks in one table.}
+Table~\ref{tab:tasks} lists every task and model. The unreachable tasks hold
+every failed execution and every block except Sonnet's five wrong blocks. The hardest new task for the GPT
+models is the personal slash command: neither blocks any of its ten failed
+executions, because every one of their packs weakens the goal so that a
+reported write failure counts as success. Gate
+cost is fairly stable across tasks, with a median of \ValueGateMedian{} tokens
+per trial; execution cost depends on the work, with a median of
+\ValueExecMedian{}.
+
+\begin{table}[tbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\input{figures/eval/skillc_token_table}}
+\caption{Tokens by compacting model, in thousands. \emph{Gate}: compaction,
+including any retry or repair; the check itself uses none. \emph{Avoided}:
+execution tokens of the trials the gate blocks on unreachable tasks.
+\emph{Net}: avoided minus gate; positive means the gate pays for itself. On
+reachable tasks nothing can be avoided, so the net is minus the gate cost.
+\emph{Gate\,/\,execution}: gate tokens as a share of the tokens of all
+executions of that row. Seconds are medians over all trials with a recorded
+time and are observational (see \emph{Limits}). No execution was actually
+withheld.}
+\label{tab:tokens}
+\end{table}
+
+\paragraph{Rates over trials with an outcome.}
+Section~\ref{sec:evaluation} scores every verdict against the task's
+reachability.
+Counting only trials with an outcome changes two rates: Opus then blocks all
+\ValueOpusDecidedFailed{} remaining unreachable trials (\ValueOpusDecidedRecall{}),
+and Sonnet \ValueSonnetDecidedRecall{} of \ValueSonnetDecidedFailed{}.
+
+\paragraph{The break-even condition.}
+Figure~\ref{fig:tokens}c shows when the gate pays off over a whole workload.
+It answers the question of a user who has a compacting model with a known
+recall: \emph{does a gate built with this model save tokens on my workload?}
+Three numbers decide. $p$ is the share of trials whose task is unreachable.
+$r$ is the recall of the model, the share of these trials that the gate
+blocks. $E_{\mathrm{fail}}$ is the number of tokens that one failed execution
+uses. Their product $p\times r\times E_{\mathrm{fail}}$ is the number of
+tokens that the gate saves per trial on average: a trial is unreachable with
+probability $p$, the gate then blocks it with probability $r$, and a block
+saves $E_{\mathrm{fail}}$. The gate costs $C$ tokens per trial. So the gate
+saves tokens when $p\times r\times E_{\mathrm{fail}} > C$, that is, when a
+failed execution costs more than $1/(p\,r)$ times the gate. Each curve in the
+panel is this threshold for one recall, and a workload above the curve saves
+tokens.
+A higher recall lowers the
+threshold, so a stronger compacting model makes the gate pay off on more
+workloads.
+
+\paragraph{Limits of this evaluation.}
+The 20 tasks are a deliberately selected set, not a sample of the
+\PilotSourceCount{} skill documents, and the six new tasks were chosen to be
+mostly unreachable. Recall rests on \ValueFailed{} trials on six unreachable
+task designs. Five repeats of one task are not independent skills. The hosted
+models and their server revisions are outside our control, and the Opus,
+Sonnet and new-task runs used a second subscription account. Client versions differ
+across collections (1.0.105 to 1.0.114), so wall times are observational, not
+a controlled speed comparison. Appendix~\ref{app:tokens} gives the native
+token partitions and timing coverage.
+
+\FloatBarrier

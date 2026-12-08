@@ -9,6 +9,28 @@ named-author preprint mode. References, formal appendices, pilot evidence,
 and the NeurIPS checklist follow the main text. The formatting archive and
 its unmodified example/checklist sources are retained alongside the paper.
 
+## Layout revision (2026-12-08): ten-page main text
+
+The main text (Sections 1 to 8) now ends on page 10; references start on
+page 11 and the PDF has 59 pages. No measurement, theorem or proof changed.
+Material that left the main text was moved, not deleted, into new appendices:
+
+- E: the three verification signals with examples, and the mechanization scope
+  of the guarantees.
+- F: the flight example with all four kinds of effect.
+- G: the worked real skill, step by step, with its two-page figure.
+- H: implementation details of the conformance step.
+- I (`real_skills_evaluation_details.tex`): full terminology, the six new
+  tasks, deviations from the frozen protocol, the table of every task and
+  model, the token table, the break-even condition and the limits.
+- M: the full comparison with related systems and its table.
+- N: the limitations stated in short form in Section 7, in full, and the
+  broader-impact paragraph.
+
+Appendices A to D keep their letters; the former E, F and G are now J, K and
+L. The main text keeps a short summary and a pointer for each moved part.
+Figures 1 and 3 are set at 84% of the line width and Figure 2 at 90%.
+
 ## Current empirical revision (2026-11-23)
 
 The active evaluation is a selected two-task pilot: two public skill texts,

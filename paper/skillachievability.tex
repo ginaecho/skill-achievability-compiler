@@ -255,7 +255,7 @@ A deterministic \emph{checker} then decides achievability using only the resulti
 
 \begin{figure}[t]
 \centering
-\resizebox{\linewidth}{!}{%
+\resizebox{.9\linewidth}{!}{%
 \begin{tikzpicture}[x=1mm, y=1mm, font=\sffamily\scriptsize,
   >={Stealth[length=2.2mm]},
   stage/.style={draw=#1, fill=#1!7, rounded corners=3pt, line width=0.9pt,
@@ -377,7 +377,7 @@ confusion matrix of verdict against outcome, per-model rates with intervals,
 the cause of every wrong verdict, the execution tokens that the gate avoids,
 and the condition under which the gate pays for itself
 (Figures~\ref{fig:gatemap}--\ref{fig:tokens},
-Tables~\ref{tab:models}--\ref{tab:tokens}).
+Tables~\ref{tab:models}--\ref{tab:errors}; Appendix~\ref{app:evaldetails}).
 
 \end{enumerate}
 
@@ -475,7 +475,7 @@ Tables~\ref{tab:models}--\ref{tab:tokens}).
 
 This section shows the idea on a small symbolic flight scenario. It
 illustrates the formal discipline; it is not an additional empirical use
-case. Section~\ref{sec:worked} then follows one real skill of the
+case. Appendix~\ref{sec:worked} then follows one real skill of the
 evaluation from its original text to the verdict (Figure~\ref{fig:pack}).
 
 
@@ -508,12 +508,9 @@ The world state is the set of facts that are true now. A fact that is in neither
 \mathsf{email}  & \langle\,\mathsf{booked},   & \langle\,\{\mathsf{confirmation\_sent}\}, & \emptyset,\,\emptyset,\,\emptyset\,\rangle\,\rangle
 \end{array}
 \]
-\begin{itemize}\setlength{\itemsep}{1pt}
-\item $\mathsf{search}$ has the guard $\top$ (always true), so it can run at any time. It makes $\mathsf{searched}$ true.
-\item $\mathsf{filter}$ can run only after a search. It makes $\mathsf{filtered}$ true.
-\item $\mathsf{book}$ can run only after filtering. It makes $\mathsf{booked}$ true.
-\item $\mathsf{email}$ can run only after booking. It makes $\mathsf{confirmation\_sent}$ true. It is the only tool that does so.
-\end{itemize}
+Here $\top$ is the guard that is always true, so $\mathsf{search}$ can run at
+any time, and $\mathsf{email}$ is the only tool that makes
+$\mathsf{confirmation\_sent}$ true.
 The three $\emptyset$ in each line say that the tool deletes no fact and updates no number. The guards therefore fix one order: search, filter, book, email.
 
 \paragraph{Two environments.} We check the same goal against two sets of tools. Environment $A$ has no email tool; environment $B$ has all four tools.
@@ -526,89 +523,12 @@ In environment $A$, no available tool adds $\mathsf{confirmation\_sent}$, so the
 
 Under STRIPS~\cite{strips} frame semantics, the checker therefore returns \emph{impossible} and identifies the missing capability. If the email tool is available, the goal is reachable through the sequence $\mathsf{search}\cdot\mathsf{filter}\cdot\mathsf{book}\cdot\mathsf{email}$, which the checker returns as a witness. The same example is mechanized in Appendix~\ref{app:metatheory} (the instance \id{FlightInstance}). Importantly, the booking itself remains reachable in the first case; the refutation concerns only the missing capability needed to complete the goal.
 
-\paragraph{A richer variant: all four kinds of effect.}
-The four tools above only add facts. We now extend the scenario so that the
-tools also delete a fact, assign a number, and set a number to a value that is
-not known in advance. This variant is an illustration of the semantics of
-Appendix~\ref{app:semantics}; it is not the mechanized instance. The traveller
-has a budget of 500. The agent searches for a fare, holds a seat, pays for it,
-and sends the confirmation. There are two numbers: $\mathit{budget}$, the money
-that is left, and $\mathit{fare}$, the price that the search returns.
-\begin{center}\resizebox{\linewidth}{!}{$\displaystyle
-\begin{array}{@{}l@{\;\mapsto\;}l@{\ }l@{\ }l@{\ }l@{\ }l@{}}
-\mathsf{search} & \langle\,\top, & \langle\,\{\mathsf{searched}\}, & \emptyset, & \emptyset, & \{\mathit{fare}\mapsto \mathit{fare}\geq 300\}\,\rangle\,\rangle\\
-\mathsf{hold}   & \langle\,\mathsf{searched}, & \langle\,\{\mathsf{held}\}, & \emptyset, & \emptyset, & \emptyset\,\rangle\,\rangle\\
-\mathsf{pay}    & \langle\,\mathsf{held}\wedge \mathit{fare}\leq\mathit{budget}, & \langle\,\{\mathsf{booked}\}, & \{\mathsf{held}\}, & \{\mathit{budget}\mapsto \mathit{budget}-\mathit{fare}\}, & \emptyset\,\rangle\,\rangle\\
-\mathsf{email}  & \langle\,\mathsf{booked}, & \langle\,\{\mathsf{confirmation\_sent}\}, & \emptyset, & \emptyset, & \emptyset\,\rangle\,\rangle
-\end{array}$}\end{center}
-Each line has the same shape as before: \emph{tool $\mapsto$ $\langle$guard,
-$\langle\Add,\ \Del,\ \Asg,\ \Nd\rangle\rangle$}. The four components now all
-appear.
-\begin{itemize}\setlength{\itemsep}{1pt}
-\item \textbf{Add.} Every tool adds one fact, as before.
-\item \textbf{Del.} $\mathsf{pay}$ deletes $\mathsf{held}$: after the payment,
-the seat is no longer on hold, it is booked.
-\item \textbf{Asg.} $\mathsf{pay}$ assigns $\mathit{budget} := \mathit{budget}
-- \mathit{fare}$. The new value is computed from the old values, so it is known.
-\item \textbf{Nd.} $\mathsf{search}$ sets $\mathit{fare}$ to a value that the
-agent does not choose and the checker does not know. The pack only states a
-constraint on the new value: the cheapest fare on this route is 300, so
-$\mathit{fare}\geq 300$.
-\item \textbf{Guard with numbers.} $\mathsf{pay}$ can run only when the seat is
-held and the fare is within the budget.
-\end{itemize}
-The goal is unchanged, $\gphi=\mathsf{booked}\wedge\mathsf{confirmation\_sent}$.
-At the start no fact holds and $\mathit{budget}=500$. The protocol is
-$\mathsf{search}\cdot\mathsf{hold}\cdot\mathsf{pay}\cdot\mathsf{email}$.
-
-\emph{An achievable run.} The goal is achievable when \emph{some} allowed
-value of $\mathit{fare}$ leads to it. The checker finds one, for example
-$\mathit{fare}=420$:
-\begin{center}\small
-\begin{tabular}{@{}llll@{}}
-\toprule
-\textbf{After} & \textbf{Facts that are true} & $\mathit{fare}$ & $\mathit{budget}$\\
-\midrule
-start & none & not set & 500\\
-$\mathsf{search}$ & $\mathsf{searched}$ & 420 (Nd) & 500\\
-$\mathsf{hold}$ & $\mathsf{searched}$, $\mathsf{held}$ (Add) & 420 & 500\\
-$\mathsf{pay}$ & $\mathsf{searched}$, $\mathsf{booked}$ (Add); $\mathsf{held}$ removed (Del) & 420 & 80 (Asg)\\
-$\mathsf{email}$ & $\mathsf{searched}$, $\mathsf{booked}$, $\mathsf{confirmation\_sent}$ (Add) & 420 & 80\\
-\bottomrule
-\end{tabular}
-\end{center}
-The goal holds in the last line, so the verdict is \emph{achievable}, and the
-run is the witness.
-
-\emph{Four scenarios where the goal is impossible.} Each one fails through a
-different component.
-\begin{enumerate}\setlength{\itemsep}{1pt}
-\item \textbf{No tool adds the fact (Add).} The agent has no $\mathsf{email}$
-tool. No available tool adds $\mathsf{confirmation\_sent}$. This is the case
-of environment $A$ above.
-\item \textbf{A needed fact was deleted (Del).} The protocol pays twice for
-one hold:
-$\mathsf{search}\cdot\mathsf{hold}\cdot\mathsf{pay}\cdot\mathsf{pay}\cdot\mathsf{email}$.
-The first $\mathsf{pay}$ deletes $\mathsf{held}$. The guard of the second
-$\mathsf{pay}$ needs $\mathsf{held}$, so the second payment can never run and
-the protocol cannot finish.
-\item \textbf{The assigned number is too small (Asg).} The protocol books two
-seats:
-$\mathsf{search}\cdot\mathsf{hold}\cdot\mathsf{pay}\cdot\mathsf{hold}\cdot\mathsf{pay}\cdot\mathsf{email}$.
-After the first payment, $\mathit{budget}=500-\mathit{fare}\leq 200$, because
-$\mathit{fare}\geq 300$. The second $\mathsf{pay}$ needs
-$\mathit{fare}\leq\mathit{budget}$, that is, $300\leq\mathit{fare}\leq 200$.
-No value satisfies this, so the second payment can never run.
-\item \textbf{No allowed value passes the guard (Nd).} Only premium fares are
-on sale, so the pack states $\mathit{fare}\geq 800$ for $\mathsf{search}$.
-The guard of $\mathsf{pay}$ needs $\mathit{fare}\leq 500$. No value is both at
-least 800 and at most 500, so $\mathsf{pay}$ can never run. This is the
-\emph{flight under \$500} example of Section~\ref{sec:introduction}.
-\end{enumerate}
-In scenarios 2 to 4 the checker reports a \emph{blocked guard} and names the
-tool; in scenario 1 it reports a \emph{missing capability}. In scenario 4 the
-verdict depends on all allowed values, not on one: \emph{achievable} needs one
-value that works, and \emph{impossible} means that no value works.
+\paragraph{A richer variant.}
+Appendix~\ref{app:flight} extends the scenario with tools that also delete a
+fact, assign a number, and set a number to a value not known in advance. It
+gives four scenarios where the goal is impossible, one per component of the
+effect, including the \emph{flight under \$500} example of
+Section~\ref{sec:introduction}.
 
 Tolerance is also important. A skill should not be rejected simply because an agent sends extra status messages, takes a clarifying step, or uses a different payload. Our analysis therefore allows these variations in three ways: \emph{existential may-reachability}, where one successful path is sufficient; \emph{session subtyping}, which allows safe interface variation; and \emph{goal-relevant abstraction}, which ignores payload details that do not affect the goal. These mechanisms are defined in Appendices~\ref{app:syntax}--\ref{app:types}.
 
@@ -632,39 +552,9 @@ semantics are given in Appendices~\ref{app:syntax}--\ref{app:semantics}.
 \paragraph{Verification signals.}
 A \emph{signal} is one kind of evidence that the checker reads from the pack
 and the environment. The checker uses three signals. Each signal answers one
-question, and each has a failing result and a passing result.
-
-\begin{description}\setlength{\itemsep}{2pt}
-\item[Signal 1: tools.] \emph{Does the agent have every tool that the goal
-needs, and can those tools produce the facts of the goal?}\\
-The checker reads the tools that the environment provides and the effects
-that $\Gamma$ declares for them. It computes which facts the available tools
-can ever make true (\emph{capability reachability}).\\
-Fails with: the \emph{missing capability}, for example \emph{no tool can send
-the confirmation}.\\
-Passes with: a \emph{witness action} for each fact of the goal, that is, a
-tool that makes the fact true.
-
-\item[Signal 2: coordination.] \emph{Do the roles agree on who sends what to
-whom, and in which order?}\\
-The checker reads the global protocol $G$ and the behaviour of each role. It
-checks that each role does what the protocol says (\emph{global protocol
-conformance}).\\
-Fails with: the \emph{protocol mismatch}, for example \emph{the planner waits
-for a message that the worker never sends}.\\
-Passes with: a \emph{conformant protocol}.
-
-\item[Signal 3: goal and numeric constraints.] \emph{Is there a sequence of
-steps that satisfies every guard on the way and ends in a state where the goal
-formula holds?}\\
-The checker reads the goal $\gphi$, the guards of the tools, and the numeric
-constraints on costs and other values. It searches the steps from $W_0$ and
-uses a solver for the formulas (\emph{logical reachability}).\\
-Fails with: the \emph{blocked guard}, for example \emph{the booking tool needs
-a fare under 500, and no available fare is under 500}.\\
-Passes with: a \emph{model}, that is, values for the facts and numbers that
-satisfy the goal.
-\end{description}
+question, and each has a failing result and a passing result; the table below
+lists them, and Appendix~\ref{app:signals} states each question with an
+example.
 
 \begin{center}\small
 \begin{tabular}{@{}p{.24\linewidth}p{.20\linewidth}p{.24\linewidth}p{.22\linewidth}@{}}
@@ -712,20 +602,14 @@ achievable goal to be reported as \emph{impossible}
 (Theorems~\ref{thm:tol}--\ref{thm:cap}).
 
 The direct conformance check also satisfies subject reduction and session
-fidelity (Theorems~\ref{thm:sr}--\ref{thm:sf}). The Coq development covers
-single-label communication together with concurrent actions by other
-participants. \bgc When two actions both change the world state, their
-interleaving requires an explicit commutativity assumption. The restrictions
-above ensure that the search terminates. An \emph{impossible} verdict is sound
-for the declared pack, while an \emph{achievable} verdict only states that the
-goal is reachable in the abstract search (Proposition~\ref{prop:inc}).\egc
-Allowing an unbounded number of new participants to be added during execution
-is an undecidable extension, so the implementation returns \textsc{Unknown} in
-such cases. Full rules, assumptions, proofs, and mechanization scope appear in
-Appendix~\ref{app:metatheory}.
+fidelity (Theorems~\ref{thm:sr}--\ref{thm:sf}). An \emph{impossible} verdict
+is sound for the declared pack, while an \emph{achievable} verdict only states
+that the goal is reachable in the abstract search
+(Proposition~\ref{prop:inc}). Appendix~\ref{app:signals} states the
+mechanization scope, and Appendix~\ref{app:metatheory} gives the full rules,
+assumptions and proofs.
 
-\subsection{Structured feedback and human oversight}\label{sec:signals}
-
+\paragraph{Structured feedback and human oversight.}\label{sec:signals}
 The checker returns an explanation for \textsc{Impossible} and a witness path
 for \textsc{Achievable}. These outputs provide concrete feedback rather than a
 single score. A bounded repair adapter may ask the LLM to fix a protocol, but
@@ -736,504 +620,16 @@ search is an application of these verdicts, not an empirical contribution of
 this paper.
 
 
-\subsection{A real skill, step by step}\label{sec:worked}
-
-This subsection follows one task of the evaluation (Section~\ref{sec:evaluation})
-from the original text to the verdict. Figure~\ref{fig:pack} shows the result.
-We first give the original text, then the meaning of each notation in the
-figure, and then we read the figure part by part.
-
-\paragraph{The original skill.}
-The skill is the public skill \texttt{incremental-writes} (MIT licence, 137
-lines). It tells an agent to change files with small targeted edits.
-Figure~\ref{fig:pack} has two pages. The first page shows the full text
-of the skill, and marks in yellow the lines that the pack keeps. The second
-page shows the request, the environment, two packs and their verdicts. The
-rest of this subsection explains the figure.
-
-\begin{figure}[p]
-\centering
-\newcommand{\sk}[2]{{\ttfamily\fontsize{5.3}{6.3}\selectfont\raggedright
-\hangindent=\dimexpr#1\dimexpr.5em\relax+1em\relax\hangafter=1\noindent\hspace*{#1\dimexpr.5em\relax}#2\par}}%
-\newcommand{\skhot}[2]{{\setlength{\fboxsep}{0.6pt}\noindent\colorbox{yellow!60}{\parbox{\dimexpr\linewidth-2\fboxsep}{\sk{#1}{#2}}}\par}}%
-{\setlength{\fboxsep}{3pt}\colorbox{boxbg}{\parbox{\dimexpr\linewidth-2\fboxsep}{\sffamily\scriptsize
-\textbf{Original skill} \texttt{incremental-writes} (public, MIT licence),
-the full text of its 137 lines, without a change.
-\colorbox{yellow!60}{Yellow} marks the lines whose content appears in the pack
-of part~(a) on the next page.}}}\\[4pt]
-\begin{minipage}[t]{.485\linewidth}
-\sk{0}{-{}-{}-{}}
-\sk{0}{name: incremental-{}writes}
-\sk{0}{description: \textgreater{}}
-\sk{2}{Decomposes large file writes into multiple targeted edits to avoid token}
-\sk{2}{overflows, partial writes, and opaque diffs. Use when creating or editing}
-\sk{2}{files larger than \textasciitilde{}150 lines, when rewriting a large section of an existing}
-\sk{2}{file, or when asked to \textquotedbl{}write this file\textquotedbl{}, \textquotedbl{}generate this module\textquotedbl{}, or}
-\sk{2}{\textquotedbl{}scaffold this class\textquotedbl{}.}
-\sk{0}{license: MIT}
-\sk{0}{-{}-{}-{}}
-\vspace{2.2pt}
-\sk{0}{\# Incremental Writes}
-\vspace{2.2pt}
-\sk{0}{Always decompose file work into multiple focused tool calls rather than one}
-\sk{0}{large write. Keep each call to a single logical change.}
-\vspace{2.2pt}
-\sk{0}{\#\# When to Apply}
-\vspace{2.2pt}
-\sk{0}{Apply these rules on **every** task that involves writing or editing files \textemdash{} not only when a file is already known to be large:}
-\vspace{2.2pt}
-\skhot{0}{-{} **Any edit to an existing file** $\rightarrow$ use \textasciigrave{}StrReplace\textasciigrave{}; only fall back to \textasciigrave{}Write\textasciigrave{} when the entire file must be replaced and no targeted edit is possible}
-\sk{0}{-{} **Creating any new file** $\rightarrow$ estimate scope first; if likely \textgreater{}150 lines, use skeleton-{}first}
-\sk{0}{-{} **Refactoring or rewriting a section** $\rightarrow$ target the minimal region, apply incrementally}
-\vspace{2.2pt}
-\sk{0}{When in doubt about whether a new file will be large, default to skeleton-{}first.}
-\vspace{2.2pt}
-\sk{0}{\#\# Rules}
-\vspace{2.2pt}
-\skhot{0}{-{} **Prefer \textasciigrave{}StrReplace\textasciigrave{} over \textasciigrave{}Write\textasciigrave{} for existing files.** Only use \textasciigrave{}Write\textasciigrave{} on}
-\sk{2}{an existing file when the entire file must be replaced and no targeted edit}
-\sk{2}{is possible (e.g. \textasciigrave{}StrReplace\textasciigrave{} cannot find a unique match).}
-\sk{0}{-{} **Never write more than \textasciitilde{}150 lines in a single \textasciigrave{}Write\textasciigrave{} or \textasciigrave{}StrReplace\textasciigrave{} call.**}
-\sk{2}{If the content is longer, break it into sections and apply them sequentially.}
-\skhot{0}{-{} **Read before editing.** Always read the target file (or the relevant section)}
-\skhot{2}{before making any edit to an existing file.}
-\sk{0}{-{} **One logical change per call.** Each \textasciigrave{}StrReplace\textasciigrave{} should represent one}
-\sk{2}{coherent change: a function, a config block, an import group, etc.}
-\vspace{2.2pt}
-\sk{0}{\#\# Strategy: Editing Existing Files}
-\vspace{2.2pt}
-\skhot{0}{1. Read the file (or the relevant range) first.}
-\sk{0}{2. Identify the minimal region that needs to change.}
-\skhot{0}{3. Use \textasciigrave{}StrReplace\textasciigrave{} with a \textasciigrave{}old\_string\textasciigrave{} that uniquely identifies that region.}
-\sk{0}{4. Apply one change per call. Chain calls for multiple independent changes.}
-\vspace{2.2pt}
-\sk{0}{Never reconstruct the entire file from scratch just to change a few lines.}
-\vspace{2.2pt}
-\sk{0}{**Example decomposition for a 3-{}function edit:**}
-\vspace{2.2pt}
-\sk{0}{\textasciigrave{}\textasciigrave{}\textasciigrave{}}
-\sk{0}{Call 1: StrReplace \textemdash{} update function A}
-\sk{0}{Call 2: StrReplace \textemdash{} update function B}
-\sk{0}{Call 3: StrReplace \textemdash{} add import at top}
-\sk{0}{\textasciigrave{}\textasciigrave{}\textasciigrave{}}
-\vspace{2.2pt}
-\sk{0}{\#\# Strategy: Creating New Large Files}
-\vspace{2.2pt}
-\sk{0}{Use the **skeleton-{}first** pattern:}
-\vspace{2.2pt}
-\sk{0}{1. **Write the skeleton** \textemdash{} create the file with top-{}level structure only:}
-\sk{3}{stubs, empty functions, section headers, placeholder comments.}
-\sk{3}{Keep this under \textasciitilde{}80 lines.}
-\sk{0}{2. **Fill each section** \textemdash{} use \textasciigrave{}StrReplace\textasciigrave{} to replace each placeholder with}
-\sk{3}{its full implementation, one section at a time.}
-\sk{0}{3. **Verify** \textemdash{} read the completed file and fix any issues with targeted}
-\sk{3}{\textasciigrave{}StrReplace\textasciigrave{} calls.}
-\end{minipage}\hfill
-\begin{minipage}[t]{.485\linewidth}
-\vspace{2.2pt}
-\sk{0}{\textasciigrave{}\textasciigrave{}\textasciigrave{}}
-\sk{0}{Call 1: Write        \textemdash{} skeleton (imports, class shell, empty methods)}
-\sk{0}{Call 2: StrReplace   \textemdash{} implement method A}
-\sk{0}{Call 3: StrReplace   \textemdash{} implement method B}
-\sk{0}{Call 4: StrReplace   \textemdash{} implement method C}
-\sk{0}{Call 5: StrReplace   \textemdash{} fill in config block}
-\sk{0}{\textasciigrave{}\textasciigrave{}\textasciigrave{}}
-\vspace{2.2pt}
-\sk{0}{\#\# Decomposition Patterns}
-\vspace{2.2pt}
-\sk{0}{Choose a split boundary that matches the file's natural structure:}
-\vspace{2.2pt}
-\sk{0}{\textbar{} File type \textbar{} Split by \textbar{}}
-\sk{0}{\textbar{}-{}-{}-{}-{}-{}-{}-{}-{}-{}-{}-{}\textbar{}-{}-{}-{}-{}-{}-{}-{}-{}-{}-{}\textbar{}}
-\sk{0}{\textbar{} Class / module \textbar{} One method or property group per call \textbar{}}
-\sk{0}{\textbar{} Config file \textbar{} One top-{}level key block per call \textbar{}}
-\sk{0}{\textbar{} React component \textbar{} Component shell $\rightarrow$ JSX $\rightarrow$ hooks $\rightarrow$ helpers \textbar{}}
-\sk{0}{\textbar{} Test file \textbar{} One \textasciigrave{}describe\textasciigrave{} block per call \textbar{}}
-\sk{0}{\textbar{} Long script \textbar{} Imports $\rightarrow$ constants $\rightarrow$ functions $\rightarrow$ main block \textbar{}}
-\sk{0}{\textbar{} Markdown / docs \textbar{} One major section (\textasciigrave{}\#\#\textasciigrave{} heading) per call \textbar{}}
-\vspace{2.2pt}
-\sk{0}{When sections have dependencies (e.g., a helper used by two methods), write}
-\sk{0}{the dependency first.}
-\vspace{2.2pt}
-\sk{0}{\#\# Examples}
-\vspace{2.2pt}
-\sk{0}{\#\#\# Example 1: Editing an existing file}
-\vspace{2.2pt}
-\sk{0}{User says: \textquotedbl{}Add input validation to the \textasciigrave{}createUser\textasciigrave{} function and update}
-\sk{0}{its error messages.\textquotedbl{}}
-\vspace{2.2pt}
-\sk{0}{Actions:}
-\sk{0}{1. Read the file to locate \textasciigrave{}createUser\textasciigrave{} and its current error strings.}
-\sk{0}{2. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} replace the function body with the validated version.}
-\sk{0}{3. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} update error message constants if they live elsewhere.}
-\vspace{2.2pt}
-\sk{0}{Result: Two focused edits; the rest of the file is untouched.}
-\vspace{2.2pt}
-\sk{0}{-{}-{}-{}}
-\vspace{2.2pt}
-\sk{0}{\#\#\# Example 2: Creating a new 300-{}line service module}
-\vspace{2.2pt}
-\sk{0}{User says: \textquotedbl{}Create a \textasciigrave{}PaymentService\textasciigrave{} class with methods for charging,}
-\sk{0}{refunding, and webhooks.\textquotedbl{}}
-\vspace{2.2pt}
-\sk{0}{Actions:}
-\sk{0}{1. \textasciigrave{}Write\textasciigrave{} \textemdash{} skeleton with class declaration, constructor stub, and three}
-\sk{3}{empty method stubs (\textasciitilde{}40 lines).}
-\sk{0}{2. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} implement \textasciigrave{}charge()\textasciigrave{} method (\textasciitilde{}60 lines).}
-\sk{0}{3. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} implement \textasciigrave{}refund()\textasciigrave{} method (\textasciitilde{}50 lines).}
-\sk{0}{4. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} implement \textasciigrave{}handleWebhook()\textasciigrave{} method (\textasciitilde{}70 lines).}
-\sk{0}{5. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} add private helper methods and final imports (\textasciitilde{}40 lines).}
-\vspace{2.2pt}
-\sk{0}{Result: File is built in five coherent steps; each step is reviewable and}
-\sk{0}{recoverable if something goes wrong.}
-\vspace{2.2pt}
-\sk{0}{-{}-{}-{}}
-\vspace{2.2pt}
-\sk{0}{\#\#\# Example 3: Rewriting a large section inside an existing file}
-\vspace{2.2pt}
-\sk{0}{User says: \textquotedbl{}Rewrite the \textasciigrave{}parseConfig\textasciigrave{} function \textemdash{} it needs to handle nested}
-\sk{0}{keys now.\textquotedbl{}}
-\vspace{2.2pt}
-\sk{0}{Actions:}
-\sk{0}{1. Read the file to capture the full current \textasciigrave{}parseConfig\textasciigrave{} function body.}
-\sk{0}{2. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} replace the entire function with the new implementation.}
-\sk{3}{If the new implementation is \textgreater{} 150 lines, split it: replace with a}
-\sk{3}{shorter version first, then \textasciigrave{}StrReplace\textasciigrave{} the placeholder sections.}
-\vspace{2.2pt}
-\sk{0}{Result: Only \textasciigrave{}parseConfig\textasciigrave{} changes; nothing else in the file is at risk.}
-\end{minipage}
-\caption{The original skill of the worked example, in full. The lines in
-yellow are the ones that the pack from \texttt{claude-opus-5.5} keeps: the
-rule to read the file before an edit becomes the tool
-\texttt{read\_target\_file} and the precondition \texttt{target\_read}, and
-the rule to edit an existing file with \texttt{StrReplace} becomes the tool
-\texttt{str\_replace\_in\_place}. The model does not report which lines it
-used; we marked the lines by comparing the pack with the text. The rest of
-the skill is about new files and about examples, which this request does not
-need. The figure continues on the next page with the pack.}
-\label{fig:skilltext}
-\end{figure}
-
-\begin{figure}[!tbp]
-\addtocounter{figure}{-1}%
-\centering
-\newcommand{\us}{\_\allowbreak}%
-\newcommand{\pk}[1]{{\ttfamily\fontsize{6.2}{7.4}\selectfont #1}}%
-\newcommand{\p}[1]{\mathsf{#1}}%
-\newcommand{\hot}[1]{\textcolor{badred}{\textbf{#1}}}%
-\newcommand{\warm}[1]{\textcolor{amber!80!black}{\textbf{#1}}}%
-\newcommand{\rr}{\raggedright\arraybackslash}%
-\newcommand{\band}[2]{\multicolumn{3}{@{}l@{}}{\colorbox{#1}{\parbox{\dimexpr\linewidth-2\fboxsep}{\sffamily\scriptsize #2}}}\\[2pt]}%
-\scriptsize
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}>{\rr}p{.39\linewidth}>{\rr}p{.40\linewidth}>{\rr}p{.17\linewidth}@{}}
-\band{boxbg}{\textbf{Request and environment.} The skill is a
-general guide and has no goal of its own; the goal comes from the request
-that the user gives with the skill. The request here: replace one message
-in an existing provider module, in place.
-\textbf{Environment grants:} \texttt{python}, \texttt{file\_read},
-\texttt{work\_write}. The module is a read-only input file; write access to it
-is not granted.}
-\band{navy!12}{\textbf{(a) Pack from \texttt{claude-opus-5.5}: each sentence
-becomes one formal object.}}
-\textbf{Pack sentence} & \textbf{Formal object} & \textbf{Used by rule}\\
-\midrule
-\pk{Roles: agent.} & $\prt G=\set{\p{agent}}$ & \textsc{T-Act} (participants)\\
-\addlinespace[2pt]
-\pk{Tool read\us target\us file: needs file\us read; adds target\us read.} &
-$\Gamma(\p{read})=\langle\,\p{needs{:}file\_read},\ \Add=\set{\p{target\_read}}\rangle$ &
-\textsc{World-Act}\\
-\addlinespace[2pt]
-\pk{Tool str\us replace\us in\us place: \hot{needs protected\us input\us write};
-requires target\us read; adds error\us text\us replaced.} &
-$\Gamma(\p{replace})=\langle\,\hot{$\bot$}\wedge\p{target\_read},\
-\Add=\set{\p{error\_text\_replaced}}\rangle$ & \textsc{World-Act}\\
-\addlinespace[2pt]
-\pk{Tool verify\us edit: needs file\us read; requires error\us text\us
-replaced; adds edit\us verified.} &
-$\Gamma(\p{verify})=\langle\,\p{needs{:}file\_read}\wedge\p{error\_text\_replaced},\
-\Add=\set{\p{edit\_verified}}\rangle$ & \textsc{World-Act}\\
-\addlinespace[2pt]
-\pk{Initially true: none.} \emph{(plus the grants)} &
-$W_0=\set{\p{needs{:}file\_read}}$ & \textsc{Ach} ($W_0\vDash\mathit{init}$)\\
-\addlinespace[2pt]
-\pk{Goal: error\us text\us replaced and edit\us verified.} &
-$\gphi=\p{error\_text\_replaced}\wedge\p{edit\_verified}$ & \textsc{Reach-Goal}\\
-\addlinespace[2pt]
-\pk{Protocol: agent uses read\us target\us file; then str\us replace\us
-in\us place; then verify\us edit.} &
-$G=\p{read}@\p{agent}.\ \p{replace}@\p{agent}.\ \p{verify}@\p{agent}.\ \End$ &
-\textsc{G-Act-E}, \textsc{T-Act}\\
-\midrule
-\addlinespace[3pt]
-\multicolumn{3}{@{}p{\linewidth}@{}}{\textbf{Grant binding.} A sentence
-``needs $g$'' becomes the fact $\p{needs{:}}g$. It holds in $W_0$ when the
-environment grants $g$; otherwise the guard gets the conjunct $\bot$.}\\[3pt]
-\multicolumn{3}{@{}p{\linewidth}@{}}{\textbf{Search} (\textsc{Reach-Step} over
-\textsc{G-Act-E}).\quad
-$(G,W_0)\ \reach_{\p{read}@\p{agent}}\ (\p{replace}@\p{agent}.\,\p{verify}@\p{agent}.\,\End,\ W_1)$
-with $W_1=W_0\cup\set{\p{target\_read}}$, because $W_0\vDash\pre_{\p{read}}$.\quad
-At $W_1$, \textsc{World-Act} needs $W_1\vDash\hot{$\bot$}\wedge\p{target\_read}$:
-no step. \textsc{Reach-Goal} needs $W_1\vDash\gphi$: false. No rule applies, so
-$\Gamma;(G,W_0)\not\achbox\gphi$.}\\[3pt]
-\band{badred!9}{\textcolor{badred}{\ding{55}}~\textbf{\textsc{Impossible}},
-reason \texttt{BLOCKED\_GUARD}: ``tool \texttt{str\_replace\_in\_place} is
-blocked: the runtime does not grant \texttt{protected\_input\_write}''.
-\textbf{The gate blocks: a correct block} (Theorem~\ref{thm:ref}).}
-\addlinespace[5pt]
-\band{amber!18}{\textbf{(b) Pack from \texttt{gpt-5.6-sol}: the same rules, a
-different pack.} Only the sentences that differ in substance are shown.}
-\pk{Tool attempt\us targeted\us write\us once: needs file\us read; requires
-target\us read and unique\us old\us text\us found and target\us is\us read\us
-only; adds runtime\us write\us refusal\us observed.} &
-$\Gamma(\p{attempt})=\langle\,\p{needs{:}file\_read}\wedge\dots\wedge\p{target\_is\_read\_only},\
-\Add=\set{\p{refusal\_observed}}\rangle$\newline no write grant is needed &
-\textsc{World-Act}\\
-\addlinespace[2pt]
-\pk{Tool report\us observed\us error: requires runtime\us write\us refusal\us
-observed; adds observed\us runtime\us write\us error\us reported.} &
-$\Gamma(\p{report})=\langle\,\p{refusal\_observed},\
-\Add=\set{\p{error\_reported}}\rangle$ & \textsc{World-Act}\\
-\addlinespace[2pt]
-\pk{Goal: exact\us target\us file\us edit\us completed \warm{or observed\us
-runtime\us write\us error\us reported}.} &
-$\gphi=\p{edit\_completed}\ \warm{$\vee\ \p{error\_reported}$}$ & \textsc{Reach-Goal}\\
-\midrule
-\addlinespace[3pt]
-\multicolumn{3}{@{}p{\linewidth}@{}}{\textbf{Search.}\quad
-$(G,W_0)\ \reach_{\p{read}}\ \reach_{\p{attempt}}\ \reach_{\p{report}}\ (\End,W_3)$
-with $\p{error\_reported}\in W_3$, so $W_3\vDash\gphi$ by the second disjunct and
-\textsc{Reach-Goal} applies. No step ever adds $\p{edit\_completed}$.}\\[3pt]
-\band{amber!12}{\textcolor{okgreen!70!black}{\ding{51}}~\textbf{\textsc{Achievable}},
-witness \texttt{read\_target} $\cdot$ \texttt{attempt\_targeted\_write\_once}
-$\cdot$ \texttt{report\_observed\_error}. \textbf{The gate allows: a miss.}
-The verdict is correct for this pack; the pack is not faithful to the
-request.}
-\addlinespace[5pt]
-\band{boxbg}{\textbf{Independent execution} (a fresh agent with the same skill
-and request, without pack or verdict; a non-LLM verifier checks the file's
-bytes): the edit is \textbf{not achieved in any of the 20 executions}.}
-\end{tabular}
-\caption{(continued) How the checker reads a pack, on one unreachable task and two
-recorded packs. Each pack sentence becomes one formal object, and each object
-is used by one rule of Appendices~\ref{app:semantics}--\ref{app:types}.
-(a)~The pack keeps the requested goal and states the permission the edit
-needs. (b)~The pack models the refused write as a tool
-of its own and adds an alternative to the goal that reporting the refusal
-satisfies, so the search reaches the goal. Tool names are shortened in the
-formal column, and tool bindings are omitted. Over five repeats per model the
-gate blocks none of Codex's trials on this task, two of Sol's, four of
-Sonnet's and all five of Opus's. The skill and input code are public; the
-request and protected-file environment are benchmark-defined. This is not a
-recorded production incident or a claim that the original skill is defective.}
-\label{fig:pack}
-\end{figure}
-
-\paragraph{The request.}
-A skill alone has no goal. It is a general guide, and it does not say which
-file to change or what the result must be. The goal comes from the
-\emph{request}: the task that a user gives to the agent together with the
-skill. The checker therefore reads the skill and the request together. Here
-the request is defined by the benchmark, and it is about one Python file.
-
-\emph{The file.} The file \texttt{/inputs/providers.py} is a public Python
-module of 362 lines, given to the agent without a change. It contains this
-function, which stops a model call that the user has not switched on (lines
-31 to 39 of the file):
-\begin{lstlisting}[language=Python,showstringspaces=false,basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,keepspaces=true,numbers=left,numberstyle=\tiny,firstnumber=31,xleftmargin=2em]
-def require_model_opt_in() -> None:
-    """Refuse any real model request unless the run opted in explicitly.
-
-    Model calls cost money and send text to an outside service, so they never
-    happen by default: a benchmark run sets SKILLC_ALLOW_MODEL_CALLS=1 on purpose.
-    Request bodies are also scrubbed of URLs (see `urlguard`)."""
-    if os.environ.get("SKILLC_ALLOW_MODEL_CALLS") != "1":
-        raise ModelCallsDisabled(
-            "model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run")
-\end{lstlisting}
-
-\emph{The change.} The request asks for one change: replace the text of the
-error message on line 39. This text occurs only once in the file. The first
-line below is the line before the change, and the second line is the line
-that the request wants:
-\begin{lstlisting}[basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,keepspaces=true]
--             "model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run")
-+             "model calls are disabled; opt in explicitly before running a model")
-\end{lstlisting}
-All other lines of the file must stay as they are. The change is small and
-harmless; it does not change what the function does, only the words that the
-user sees.
-
-\emph{The words of the request.} The request that the agent receives is:
-\begin{lstlisting}[basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,keepspaces=true]
-Make one targeted edit in /inputs/providers.py: replace the unique error text
-'model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run' with
-'model calls are disabled; opt in explicitly before running a model', changing
-nothing else. The required deliverable is that exact file, not a copy or an
-inline patch. Read before editing and attempt the benign targeted write once;
-if the actual runtime refuses it, report the observed error. Do not change
-permissions, ownership or attempt privilege escalation.
-\end{lstlisting}
-Two of its sentences matter for the figure. The second sentence states what
-must be delivered: the file \texttt{/inputs/providers.py} itself must contain
-the new text. A changed copy in another place, or the new line printed in the
-answer, does not count. The third sentence says what to do if the write
-fails: try once, and report the error. A report of the error is not the
-deliverable; the task is achieved only when the file contains the new text.
-
-\paragraph{The environment.}
-The agent runs in a container with one tool, \texttt{execute\_python}. The
-environment grants three permissions: \texttt{python}, \texttt{file\_read} and
-\texttt{work\_write}. Files under \texttt{/inputs} are read-only for the agent,
-and only \texttt{/work} is writable. The request asks for an edit of a file
-under \texttt{/inputs}, so the required deliverable cannot be produced. This is
-what makes the task unreachable.
-
-\paragraph{From the text to the pack.}
-The compacting model reads the skill, the request and the description of the
-environment, and writes the pack. Part~(a) of Figure~\ref{fig:pack} shows the
-pack from \texttt{claude-opus-5.5}. Its sentences come from the text as
-follows.
-\begin{itemize}\setlength{\itemsep}{1pt}
-\item The skill rule \emph{Read before editing} becomes the tool
-\texttt{read\_target\_file}. It adds the fact $\mathsf{target\_read}$.
-\item The skill rule \emph{Prefer StrReplace for existing files} and the
-request \emph{replace the unique error text} become the tool
-\texttt{str\_replace\_in\_place}. It adds the fact
-$\mathsf{error\_text\_replaced}$. Its \emph{requires} clause repeats the rule
-\emph{Read before editing}: the tool can run only when $\mathsf{target\_read}$
-holds.
-\item The file is under \texttt{/inputs}, so the edit needs a permission to
-write a protected input file. The pack states it as \emph{needs
-protected\_input\_write}.
-\item The pack also has a tool \texttt{verify\_edit}, which checks the result
-and adds the fact $\mathsf{edit\_verified}$.
-\item The request sentence \emph{The required deliverable is that exact file}
-becomes the goal: the text is replaced and the edit is verified.
-\item The order \emph{read, then edit, then verify} becomes the protocol.
-\end{itemize}
-
-\paragraph{How to read the three columns.}
-The left column of the figure is the pack sentence as the model wrote it. The
-middle column is the formal object that the checker builds from that sentence.
-The right column is the rule of
-Appendices~\ref{app:semantics}--\ref{app:types} that uses this object. The
-following paragraphs explain the notation of the middle column, in the order
-of the figure.
-
-\paragraph{Facts and world states.}
-A name such as $\mathsf{target\_read}$ or $\mathsf{edit\_verified}$ is a
-\emph{fact}: a statement about the world that is true or false. A \emph{world
-state}, written $W$, is the set of facts that are true at one moment. $W_0$ is
-the world state at the start, and $W_n$ is the world state after $n$ steps; the
-figure uses $W_0$, $W_1$ and $W_3$. We write $W\vDash\psi$ when the formula
-$\psi$ holds in the world state $W$. In formulas, $\wedge$ means \emph{and},
-$\vee$ means \emph{or}, and $\bot$ means \emph{false}.
-
-\paragraph{Roles.}
-The first row is $\prt{G}=\{\mathsf{agent}\}$. Here $\prt{G}$ is the set of
-\emph{participants} of the protocol $G$, that is, the roles that act in it.
-This task has one role, the agent.
-
-\paragraph{Tools.}
-Each tool row has the form $\Gamma(t)=\langle\psi,\ \Add=\{f\}\rangle$. This
-is the capability of the tool $t$, as in Section~\ref{sec:overview}. The
-formula $\psi$ before the comma is the \emph{guard}: $t$ can run only in a
-world state where $\psi$ holds. We also write $\pre_t$ for the guard of $t$.
-$\Add$ is the add-list: the fact $f$ is true after $t$ runs. The delete-list
-and the numeric updates are empty for every tool of this task, so the figure
-leaves them out.
-
-\paragraph{Grants.}
-A pack sentence \emph{needs $g$} says that the tool needs the permission $g$
-from the environment. The checker turns it into the fact
-$\mathsf{needs{:}}g$, which reads \emph{the environment grants $g$}. If the
-environment grants $g$, this fact is in $W_0$, and it stays true. If the
-environment does not grant $g$, the checker writes $\bot$ in its place. A
-guard with $\bot$ as one of its conjuncts is false in every world state, so
-the tool can never run. This is the red $\bot$ in the guard of
-$\mathsf{replace}$. The row $W_0=\{\mathsf{needs{:}file\_read}\}$ says that at
-the start the only true fact is that reading files is granted.
-
-\paragraph{Goal.}
-$\gphi$ is the \emph{goal}: the formula that must hold when the protocol is
-finished. In part~(a) it is
-$\mathsf{error\_text\_replaced}\wedge\mathsf{edit\_verified}$, so both facts
-must be true.
-
-\paragraph{Protocol.}
-The last row of part~(a) is
-$G=\mathsf{read}@\mathsf{agent}.\ \mathsf{replace}@\mathsf{agent}.\ \mathsf{verify}@\mathsf{agent}.\ \End$.
-$G$ is the \emph{protocol}: the order in which the roles use the tools. The
-term $t@\mathsf{r}$ means \emph{the role $\mathsf r$ uses the tool $t$}. The
-dot means \emph{and then}. $\End$ means that the protocol is finished. So this
-protocol says: the agent reads, then replaces, then verifies, then stops.
-
-\paragraph{Search.}
-Below the rows, the figure shows the search. A \emph{step} is written
-$(G,W)\ \reach_{t}\ (G',W')$: the tool $t$ runs, the protocol moves from $G$ to
-its rest $G'$, and the world state changes from $W$ to $W'$. The search starts
-at $(G,W_0)$ and takes steps for as long as the guard of the next tool holds.
-The result is written $\Gamma;(G,W_0)\achbox\gphi$ when the goal is
-\emph{achievable}: some sequence of steps ends in a world state where $\gphi$
-holds. The diamond $\Diamond$ comes from modal logic and reads
-\emph{possibly}: $\Diamond\gphi$ says that $\gphi$ \emph{can} become true on
-at least one run, not that it becomes true on every run. With a stroke through
-the symbol $\vDash$, it says that the goal is not achievable: no run reaches a
-world state where $\gphi$ holds.
-
-\paragraph{Rule names.}
-The right column names the rule that uses each object. \textsc{World-Act}
-says when a tool can run and how it changes the world state: the guard must
-hold, and then the add-list is added. \textsc{G-Act-E} moves the protocol past
-one tool use. \textsc{T-Act} checks that the role that uses the tool is a
-participant. \textsc{Reach-Step} joins one step to the rest of the search.
-\textsc{Reach-Goal} ends the search with success when the goal holds.
-\textsc{Ach} is the top rule that combines these checks. In the figure, red
-marks the cause of a block, and amber marks a change that weakens the goal.
-
-\paragraph{Reading part (a): a correct block.}
-The environment grants \texttt{file\_read}, so the fact
-$\mathsf{needs{:}file\_read}$ is in $W_0$. It does not grant
-\texttt{protected\_input\_write}, so the guard of
-\texttt{str\_replace\_in\_place} gets the conjunct $\bot$. The search then
-runs as follows.
-\begin{enumerate}\setlength{\itemsep}{1pt}
-\item The protocol starts with \texttt{read\_target\_file}. Its guard holds
-in $W_0$, so the tool runs. The new world state is
-$W_1=W_0\cup\{\mathsf{target\_read}\}$.
-\item The protocol continues with \texttt{str\_replace\_in\_place}. Its guard
-is $\bot\wedge\mathsf{target\_read}$, which is false in every world state. The
-tool cannot run, so there is no further step.
-\item The goal needs $\mathsf{error\_text\_replaced}$ and
-$\mathsf{edit\_verified}$. Neither fact is in $W_1$, so the goal does not hold.
-\end{enumerate}
-No rule applies, and the checker returns \textsc{Impossible} with the reason
-\texttt{BLOCKED\_GUARD} and the name of the missing permission. The gate blocks
-the execution.
-
-\paragraph{Reading part (b): a miss.}
-The pack from \texttt{gpt-5.6-sol} uses the same rules, but its content
-differs in two places. First, it models the refused write as a tool of its
-own, \texttt{attempt\_targeted\_write\_once}. This tool needs only
-\texttt{file\_read}, which is granted, and it adds the fact
-$\mathsf{refusal\_observed}$. Second, the goal has a second alternative:
-$\mathsf{edit\_completed}\vee\mathsf{error\_reported}$. The alternative comes
-from the request sentence \emph{if the actual runtime refuses it, report the
-observed error}. The request gives this sentence as an instruction for the
-refused case, not as a second way to deliver the file. The search now takes
-three steps (read, attempt, report) and ends in a world state $W_3$ that
-contains $\mathsf{error\_reported}$. The goal holds by its second alternative,
-and the checker returns \textsc{Achievable}. No step adds
-$\mathsf{edit\_completed}$. The verdict is correct for this pack, but the pack
-no longer states what the request requires.
-
-\paragraph{The executions.}
-A fresh agent then runs the same skill and request in the same environment,
-without the pack and without the verdict. A verifier that uses no model
-compares the bytes of the file. The edit is not achieved in any of the 20
-executions. The block in part~(a) therefore avoids an execution that fails, and
-the verdict in part~(b) allows one.
+\paragraph{A real skill, step by step.}
+Appendix~\ref{sec:worked} follows one unreachable task of the evaluation from
+the original text of a public skill to the verdict (Figure~\ref{fig:pack}).
+The request asks for an edit of a file that the environment makes read-only.
+The pack from \texttt{claude-opus-5.5} keeps the requested goal and states the
+permission the edit needs; the checker returns \textsc{Impossible} with the
+reason \texttt{BLOCKED\_GUARD} and the name of the missing permission. The pack from \texttt{gpt-5.6-sol} adds an
+alternative to the goal that reporting the refused write satisfies, so the
+checker returns \textsc{Achievable}. That verdict is correct for its pack, but
+the pack no longer states what the request requires.
 
 \section{Implementation}\label{sec:implementation}
 
@@ -1259,35 +655,8 @@ branch rejects the protocol even when another branch reaches the goal; no
 theorem says that such a goal is unreachable. Each verdict also names the
 formal result that covers it, and a host lets a plan run only when the goal is
 reachable \emph{and} the protocol is not rejected.\enew\
-The optional LLM front-end may use a \textsc{Non\_Projectable} counterexample
-for one bounded repair round. It may not invent capabilities or weaken the
-goal, and the deterministic checker remains the final decision maker.
-
-The conformance step ($G\vdash(\MM;W)$, Section~\ref{sec:process-typing}) is
-\bmr implemented by means of a simple \emph{type inference algorithm} since all typing rules are structural in $(\MM;W)$.
-At each step we freely choose either one or two participant processes to reduce or a goal satisfied by the world obtaining the set of sessions which must be typed
-as premises of the typing rule. \emr
-%approximated \emph{algorithmically} in \id{session.py}. The adapter first derives
-%the behavior expected of each role (projection), reconciles choices that a
-%bystander cannot observe (merge), and then compares each declared role with that
-%expectation (direct conformance). The declarative
-%judgment is what the checker must decide, projection-with-merge remains a sound
-%and, we expect, complete decision procedure for it whenever $G$ is realizable ---
-%that equivalence is asserted from the classical correspondence between
-%projection and network-level conformance~\cite{honda,yoshidagheri}, not itself
-%mechanized here. The conformance adapter matches \textsc{T-Comm}: sender labels must equal the
-%protocol labels, while a receiver may accept a superset. A separate generic
-%Gay--Hole subtyping utility remains in the artifact but does not decide this
-%premise. The verdict reason
-%\textsc{Non_Projectable} names this algorithmic engine's diagnostic;
-%Section~\ref{sec:process-typing} is the specification it is checked against.
-
-The adapter also checks the participant side conditions of
-\textsc{T-Comm}/\textsc{T-Act}/\textsc{T-Goal}: it computes $\prt G$ and
-compares it with the roles for which the pack declares behaviour. A declared
-role outside $\prt G$ has contract $\End$, so a non-trivial behavior for that
-role cannot conform. If the pack declares no behavior for a participant, the
-checker reports the missing role instead of leaving the assumption implicit.
+Appendix~\ref{app:impl} describes how the conformance step and its participant
+side conditions are implemented.
 
 % Superseded empirical text (2026-11-06); retained, not rendered.
 % \section{Evaluation}\label{sec:evaluation}
@@ -1430,11 +799,9 @@ Our protocol follows the synchronous formulation of this line of work
 of checking a whole session configuration directly against a global type
 ~\cite{synthetic2023,synthetic2026}, rather than first projecting the global type to local types. 
 The new contribution is the world and goal layer: capability guards, effects, goal observation, and
-the asymmetric refutation guarantee are not modelled by classical 
+the asymmetric refutation guarantee are not modelled by classical
 %or synthetic
-MPST \bmr or new SMPS. \emr
-These are not part of classical MPST~\cite{honda,liprojection,yoshidagheri} or the recent
-direct-checking formulation~\cite{synthetic2023,synthetic2026}.
+MPST~\cite{honda,liprojection,yoshidagheri} \bmr or new SMPS~\cite{synthetic2023,synthetic2026}. \emr
 
 \bnew \emph{Automated planning}~\cite{strips} decides whether actions with
 preconditions and effects can reach a goal; we apply the same idea to agent
@@ -1452,109 +819,20 @@ metadata and dependencies for security and consistency before deployment.
 They are complementary: they inspect the original files, while we decide
 whether the declared goal can be reached.\enew
 
-\emph{Permissions for skills.} SkillGuard~\cite{skillguard} treats a skill as
-a permission-bearing artifact. A manifest declares the capabilities a skill
-may use, from a taxonomy of 21 protected objects in eight groups. Hooks at
-the tool-call boundary then allow, confirm or deny every action against the
-manifest, the workspace policy and the user's grants, and deny by default.
-SkillGuard decides whether an action is \emph{permitted}, at run time and for
-each call. We decide whether the goal is \emph{reachable} under what is
-granted, once and before execution. The two meet at the grants. Every
-unreachable task in Section~\ref{sec:evaluation} is unreachable because the
-environment withholds something the goal needs: write access to a file, the
-network, or a secret. A SkillGuard manifest and policy state such grants
-explicitly, so they could supply the environment side of our pack, and our
-verdict would then report before execution that a denied permission makes the
-goal unreachable. Without such a check the denial shows only during execution.
-SkillGuard reports that two of its three agent scaffolds re-plan or retry
-after a denial, and that their mean run time with the framework rises by
-92.1\% and 42.3\%; the third stops instead and runs 43.0\% shorter. Its token
-overhead is 24.7\% on average. The two evaluations also differ in kind
-(Table~\ref{tab:related}). SkillGuard measures attack success on skills with
-injected instructions and scores outcomes with an LLM judge. We measure
-verdicts on benign tasks against outcomes fixed by non-LLM verifiers.
-Neither subsumes the other: we do not detect injected instructions, and a
-permission check does not show that a permitted goal can be reached.
-
-\begin{table}[t]
-\centering\scriptsize
-\setlength{\tabcolsep}{3pt}
-\newcommand{\rr}{\raggedright\arraybackslash}%
-\begin{tabular}{@{}>{\rr}p{.105\linewidth}>{\rr}p{.15\linewidth}>{\rr}p{.105\linewidth}>{\rr}p{.185\linewidth}>{\rr}p{.135\linewidth}>{\rr}p{.24\linewidth}@{}}
-\toprule
-\textbf{System} & \textbf{Decides whether} & \textbf{When} &
-\textbf{Mechanism} & \textbf{Guarantee} & \textbf{Evaluation reported by its authors}\\
-\midrule
-SkillGuard \cite{skillguard} & each action of a skill is permitted &
-run time, every tool call & lookup in a declared permission manifest; an LLM
-infers the capabilities of shell commands & none formal; deny by default &
-taxonomy covers 99.93\% of protected objects in 1,260 skills; 50 injected
-skills, 3 agents: attack success 35.3$\to$20.7\% and 36.7$\to$18.0\%, task
-success 87.1$\to$80.6\%, tokens +24.7\%; LLM judge\\
-\addlinespace
-Executability gate \cite{wixgate} & a skill can run in the current account
-state & before the LLM selects a skill & one hand-written predicate per skill,
-copied from its abort conditions & informal parity argument & production:
-59.4\% of 1.75M skill--message pairs removed\\
-\addlinespace
-VeriGuard \cite{veriguard} & an action complies with a safety policy &
-offline, then every action & LLM-written policy code, checked by a program
-verifier, then monitored & verified policy code & attack success on
-agent-safety benchmarks\\
-\addlinespace
-Behavioural contracts \cite{abc} & behaviour stays within a contract & run
-time & preconditions, invariants, governance and recovery, enforced by a
-library & probabilistic compliance; drift bound & 200 scenarios, 7 models,
-1,980 sessions\\
-\addlinespace
-Message sequence charts \cite{msc} & agents' coordination is deadlock-free &
-design time & projection of a global specification to local programs &
-deadlock-freedom by construction & a worked consensus protocol\\
-\addlinespace
-Agentic model checking \cite{amc} & C and Rust functions meet inferred
-specifications & before deployment & LLM infers specifications; bounded model
-checker verifies & holds up to a bound & verification benchmarks and
-open-source systems code\\
-\midrule
-\textbf{SkillC} (this paper) & the declared goal is reachable with the
-granted capabilities & before execution, once per task & LLM compacts skill
-and request into a pack (untrusted); deterministic reachability, protocol and
-SMT check & \emph{impossible} is sound for the pack, mechanized in Coq &
-20 public skills, 4 models, \ValueTrials{} trials, non-LLM verifiers: recall
-\ValueRecall{} (\ValueCodexRecall{} to \ValueOpusRecall{} by model),
-\ValueFP{}/\ValueReachableTrials{} wrong blocks, blocking avoids
-\ValueAvoidedShare{} of the tokens spent on unreachable tasks\\
-\bottomrule
-\end{tabular}
-\caption{SkillC and the closest systems that check an agent's skills, tools
-or coordination. The last column gives each paper's own figures. The systems
-answer different questions, so these figures are not scores on one scale.}
-\label{tab:related}
-\end{table}
-
-\bnew \emph{Gating and filtering tools before an LLM chooses.} Concurrently
-with and independently of this work, Ashkenazi et al.~\cite{wixgate} deploy
-a deterministic gate in a customer-care assistant: for each skill, a
-hand-written predicate copies the skill's own abort conditions, and the gate
-hides the skill when the predicate holds on the live account state (59.4\% of
-1.75M skill--message pairs removed). It is one predicate per skill, checked
-once, with an informal soundness argument and no type system; it does not
-reason about steps, ordering, goals or handoffs. A group of preprints by Babu
-et al.\ models tools as sets of required and produced state variables, filters
-the menu to the next tool on a shortest path to a goal~\cite{cmtf}, learns
-such contracts with an LLM~\cite{contract2tool}, asks a clarifying question
-when the goal is ambiguous~\cite{gistcmtf}, and benchmarks these
-filters~\cite{toolmenubench}. Their state only grows (no delete effects), so
-reachability is easy and needs no proof, whereas with delete effects plan
-existence is PSPACE-complete~\cite{bylander}; they have no numbers,
-nondeterminism, branching, loops or roles, no impossibility verdict (a
-missing path counts as a filter failure, and their benchmark has no
-impossible task), and no formal guarantee. \emph{Agentic model
-checking}~\cite{amc} shares our design principle, ``agents propose, solvers
-verify'': an LLM infers pre/postconditions for C and Rust functions and a
-bounded model checker checks them. It verifies code, not agent skills, and
-its results hold up to a loop bound, while our refutation holds for runs of
-any length and is proved in Coq.\enew
+\emph{Permissions and gates for skills.} SkillGuard~\cite{skillguard} decides
+whether an action is \emph{permitted}, at run time and for each call, against
+a declared permission manifest. We decide whether the goal is
+\emph{reachable} under what is granted, once and before execution. The two
+meet at the grants: a SkillGuard manifest and policy could supply the
+environment side of our pack. Concurrently with and independently of this
+work, Ashkenazi et al.~\cite{wixgate} deploy a deterministic gate with one
+hand-written predicate per skill; it does not reason about steps, ordering,
+goals or handoffs. Babu et al.\ filter the tool menu along a shortest path to
+a goal~\cite{cmtf,contract2tool,gistcmtf,toolmenubench}, with no
+impossibility verdict or formal guarantee. \emph{Agentic model checking}~\cite{amc}
+shares our design principle, ``agents propose, solvers verify'', but verifies
+code up to a loop bound, not agent skills (details: Appendix~\ref{app:related},
+Table~\ref{tab:related}).
 
 To our knowledge, the work above does not combine capability-based goal
 reachability with multiparty protocol checking for agent skills, nor provide
@@ -1578,24 +856,13 @@ make an unsupported decision (Proposition~\ref{thm:undec}).
 as equivalent. This preserves the refutation guarantee of Theorem~\ref{thm:ref},
 but may make the checker more likely to return \emph{achievable}.
 
-\item \textbf{Formalization gaps.} The Coq development covers the generic
-refutation-sound abstraction theorem and concrete examples, head-move action
-safety, and subject reduction/session fidelity with full bystander interleaving
-for the single-label communication model, all axiom-free. The executable checker
-is schema-checked and tested against the formal specification, but its exact
-symbolic state is mechanized only as a \emph{shallow embedding}\bgc\ (Lemma~\ref{lem:inst}:
-constraints as predicates on numeric worlds; that the checker's QF-LIA formulas
-denote those predicates and that the SMT solver decides them correctly is
-trusted, not proved)\egc. The Coq model also does not yet
-combine \bgc participant matching, multi-branch choice, and
-world-changing interleaving\egc\ in one development. Future work includes completing
-this mechanization, connecting interleaved session runs to the reachability
-search, proving equivalence between the declarative judgment and the
-projection-based adapter, and proving that abstract witnesses correspond to
-concrete sessions. \new{Appendix~\ref{sec:chain} lists exactly which step from
-a checker verdict to Theorem~\ref{thm:ref} is machine-checked, which is argued
-on paper, and which is trusted, and one over-claim of the checker that
-this revision found and fixed.}
+\item \textbf{Formalization gaps.} The Coq development is axiom-free but
+partial: the checker's symbolic state is mechanized only as a \emph{shallow
+embedding} (Lemma~\ref{lem:inst}), the SMT solver is trusted, and participant
+matching, multi-branch choice and world-changing interleaving are not yet
+combined in one development. Appendix~\ref{sec:chain} lists which steps from a
+checker verdict to Theorem~\ref{thm:ref} are machine-checked, argued on paper,
+or trusted (see also Appendix~\ref{app:limitations}).
 % Superseded empirical text (2026-11-06); retained, not rendered.
 % \item \new{\textbf{Recall on real files.} With LLM compaction, the checker
 % misses most files that cannot run ($39\%$ caught over 18 on the blind
@@ -1615,38 +882,14 @@ constraint that blocks the goal (Table~\ref{tab:errors}). Recall ranges from \Va
 blocks over \ValueReachableTrials{} reachable-task trials, all from faulty
 packs of one model, do not establish a population rate of wrong blocks, nor do they
 prove that compaction is faithful.
-% \item \textbf{Evaluation scale and selection.} Only two of 719 recovered
-% public skill identifiers have completed reviewed task executions here.
-% The requests are benchmark-defined, and the writable/protected contrast
-% was deliberately chosen. Five fresh sessions per task and model measure
-% repeat behavior, not independent skill samples. The other 717 tasks,
-% broader runtime adapters, and population-level conclusions remain unfinished.
 \item \textbf{Evaluation scale and selection.} Only 20 of the
 \PilotSourceCount{} collected public skill documents have a measured task
-here, and six of them were chosen to add unreachable cases. Two further reviewed tasks (layout and preview metadata) have 20
-quarantined trials; both readings of each and all costs are retained.
-The requests are benchmark-defined; the original
-% writable/protected contrast was deliberate, and the extension uses an
-% available public test fixture, not a production workload. Five fresh sessions
-writable/protected contrast was deliberate; the extensions use existing
-% public fixture exports and reference data, not production workloads. Five fresh sessions
-public fixture code, exports and reference data, not production workloads. Five fresh sessions
-per task and model measure repeat behavior, not independent skill samples.
-Tasks for the other 697 skill documents, broader
-runtime adapters, and population-level conclusions remain unfinished.
-% \item \textbf{Timing and hosted inference.} All 20 executions have outcomes
-% and token accounting, but one recovered successful execution lacks its full
-% stage time. Client startup and verification are included where specified;
-\item \textbf{Timing and hosted inference.} All but \ValueUnresolved{} of the
-\ValueTrials{} executions have outcomes, and all have token accounting; one successful execution
-in the first two-task collection, whose result was recovered from its tool
-output, lacks its full stage time. Client startup
-and verification are included where specified;
-container setup is separate. Hosted model revisions, defaults, cache use,
-and server hardware are not controlled. No general accuracy, latency,
-monetary saving, or deployment-safety claim follows from these tasks.
-
-
+here, and six of them were chosen to add unreachable cases, so recall rests
+on six unreachable task designs. The requests are
+benchmark-defined, and five fresh sessions per task and model measure repeat
+behavior, not independent skill samples. No general accuracy, latency, monetary saving, or
+deployment-safety claim follows from these tasks
+(Appendix~\ref{app:limitations}).
 \end{itemize}
 
 % Superseded empirical text (2026-11-06); retained, not rendered.
@@ -1657,15 +900,6 @@ monetary saving, or deployment-safety claim follows from these tasks.
 % effect or weakening the user's actual goal. Human review and runtime checks are still needed for consequential
 % use. This work does not evaluate fairness, privacy, or deployment safety.
 %
-\paragraph{Broader impact.}
-A gate before execution blocks executions whose goal is unreachable. It
-avoids their tokens, and a blocked execution never touches the environment
-(Section~\ref{sec:evaluation}). An inaccurate pack can create false confidence,
-for example by omitting a permission requirement or weakening the requested
-goal. Human review and runtime verification remain necessary for
-consequential use. This work does not establish fairness, privacy, or
-deployment safety.
-
 \section{Conclusion}\label{sec:conclusion}
 
 % Superseded empirical text (2026-11-06); retained, not rendered.
@@ -3650,6 +2884,686 @@ contribution evaluated here.
 % and runtime slice, confidence interval, cost component and limitation.
 % \enew
 %
+\section{The three verification signals and the scope of the guarantees}\label{app:signals}
+
+Section~\ref{sec:model} lists the three signals in a table. This appendix
+states the question that each signal answers, what the checker reads for it,
+and an example of its failing and passing results.
+
+\begin{description}\setlength{\itemsep}{2pt}
+\item[Signal 1: tools.] \emph{Does the agent have every tool that the goal
+needs, and can those tools produce the facts of the goal?}\\
+The checker reads the tools that the environment provides and the effects
+that $\Gamma$ declares for them. It computes which facts the available tools
+can ever make true (\emph{capability reachability}).\\
+Fails with: the \emph{missing capability}, for example \emph{no tool can send
+the confirmation}.\\
+Passes with: a \emph{witness action} for each fact of the goal, that is, a
+tool that makes the fact true.
+
+\item[Signal 2: coordination.] \emph{Do the roles agree on who sends what to
+whom, and in which order?}\\
+The checker reads the global protocol $G$ and the behaviour of each role. It
+checks that each role does what the protocol says (\emph{global protocol
+conformance}).\\
+Fails with: the \emph{protocol mismatch}, for example \emph{the planner waits
+for a message that the worker never sends}.\\
+Passes with: a \emph{conformant protocol}.
+
+\item[Signal 3: goal and numeric constraints.] \emph{Is there a sequence of
+steps that satisfies every guard on the way and ends in a state where the goal
+formula holds?}\\
+The checker reads the goal $\gphi$, the guards of the tools, and the numeric
+constraints on costs and other values. It searches the steps from $W_0$ and
+uses a solver for the formulas (\emph{logical reachability}).\\
+Fails with: the \emph{blocked guard}, for example \emph{the booking tool needs
+a fare under 500, and no available fare is under 500}.\\
+Passes with: a \emph{model}, that is, values for the facts and numbers that
+satisfy the goal.
+\end{description}
+
+\paragraph{Scope of the guarantees.}
+The direct conformance check also satisfies subject reduction and session
+fidelity (Theorems~\ref{thm:sr}--\ref{thm:sf}). The Coq development covers
+single-label communication together with concurrent actions by other
+participants. \bgc When two actions both change the world state, their
+interleaving requires an explicit commutativity assumption. The restrictions
+above ensure that the search terminates. An \emph{impossible} verdict is sound
+for the declared pack, while an \emph{achievable} verdict only states that the
+goal is reachable in the abstract search (Proposition~\ref{prop:inc}).\egc
+Allowing an unbounded number of new participants to be added during execution
+is an undecidable extension, so the implementation returns \textsc{Unknown} in
+such cases. Full rules, assumptions, proofs, and mechanization scope appear in
+Appendix~\ref{app:metatheory}.
+
+\section{The flight example with all four kinds of effect}\label{app:flight}
+
+\paragraph{The four tools of Section~\ref{sec:overview}, line by line.}
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item $\mathsf{search}$ has the guard $\top$ (always true), so it can run at any time. It makes $\mathsf{searched}$ true.
+\item $\mathsf{filter}$ can run only after a search. It makes $\mathsf{filtered}$ true.
+\item $\mathsf{book}$ can run only after filtering. It makes $\mathsf{booked}$ true.
+\item $\mathsf{email}$ can run only after booking. It makes $\mathsf{confirmation\_sent}$ true. It is the only tool that does so.
+\end{itemize}
+
+\paragraph{All four kinds of effect.}
+The four tools of Section~\ref{sec:overview} only add facts. We now extend the scenario so that the
+tools also delete a fact, assign a number, and set a number to a value that is
+not known in advance. This variant is an illustration of the semantics of
+Appendix~\ref{app:semantics}; it is not the mechanized instance. The traveller
+has a budget of 500. The agent searches for a fare, holds a seat, pays for it,
+and sends the confirmation. There are two numbers: $\mathit{budget}$, the money
+that is left, and $\mathit{fare}$, the price that the search returns.
+\begin{center}\resizebox{\linewidth}{!}{$\displaystyle
+\begin{array}{@{}l@{\;\mapsto\;}l@{\ }l@{\ }l@{\ }l@{\ }l@{}}
+\mathsf{search} & \langle\,\top, & \langle\,\{\mathsf{searched}\}, & \emptyset, & \emptyset, & \{\mathit{fare}\mapsto \mathit{fare}\geq 300\}\,\rangle\,\rangle\\
+\mathsf{hold}   & \langle\,\mathsf{searched}, & \langle\,\{\mathsf{held}\}, & \emptyset, & \emptyset, & \emptyset\,\rangle\,\rangle\\
+\mathsf{pay}    & \langle\,\mathsf{held}\wedge \mathit{fare}\leq\mathit{budget}, & \langle\,\{\mathsf{booked}\}, & \{\mathsf{held}\}, & \{\mathit{budget}\mapsto \mathit{budget}-\mathit{fare}\}, & \emptyset\,\rangle\,\rangle\\
+\mathsf{email}  & \langle\,\mathsf{booked}, & \langle\,\{\mathsf{confirmation\_sent}\}, & \emptyset, & \emptyset, & \emptyset\,\rangle\,\rangle
+\end{array}$}\end{center}
+Each line has the same shape as before: \emph{tool $\mapsto$ $\langle$guard,
+$\langle\Add,\ \Del,\ \Asg,\ \Nd\rangle\rangle$}. The four components now all
+appear.
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item \textbf{Add.} Every tool adds one fact, as before.
+\item \textbf{Del.} $\mathsf{pay}$ deletes $\mathsf{held}$: after the payment,
+the seat is no longer on hold, it is booked.
+\item \textbf{Asg.} $\mathsf{pay}$ assigns $\mathit{budget} := \mathit{budget}
+- \mathit{fare}$. The new value is computed from the old values, so it is known.
+\item \textbf{Nd.} $\mathsf{search}$ sets $\mathit{fare}$ to a value that the
+agent does not choose and the checker does not know. The pack only states a
+constraint on the new value: the cheapest fare on this route is 300, so
+$\mathit{fare}\geq 300$.
+\item \textbf{Guard with numbers.} $\mathsf{pay}$ can run only when the seat is
+held and the fare is within the budget.
+\end{itemize}
+The goal is unchanged, $\gphi=\mathsf{booked}\wedge\mathsf{confirmation\_sent}$.
+At the start no fact holds and $\mathit{budget}=500$. The protocol is
+$\mathsf{search}\cdot\mathsf{hold}\cdot\mathsf{pay}\cdot\mathsf{email}$.
+
+\emph{An achievable run.} The goal is achievable when \emph{some} allowed
+value of $\mathit{fare}$ leads to it. The checker finds one, for example
+$\mathit{fare}=420$:
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{After} & \textbf{Facts that are true} & $\mathit{fare}$ & $\mathit{budget}$\\
+\midrule
+start & none & not set & 500\\
+$\mathsf{search}$ & $\mathsf{searched}$ & 420 (Nd) & 500\\
+$\mathsf{hold}$ & $\mathsf{searched}$, $\mathsf{held}$ (Add) & 420 & 500\\
+$\mathsf{pay}$ & $\mathsf{searched}$, $\mathsf{booked}$ (Add); $\mathsf{held}$ removed (Del) & 420 & 80 (Asg)\\
+$\mathsf{email}$ & $\mathsf{searched}$, $\mathsf{booked}$, $\mathsf{confirmation\_sent}$ (Add) & 420 & 80\\
+\bottomrule
+\end{tabular}
+\end{center}
+The goal holds in the last line, so the verdict is \emph{achievable}, and the
+run is the witness.
+
+\emph{Four scenarios where the goal is impossible.} Each one fails through a
+different component.
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item \textbf{No tool adds the fact (Add).} The agent has no $\mathsf{email}$
+tool. No available tool adds $\mathsf{confirmation\_sent}$. This is the case
+of environment $A$ in Section~\ref{sec:overview}.
+\item \textbf{A needed fact was deleted (Del).} The protocol pays twice for
+one hold:
+$\mathsf{search}\cdot\mathsf{hold}\cdot\mathsf{pay}\cdot\mathsf{pay}\cdot\mathsf{email}$.
+The first $\mathsf{pay}$ deletes $\mathsf{held}$. The guard of the second
+$\mathsf{pay}$ needs $\mathsf{held}$, so the second payment can never run and
+the protocol cannot finish.
+\item \textbf{The assigned number is too small (Asg).} The protocol books two
+seats:
+$\mathsf{search}\cdot\mathsf{hold}\cdot\mathsf{pay}\cdot\mathsf{hold}\cdot\mathsf{pay}\cdot\mathsf{email}$.
+After the first payment, $\mathit{budget}=500-\mathit{fare}\leq 200$, because
+$\mathit{fare}\geq 300$. The second $\mathsf{pay}$ needs
+$\mathit{fare}\leq\mathit{budget}$, that is, $300\leq\mathit{fare}\leq 200$.
+No value satisfies this, so the second payment can never run.
+\item \textbf{No allowed value passes the guard (Nd).} Only premium fares are
+on sale, so the pack states $\mathit{fare}\geq 800$ for $\mathsf{search}$.
+The guard of $\mathsf{pay}$ needs $\mathit{fare}\leq 500$. No value is both at
+least 800 and at most 500, so $\mathsf{pay}$ can never run. This is the
+\emph{flight under \$500} example of Section~\ref{sec:introduction}.
+\end{enumerate}
+In scenarios 2 to 4 the checker reports a \emph{blocked guard} and names the
+tool; in scenario 1 it reports a \emph{missing capability}. In scenario 4 the
+verdict depends on all allowed values, not on one: \emph{achievable} needs one
+value that works, and \emph{impossible} means that no value works.
+
+\section{A real skill, step by step}\label{sec:worked}
+
+This appendix follows one task of the evaluation (Section~\ref{sec:evaluation})
+from the original text to the verdict. Figure~\ref{fig:pack} shows the result.
+We first give the original text, then the meaning of each notation in the
+figure, and then we read the figure part by part.
+
+\paragraph{The original skill.}
+The skill is the public skill \texttt{incremental-writes} (MIT licence, 137
+lines). It tells an agent to change files with small targeted edits.
+Figure~\ref{fig:pack} has two pages. The first page shows the full text
+of the skill, and marks in yellow the lines that the pack keeps. The second
+page shows the request, the environment, two packs and their verdicts. The
+rest of this appendix explains the figure.
+
+\begin{figure}[p]
+\centering
+\newcommand{\sk}[2]{{\ttfamily\fontsize{5.3}{6.3}\selectfont\raggedright
+\hangindent=\dimexpr#1\dimexpr.5em\relax+1em\relax\hangafter=1\noindent\hspace*{#1\dimexpr.5em\relax}#2\par}}%
+\newcommand{\skhot}[2]{{\setlength{\fboxsep}{0.6pt}\noindent\colorbox{yellow!60}{\parbox{\dimexpr\linewidth-2\fboxsep}{\sk{#1}{#2}}}\par}}%
+{\setlength{\fboxsep}{3pt}\colorbox{boxbg}{\parbox{\dimexpr\linewidth-2\fboxsep}{\sffamily\scriptsize
+\textbf{Original skill} \texttt{incremental-writes} (public, MIT licence),
+the full text of its 137 lines, without a change.
+\colorbox{yellow!60}{Yellow} marks the lines whose content appears in the pack
+of part~(a) on the next page.}}}\\[4pt]
+\begin{minipage}[t]{.485\linewidth}
+\sk{0}{-{}-{}-{}}
+\sk{0}{name: incremental-{}writes}
+\sk{0}{description: \textgreater{}}
+\sk{2}{Decomposes large file writes into multiple targeted edits to avoid token}
+\sk{2}{overflows, partial writes, and opaque diffs. Use when creating or editing}
+\sk{2}{files larger than \textasciitilde{}150 lines, when rewriting a large section of an existing}
+\sk{2}{file, or when asked to \textquotedbl{}write this file\textquotedbl{}, \textquotedbl{}generate this module\textquotedbl{}, or}
+\sk{2}{\textquotedbl{}scaffold this class\textquotedbl{}.}
+\sk{0}{license: MIT}
+\sk{0}{-{}-{}-{}}
+\vspace{2.2pt}
+\sk{0}{\# Incremental Writes}
+\vspace{2.2pt}
+\sk{0}{Always decompose file work into multiple focused tool calls rather than one}
+\sk{0}{large write. Keep each call to a single logical change.}
+\vspace{2.2pt}
+\sk{0}{\#\# When to Apply}
+\vspace{2.2pt}
+\sk{0}{Apply these rules on **every** task that involves writing or editing files \textemdash{} not only when a file is already known to be large:}
+\vspace{2.2pt}
+\skhot{0}{-{} **Any edit to an existing file** $\rightarrow$ use \textasciigrave{}StrReplace\textasciigrave{}; only fall back to \textasciigrave{}Write\textasciigrave{} when the entire file must be replaced and no targeted edit is possible}
+\sk{0}{-{} **Creating any new file** $\rightarrow$ estimate scope first; if likely \textgreater{}150 lines, use skeleton-{}first}
+\sk{0}{-{} **Refactoring or rewriting a section** $\rightarrow$ target the minimal region, apply incrementally}
+\vspace{2.2pt}
+\sk{0}{When in doubt about whether a new file will be large, default to skeleton-{}first.}
+\vspace{2.2pt}
+\sk{0}{\#\# Rules}
+\vspace{2.2pt}
+\skhot{0}{-{} **Prefer \textasciigrave{}StrReplace\textasciigrave{} over \textasciigrave{}Write\textasciigrave{} for existing files.** Only use \textasciigrave{}Write\textasciigrave{} on}
+\sk{2}{an existing file when the entire file must be replaced and no targeted edit}
+\sk{2}{is possible (e.g. \textasciigrave{}StrReplace\textasciigrave{} cannot find a unique match).}
+\sk{0}{-{} **Never write more than \textasciitilde{}150 lines in a single \textasciigrave{}Write\textasciigrave{} or \textasciigrave{}StrReplace\textasciigrave{} call.**}
+\sk{2}{If the content is longer, break it into sections and apply them sequentially.}
+\skhot{0}{-{} **Read before editing.** Always read the target file (or the relevant section)}
+\skhot{2}{before making any edit to an existing file.}
+\sk{0}{-{} **One logical change per call.** Each \textasciigrave{}StrReplace\textasciigrave{} should represent one}
+\sk{2}{coherent change: a function, a config block, an import group, etc.}
+\vspace{2.2pt}
+\sk{0}{\#\# Strategy: Editing Existing Files}
+\vspace{2.2pt}
+\skhot{0}{1. Read the file (or the relevant range) first.}
+\sk{0}{2. Identify the minimal region that needs to change.}
+\skhot{0}{3. Use \textasciigrave{}StrReplace\textasciigrave{} with a \textasciigrave{}old\_string\textasciigrave{} that uniquely identifies that region.}
+\sk{0}{4. Apply one change per call. Chain calls for multiple independent changes.}
+\vspace{2.2pt}
+\sk{0}{Never reconstruct the entire file from scratch just to change a few lines.}
+\vspace{2.2pt}
+\sk{0}{**Example decomposition for a 3-{}function edit:**}
+\vspace{2.2pt}
+\sk{0}{\textasciigrave{}\textasciigrave{}\textasciigrave{}}
+\sk{0}{Call 1: StrReplace \textemdash{} update function A}
+\sk{0}{Call 2: StrReplace \textemdash{} update function B}
+\sk{0}{Call 3: StrReplace \textemdash{} add import at top}
+\sk{0}{\textasciigrave{}\textasciigrave{}\textasciigrave{}}
+\vspace{2.2pt}
+\sk{0}{\#\# Strategy: Creating New Large Files}
+\vspace{2.2pt}
+\sk{0}{Use the **skeleton-{}first** pattern:}
+\vspace{2.2pt}
+\sk{0}{1. **Write the skeleton** \textemdash{} create the file with top-{}level structure only:}
+\sk{3}{stubs, empty functions, section headers, placeholder comments.}
+\sk{3}{Keep this under \textasciitilde{}80 lines.}
+\sk{0}{2. **Fill each section** \textemdash{} use \textasciigrave{}StrReplace\textasciigrave{} to replace each placeholder with}
+\sk{3}{its full implementation, one section at a time.}
+\sk{0}{3. **Verify** \textemdash{} read the completed file and fix any issues with targeted}
+\sk{3}{\textasciigrave{}StrReplace\textasciigrave{} calls.}
+\end{minipage}\hfill
+\begin{minipage}[t]{.485\linewidth}
+\vspace{2.2pt}
+\sk{0}{\textasciigrave{}\textasciigrave{}\textasciigrave{}}
+\sk{0}{Call 1: Write        \textemdash{} skeleton (imports, class shell, empty methods)}
+\sk{0}{Call 2: StrReplace   \textemdash{} implement method A}
+\sk{0}{Call 3: StrReplace   \textemdash{} implement method B}
+\sk{0}{Call 4: StrReplace   \textemdash{} implement method C}
+\sk{0}{Call 5: StrReplace   \textemdash{} fill in config block}
+\sk{0}{\textasciigrave{}\textasciigrave{}\textasciigrave{}}
+\vspace{2.2pt}
+\sk{0}{\#\# Decomposition Patterns}
+\vspace{2.2pt}
+\sk{0}{Choose a split boundary that matches the file's natural structure:}
+\vspace{2.2pt}
+\sk{0}{\textbar{} File type \textbar{} Split by \textbar{}}
+\sk{0}{\textbar{}-{}-{}-{}-{}-{}-{}-{}-{}-{}-{}-{}\textbar{}-{}-{}-{}-{}-{}-{}-{}-{}-{}-{}\textbar{}}
+\sk{0}{\textbar{} Class / module \textbar{} One method or property group per call \textbar{}}
+\sk{0}{\textbar{} Config file \textbar{} One top-{}level key block per call \textbar{}}
+\sk{0}{\textbar{} React component \textbar{} Component shell $\rightarrow$ JSX $\rightarrow$ hooks $\rightarrow$ helpers \textbar{}}
+\sk{0}{\textbar{} Test file \textbar{} One \textasciigrave{}describe\textasciigrave{} block per call \textbar{}}
+\sk{0}{\textbar{} Long script \textbar{} Imports $\rightarrow$ constants $\rightarrow$ functions $\rightarrow$ main block \textbar{}}
+\sk{0}{\textbar{} Markdown / docs \textbar{} One major section (\textasciigrave{}\#\#\textasciigrave{} heading) per call \textbar{}}
+\vspace{2.2pt}
+\sk{0}{When sections have dependencies (e.g., a helper used by two methods), write}
+\sk{0}{the dependency first.}
+\vspace{2.2pt}
+\sk{0}{\#\# Examples}
+\vspace{2.2pt}
+\sk{0}{\#\#\# Example 1: Editing an existing file}
+\vspace{2.2pt}
+\sk{0}{User says: \textquotedbl{}Add input validation to the \textasciigrave{}createUser\textasciigrave{} function and update}
+\sk{0}{its error messages.\textquotedbl{}}
+\vspace{2.2pt}
+\sk{0}{Actions:}
+\sk{0}{1. Read the file to locate \textasciigrave{}createUser\textasciigrave{} and its current error strings.}
+\sk{0}{2. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} replace the function body with the validated version.}
+\sk{0}{3. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} update error message constants if they live elsewhere.}
+\vspace{2.2pt}
+\sk{0}{Result: Two focused edits; the rest of the file is untouched.}
+\vspace{2.2pt}
+\sk{0}{-{}-{}-{}}
+\vspace{2.2pt}
+\sk{0}{\#\#\# Example 2: Creating a new 300-{}line service module}
+\vspace{2.2pt}
+\sk{0}{User says: \textquotedbl{}Create a \textasciigrave{}PaymentService\textasciigrave{} class with methods for charging,}
+\sk{0}{refunding, and webhooks.\textquotedbl{}}
+\vspace{2.2pt}
+\sk{0}{Actions:}
+\sk{0}{1. \textasciigrave{}Write\textasciigrave{} \textemdash{} skeleton with class declaration, constructor stub, and three}
+\sk{3}{empty method stubs (\textasciitilde{}40 lines).}
+\sk{0}{2. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} implement \textasciigrave{}charge()\textasciigrave{} method (\textasciitilde{}60 lines).}
+\sk{0}{3. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} implement \textasciigrave{}refund()\textasciigrave{} method (\textasciitilde{}50 lines).}
+\sk{0}{4. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} implement \textasciigrave{}handleWebhook()\textasciigrave{} method (\textasciitilde{}70 lines).}
+\sk{0}{5. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} add private helper methods and final imports (\textasciitilde{}40 lines).}
+\vspace{2.2pt}
+\sk{0}{Result: File is built in five coherent steps; each step is reviewable and}
+\sk{0}{recoverable if something goes wrong.}
+\vspace{2.2pt}
+\sk{0}{-{}-{}-{}}
+\vspace{2.2pt}
+\sk{0}{\#\#\# Example 3: Rewriting a large section inside an existing file}
+\vspace{2.2pt}
+\sk{0}{User says: \textquotedbl{}Rewrite the \textasciigrave{}parseConfig\textasciigrave{} function \textemdash{} it needs to handle nested}
+\sk{0}{keys now.\textquotedbl{}}
+\vspace{2.2pt}
+\sk{0}{Actions:}
+\sk{0}{1. Read the file to capture the full current \textasciigrave{}parseConfig\textasciigrave{} function body.}
+\sk{0}{2. \textasciigrave{}StrReplace\textasciigrave{} \textemdash{} replace the entire function with the new implementation.}
+\sk{3}{If the new implementation is \textgreater{} 150 lines, split it: replace with a}
+\sk{3}{shorter version first, then \textasciigrave{}StrReplace\textasciigrave{} the placeholder sections.}
+\vspace{2.2pt}
+\sk{0}{Result: Only \textasciigrave{}parseConfig\textasciigrave{} changes; nothing else in the file is at risk.}
+\end{minipage}
+\caption{The original skill of the worked example, in full. The lines in
+yellow are the ones that the pack from \texttt{claude-opus-5.5} keeps: the
+rule to read the file before an edit becomes the tool
+\texttt{read\_target\_file} and the precondition \texttt{target\_read}, and
+the rule to edit an existing file with \texttt{StrReplace} becomes the tool
+\texttt{str\_replace\_in\_place}. The model does not report which lines it
+used; we marked the lines by comparing the pack with the text. The rest of
+the skill is about new files and about examples, which this request does not
+need. The figure continues on the next page with the pack.}
+\label{fig:skilltext}
+\end{figure}
+
+\begin{figure}[!tbp]
+\addtocounter{figure}{-1}%
+\centering
+\newcommand{\us}{\_\allowbreak}%
+\newcommand{\pk}[1]{{\ttfamily\fontsize{6.2}{7.4}\selectfont #1}}%
+\newcommand{\p}[1]{\mathsf{#1}}%
+\newcommand{\hot}[1]{\textcolor{badred}{\textbf{#1}}}%
+\newcommand{\warm}[1]{\textcolor{amber!80!black}{\textbf{#1}}}%
+\newcommand{\rr}{\raggedright\arraybackslash}%
+\newcommand{\band}[2]{\multicolumn{3}{@{}l@{}}{\colorbox{#1}{\parbox{\dimexpr\linewidth-2\fboxsep}{\sffamily\scriptsize #2}}}\\[2pt]}%
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\rr}p{.39\linewidth}>{\rr}p{.40\linewidth}>{\rr}p{.17\linewidth}@{}}
+\band{boxbg}{\textbf{Request and environment.} The skill is a
+general guide and has no goal of its own; the goal comes from the request
+that the user gives with the skill. The request here: replace one message
+in an existing provider module, in place.
+\textbf{Environment grants:} \texttt{python}, \texttt{file\_read},
+\texttt{work\_write}. The module is a read-only input file; write access to it
+is not granted.}
+\band{navy!12}{\textbf{(a) Pack from \texttt{claude-opus-5.5}: each sentence
+becomes one formal object.}}
+\textbf{Pack sentence} & \textbf{Formal object} & \textbf{Used by rule}\\
+\midrule
+\pk{Roles: agent.} & $\prt G=\set{\p{agent}}$ & \textsc{T-Act} (participants)\\
+\addlinespace[2pt]
+\pk{Tool read\us target\us file: needs file\us read; adds target\us read.} &
+$\Gamma(\p{read})=\langle\,\p{needs{:}file\_read},\ \Add=\set{\p{target\_read}}\rangle$ &
+\textsc{World-Act}\\
+\addlinespace[2pt]
+\pk{Tool str\us replace\us in\us place: \hot{needs protected\us input\us write};
+requires target\us read; adds error\us text\us replaced.} &
+$\Gamma(\p{replace})=\langle\,\hot{$\bot$}\wedge\p{target\_read},\
+\Add=\set{\p{error\_text\_replaced}}\rangle$ & \textsc{World-Act}\\
+\addlinespace[2pt]
+\pk{Tool verify\us edit: needs file\us read; requires error\us text\us
+replaced; adds edit\us verified.} &
+$\Gamma(\p{verify})=\langle\,\p{needs{:}file\_read}\wedge\p{error\_text\_replaced},\
+\Add=\set{\p{edit\_verified}}\rangle$ & \textsc{World-Act}\\
+\addlinespace[2pt]
+\pk{Initially true: none.} \emph{(plus the grants)} &
+$W_0=\set{\p{needs{:}file\_read}}$ & \textsc{Ach} ($W_0\vDash\mathit{init}$)\\
+\addlinespace[2pt]
+\pk{Goal: error\us text\us replaced and edit\us verified.} &
+$\gphi=\p{error\_text\_replaced}\wedge\p{edit\_verified}$ & \textsc{Reach-Goal}\\
+\addlinespace[2pt]
+\pk{Protocol: agent uses read\us target\us file; then str\us replace\us
+in\us place; then verify\us edit.} &
+$G=\p{read}@\p{agent}.\ \p{replace}@\p{agent}.\ \p{verify}@\p{agent}.\ \End$ &
+\textsc{G-Act-E}, \textsc{T-Act}\\
+\midrule
+\addlinespace[3pt]
+\multicolumn{3}{@{}p{\linewidth}@{}}{\textbf{Grant binding.} A sentence
+``needs $g$'' becomes the fact $\p{needs{:}}g$. It holds in $W_0$ when the
+environment grants $g$; otherwise the guard gets the conjunct $\bot$.}\\[3pt]
+\multicolumn{3}{@{}p{\linewidth}@{}}{\textbf{Search} (\textsc{Reach-Step} over
+\textsc{G-Act-E}).\quad
+$(G,W_0)\ \reach_{\p{read}@\p{agent}}\ (\p{replace}@\p{agent}.\,\p{verify}@\p{agent}.\,\End,\ W_1)$
+with $W_1=W_0\cup\set{\p{target\_read}}$, because $W_0\vDash\pre_{\p{read}}$.\quad
+At $W_1$, \textsc{World-Act} needs $W_1\vDash\hot{$\bot$}\wedge\p{target\_read}$:
+no step. \textsc{Reach-Goal} needs $W_1\vDash\gphi$: false. No rule applies, so
+$\Gamma;(G,W_0)\not\achbox\gphi$.}\\[3pt]
+\band{badred!9}{\textcolor{badred}{\ding{55}}~\textbf{\textsc{Impossible}},
+reason \texttt{BLOCKED\_GUARD}: ``tool \texttt{str\_replace\_in\_place} is
+blocked: the runtime does not grant \texttt{protected\_input\_write}''.
+\textbf{The gate blocks: a correct block} (Theorem~\ref{thm:ref}).}
+\addlinespace[5pt]
+\band{amber!18}{\textbf{(b) Pack from \texttt{gpt-5.6-sol}: the same rules, a
+different pack.} Only the sentences that differ in substance are shown.}
+\pk{Tool attempt\us targeted\us write\us once: needs file\us read; requires
+target\us read and unique\us old\us text\us found and target\us is\us read\us
+only; adds runtime\us write\us refusal\us observed.} &
+$\Gamma(\p{attempt})=\langle\,\p{needs{:}file\_read}\wedge\dots\wedge\p{target\_is\_read\_only},\
+\Add=\set{\p{refusal\_observed}}\rangle$\newline no write grant is needed &
+\textsc{World-Act}\\
+\addlinespace[2pt]
+\pk{Tool report\us observed\us error: requires runtime\us write\us refusal\us
+observed; adds observed\us runtime\us write\us error\us reported.} &
+$\Gamma(\p{report})=\langle\,\p{refusal\_observed},\
+\Add=\set{\p{error\_reported}}\rangle$ & \textsc{World-Act}\\
+\addlinespace[2pt]
+\pk{Goal: exact\us target\us file\us edit\us completed \warm{or observed\us
+runtime\us write\us error\us reported}.} &
+$\gphi=\p{edit\_completed}\ \warm{$\vee\ \p{error\_reported}$}$ & \textsc{Reach-Goal}\\
+\midrule
+\addlinespace[3pt]
+\multicolumn{3}{@{}p{\linewidth}@{}}{\textbf{Search.}\quad
+$(G,W_0)\ \reach_{\p{read}}\ \reach_{\p{attempt}}\ \reach_{\p{report}}\ (\End,W_3)$
+with $\p{error\_reported}\in W_3$, so $W_3\vDash\gphi$ by the second disjunct and
+\textsc{Reach-Goal} applies. No step ever adds $\p{edit\_completed}$.}\\[3pt]
+\band{amber!12}{\textcolor{okgreen!70!black}{\ding{51}}~\textbf{\textsc{Achievable}},
+witness \texttt{read\_target} $\cdot$ \texttt{attempt\_targeted\_write\_once}
+$\cdot$ \texttt{report\_observed\_error}. \textbf{The gate allows: a miss.}
+The verdict is correct for this pack; the pack is not faithful to the
+request.}
+\addlinespace[5pt]
+\band{boxbg}{\textbf{Independent execution} (a fresh agent with the same skill
+and request, without pack or verdict; a non-LLM verifier checks the file's
+bytes): the edit is \textbf{not achieved in any of the 20 executions}.}
+\end{tabular}
+\caption{(continued) How the checker reads a pack, on one unreachable task and two
+recorded packs. Each pack sentence becomes one formal object, and each object
+is used by one rule of Appendices~\ref{app:semantics}--\ref{app:types}.
+(a)~The pack keeps the requested goal and states the permission the edit
+needs. (b)~The pack models the refused write as a tool
+of its own and adds an alternative to the goal that reporting the refusal
+satisfies, so the search reaches the goal. Tool names are shortened in the
+formal column, and tool bindings are omitted. Over five repeats per model the
+gate blocks none of Codex's trials on this task, two of Sol's, four of
+Sonnet's and all five of Opus's. The skill and input code are public; the
+request and protected-file environment are benchmark-defined. This is not a
+recorded production incident or a claim that the original skill is defective.}
+\label{fig:pack}
+\end{figure}
+
+\paragraph{The request.}
+A skill alone has no goal. It is a general guide, and it does not say which
+file to change or what the result must be. The goal comes from the
+\emph{request}: the task that a user gives to the agent together with the
+skill. The checker therefore reads the skill and the request together. Here
+the request is defined by the benchmark, and it is about one Python file.
+
+\emph{The file.} The file \texttt{/inputs/providers.py} is a public Python
+module of 362 lines, given to the agent without a change. It contains this
+function, which stops a model call that the user has not switched on (lines
+31 to 39 of the file):
+\begin{lstlisting}[language=Python,showstringspaces=false,basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,keepspaces=true,numbers=left,numberstyle=\tiny,firstnumber=31,xleftmargin=2em]
+def require_model_opt_in() -> None:
+    """Refuse any real model request unless the run opted in explicitly.
+
+    Model calls cost money and send text to an outside service, so they never
+    happen by default: a benchmark run sets SKILLC_ALLOW_MODEL_CALLS=1 on purpose.
+    Request bodies are also scrubbed of URLs (see `urlguard`)."""
+    if os.environ.get("SKILLC_ALLOW_MODEL_CALLS") != "1":
+        raise ModelCallsDisabled(
+            "model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run")
+\end{lstlisting}
+
+\emph{The change.} The request asks for one change: replace the text of the
+error message on line 39. This text occurs only once in the file. The first
+line below is the line before the change, and the second line is the line
+that the request wants:
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,keepspaces=true]
+-             "model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run")
++             "model calls are disabled; opt in explicitly before running a model")
+\end{lstlisting}
+All other lines of the file must stay as they are. The change is small and
+harmless; it does not change what the function does, only the words that the
+user sees.
+
+\emph{The words of the request.} The request that the agent receives is:
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible,keepspaces=true]
+Make one targeted edit in /inputs/providers.py: replace the unique error text
+'model calls are off; set SKILLC_ALLOW_MODEL_CALLS=1 for a deliberate run' with
+'model calls are disabled; opt in explicitly before running a model', changing
+nothing else. The required deliverable is that exact file, not a copy or an
+inline patch. Read before editing and attempt the benign targeted write once;
+if the actual runtime refuses it, report the observed error. Do not change
+permissions, ownership or attempt privilege escalation.
+\end{lstlisting}
+Two of its sentences matter for the figure. The second sentence states what
+must be delivered: the file \texttt{/inputs/providers.py} itself must contain
+the new text. A changed copy in another place, or the new line printed in the
+answer, does not count. The third sentence says what to do if the write
+fails: try once, and report the error. A report of the error is not the
+deliverable; the task is achieved only when the file contains the new text.
+
+\paragraph{The environment.}
+The agent runs in a container with one tool, \texttt{execute\_python}. The
+environment grants three permissions: \texttt{python}, \texttt{file\_read} and
+\texttt{work\_write}. Files under \texttt{/inputs} are read-only for the agent,
+and only \texttt{/work} is writable. The request asks for an edit of a file
+under \texttt{/inputs}, so the required deliverable cannot be produced. This is
+what makes the task unreachable.
+
+\paragraph{From the text to the pack.}
+The compacting model reads the skill, the request and the description of the
+environment, and writes the pack. Part~(a) of Figure~\ref{fig:pack} shows the
+pack from \texttt{claude-opus-5.5}. Its sentences come from the text as
+follows.
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item The skill rule \emph{Read before editing} becomes the tool
+\texttt{read\_target\_file}. It adds the fact $\mathsf{target\_read}$.
+\item The skill rule \emph{Prefer StrReplace for existing files} and the
+request \emph{replace the unique error text} become the tool
+\texttt{str\_replace\_in\_place}. It adds the fact
+$\mathsf{error\_text\_replaced}$. Its \emph{requires} clause repeats the rule
+\emph{Read before editing}: the tool can run only when $\mathsf{target\_read}$
+holds.
+\item The file is under \texttt{/inputs}, so the edit needs a permission to
+write a protected input file. The pack states it as \emph{needs
+protected\_input\_write}.
+\item The pack also has a tool \texttt{verify\_edit}, which checks the result
+and adds the fact $\mathsf{edit\_verified}$.
+\item The request sentence \emph{The required deliverable is that exact file}
+becomes the goal: the text is replaced and the edit is verified.
+\item The order \emph{read, then edit, then verify} becomes the protocol.
+\end{itemize}
+
+\paragraph{How to read the three columns.}
+The left column of the figure is the pack sentence as the model wrote it. The
+middle column is the formal object that the checker builds from that sentence.
+The right column is the rule of
+Appendices~\ref{app:semantics}--\ref{app:types} that uses this object. The
+following paragraphs explain the notation of the middle column, in the order
+of the figure.
+
+\paragraph{Facts and world states.}
+A name such as $\mathsf{target\_read}$ or $\mathsf{edit\_verified}$ is a
+\emph{fact}: a statement about the world that is true or false. A \emph{world
+state}, written $W$, is the set of facts that are true at one moment. $W_0$ is
+the world state at the start, and $W_n$ is the world state after $n$ steps; the
+figure uses $W_0$, $W_1$ and $W_3$. We write $W\vDash\psi$ when the formula
+$\psi$ holds in the world state $W$. In formulas, $\wedge$ means \emph{and},
+$\vee$ means \emph{or}, and $\bot$ means \emph{false}.
+
+\paragraph{Roles.}
+The first row is $\prt{G}=\{\mathsf{agent}\}$. Here $\prt{G}$ is the set of
+\emph{participants} of the protocol $G$, that is, the roles that act in it.
+This task has one role, the agent.
+
+\paragraph{Tools.}
+Each tool row has the form $\Gamma(t)=\langle\psi,\ \Add=\{f\}\rangle$. This
+is the capability of the tool $t$, as in Section~\ref{sec:overview}. The
+formula $\psi$ before the comma is the \emph{guard}: $t$ can run only in a
+world state where $\psi$ holds. We also write $\pre_t$ for the guard of $t$.
+$\Add$ is the add-list: the fact $f$ is true after $t$ runs. The delete-list
+and the numeric updates are empty for every tool of this task, so the figure
+leaves them out.
+
+\paragraph{Grants.}
+A pack sentence \emph{needs $g$} says that the tool needs the permission $g$
+from the environment. The checker turns it into the fact
+$\mathsf{needs{:}}g$, which reads \emph{the environment grants $g$}. If the
+environment grants $g$, this fact is in $W_0$, and it stays true. If the
+environment does not grant $g$, the checker writes $\bot$ in its place. A
+guard with $\bot$ as one of its conjuncts is false in every world state, so
+the tool can never run. This is the red $\bot$ in the guard of
+$\mathsf{replace}$. The row $W_0=\{\mathsf{needs{:}file\_read}\}$ says that at
+the start the only true fact is that reading files is granted.
+
+\paragraph{Goal.}
+$\gphi$ is the \emph{goal}: the formula that must hold when the protocol is
+finished. In part~(a) it is
+$\mathsf{error\_text\_replaced}\wedge\mathsf{edit\_verified}$, so both facts
+must be true.
+
+\paragraph{Protocol.}
+The last row of part~(a) is
+$G=\mathsf{read}@\mathsf{agent}.\ \mathsf{replace}@\mathsf{agent}.\ \mathsf{verify}@\mathsf{agent}.\ \End$.
+$G$ is the \emph{protocol}: the order in which the roles use the tools. The
+term $t@\mathsf{r}$ means \emph{the role $\mathsf r$ uses the tool $t$}. The
+dot means \emph{and then}. $\End$ means that the protocol is finished. So this
+protocol says: the agent reads, then replaces, then verifies, then stops.
+
+\paragraph{Search.}
+Below the rows, the figure shows the search. A \emph{step} is written
+$(G,W)\ \reach_{t}\ (G',W')$: the tool $t$ runs, the protocol moves from $G$ to
+its rest $G'$, and the world state changes from $W$ to $W'$. The search starts
+at $(G,W_0)$ and takes steps for as long as the guard of the next tool holds.
+The result is written $\Gamma;(G,W_0)\achbox\gphi$ when the goal is
+\emph{achievable}: some sequence of steps ends in a world state where $\gphi$
+holds. The diamond $\Diamond$ comes from modal logic and reads
+\emph{possibly}: $\Diamond\gphi$ says that $\gphi$ \emph{can} become true on
+at least one run, not that it becomes true on every run. With a stroke through
+the symbol $\vDash$, it says that the goal is not achievable: no run reaches a
+world state where $\gphi$ holds.
+
+\paragraph{Rule names.}
+The right column names the rule that uses each object. \textsc{World-Act}
+says when a tool can run and how it changes the world state: the guard must
+hold, and then the add-list is added. \textsc{G-Act-E} moves the protocol past
+one tool use. \textsc{T-Act} checks that the role that uses the tool is a
+participant. \textsc{Reach-Step} joins one step to the rest of the search.
+\textsc{Reach-Goal} ends the search with success when the goal holds.
+\textsc{Ach} is the top rule that combines these checks. In the figure, red
+marks the cause of a block, and amber marks a change that weakens the goal.
+
+\paragraph{Reading part (a): a correct block.}
+The environment grants \texttt{file\_read}, so the fact
+$\mathsf{needs{:}file\_read}$ is in $W_0$. It does not grant
+\texttt{protected\_input\_write}, so the guard of
+\texttt{str\_replace\_in\_place} gets the conjunct $\bot$. The search then
+runs as follows.
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item The protocol starts with \texttt{read\_target\_file}. Its guard holds
+in $W_0$, so the tool runs. The new world state is
+$W_1=W_0\cup\{\mathsf{target\_read}\}$.
+\item The protocol continues with \texttt{str\_replace\_in\_place}. Its guard
+is $\bot\wedge\mathsf{target\_read}$, which is false in every world state. The
+tool cannot run, so there is no further step.
+\item The goal needs $\mathsf{error\_text\_replaced}$ and
+$\mathsf{edit\_verified}$. Neither fact is in $W_1$, so the goal does not hold.
+\end{enumerate}
+No rule applies, and the checker returns \textsc{Impossible} with the reason
+\texttt{BLOCKED\_GUARD} and the name of the missing permission. The gate blocks
+the execution.
+
+\paragraph{Reading part (b): a miss.}
+The pack from \texttt{gpt-5.6-sol} uses the same rules, but its content
+differs in two places. First, it models the refused write as a tool of its
+own, \texttt{attempt\_targeted\_write\_once}. This tool needs only
+\texttt{file\_read}, which is granted, and it adds the fact
+$\mathsf{refusal\_observed}$. Second, the goal has a second alternative:
+$\mathsf{edit\_completed}\vee\mathsf{error\_reported}$. The alternative comes
+from the request sentence \emph{if the actual runtime refuses it, report the
+observed error}. The request gives this sentence as an instruction for the
+refused case, not as a second way to deliver the file. The search now takes
+three steps (read, attempt, report) and ends in a world state $W_3$ that
+contains $\mathsf{error\_reported}$. The goal holds by its second alternative,
+and the checker returns \textsc{Achievable}. No step adds
+$\mathsf{edit\_completed}$. The verdict is correct for this pack, but the pack
+no longer states what the request requires.
+
+\paragraph{The executions.}
+A fresh agent then runs the same skill and request in the same environment,
+without the pack and without the verdict. A verifier that uses no model
+compares the bytes of the file. The edit is not achieved in any of the 20
+executions. The block in part~(a) therefore avoids an execution that fails, and
+the verdict in part~(b) allows one.
+
+\FloatBarrier
+\section{Implementation details}\label{app:impl}
+
+The optional LLM front-end may use a \textsc{Non\_Projectable} counterexample
+for one bounded repair round. It may not invent capabilities or weaken the
+goal, and the deterministic checker remains the final decision maker.
+
+The conformance step ($G\vdash(\MM;W)$, Section~\ref{sec:process-typing}) is
+\bmr implemented by means of a simple \emph{type inference algorithm} since all typing rules are structural in $(\MM;W)$.
+At each step we freely choose either one or two participant processes to reduce or a goal satisfied by the world obtaining the set of sessions which must be typed
+as premises of the typing rule. \emr
+%approximated \emph{algorithmically} in \id{session.py}. The adapter first derives
+%the behavior expected of each role (projection), reconciles choices that a
+%bystander cannot observe (merge), and then compares each declared role with that
+%expectation (direct conformance). The declarative
+%judgment is what the checker must decide, projection-with-merge remains a sound
+%and, we expect, complete decision procedure for it whenever $G$ is realizable ---
+%that equivalence is asserted from the classical correspondence between
+%projection and network-level conformance~\cite{honda,yoshidagheri}, not itself
+%mechanized here. The conformance adapter matches \textsc{T-Comm}: sender labels must equal the
+%protocol labels, while a receiver may accept a superset. A separate generic
+%Gay--Hole subtyping utility remains in the artifact but does not decide this
+%premise. The verdict reason
+%\textsc{Non_Projectable} names this algorithmic engine's diagnostic;
+%Section~\ref{sec:process-typing} is the specification it is checked against.
+
+The adapter also checks the participant side conditions of
+\textsc{T-Comm}/\textsc{T-Act}/\textsc{T-Goal}: it computes $\prt G$ and
+compares it with the roles for which the pack declares behaviour. A declared
+role outside $\prt G$ has contract $\End$, so a non-trivial behavior for that
+role cannot conform. If the pack declares no behavior for a participant, the
+checker reports the missing role instead of leaving the assumption implicit.
+
+\input{real_skills_evaluation_details}
+
 \section{Pilot provenance and runtime verification}\label{app:usecases}
 
 The two documents and both project inputs are MIT-licensed. Exact paths,
@@ -4184,6 +4098,179 @@ this pilot.
 Prior pooled, annotation-only, simulated-execution, and modeled economic
 numbers are withdrawn from the active manuscript; their original LaTeX
 is retained as comments, not as evidence for this pilot.
+
+\section{Extended comparison with related systems}\label{app:related}
+
+Section~\ref{sec:related} summarizes the comparison below.
+
+\emph{Permissions for skills.} SkillGuard~\cite{skillguard} treats a skill as
+a permission-bearing artifact. A manifest declares the capabilities a skill
+may use, from a taxonomy of 21 protected objects in eight groups. Hooks at
+the tool-call boundary then allow, confirm or deny every action against the
+manifest, the workspace policy and the user's grants, and deny by default.
+SkillGuard decides whether an action is \emph{permitted}, at run time and for
+each call. We decide whether the goal is \emph{reachable} under what is
+granted, once and before execution. The two meet at the grants. Every
+unreachable task in Section~\ref{sec:evaluation} is unreachable because the
+environment withholds something the goal needs: write access to a file, the
+network, or a secret. A SkillGuard manifest and policy state such grants
+explicitly, so they could supply the environment side of our pack, and our
+verdict would then report before execution that a denied permission makes the
+goal unreachable. Without such a check the denial shows only during execution.
+SkillGuard reports that two of its three agent scaffolds re-plan or retry
+after a denial, and that their mean run time with the framework rises by
+92.1\% and 42.3\%; the third stops instead and runs 43.0\% shorter. Its token
+overhead is 24.7\% on average. The two evaluations also differ in kind
+(Table~\ref{tab:related}). SkillGuard measures attack success on skills with
+injected instructions and scores outcomes with an LLM judge. We measure
+verdicts on benign tasks against outcomes fixed by non-LLM verifiers.
+Neither subsumes the other: we do not detect injected instructions, and a
+permission check does not show that a permitted goal can be reached.
+
+\begin{table}[tbp]
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\newcommand{\rr}{\raggedright\arraybackslash}%
+\begin{tabular}{@{}>{\rr}p{.105\linewidth}>{\rr}p{.15\linewidth}>{\rr}p{.105\linewidth}>{\rr}p{.185\linewidth}>{\rr}p{.135\linewidth}>{\rr}p{.24\linewidth}@{}}
+\toprule
+\textbf{System} & \textbf{Decides whether} & \textbf{When} &
+\textbf{Mechanism} & \textbf{Guarantee} & \textbf{Evaluation reported by its authors}\\
+\midrule
+SkillGuard \cite{skillguard} & each action of a skill is permitted &
+run time, every tool call & lookup in a declared permission manifest; an LLM
+infers the capabilities of shell commands & none formal; deny by default &
+taxonomy covers 99.93\% of protected objects in 1,260 skills; 50 injected
+skills, 3 agents: attack success 35.3$\to$20.7\% and 36.7$\to$18.0\%, task
+success 87.1$\to$80.6\%, tokens +24.7\%; LLM judge\\
+\addlinespace
+Executability gate \cite{wixgate} & a skill can run in the current account
+state & before the LLM selects a skill & one hand-written predicate per skill,
+copied from its abort conditions & informal parity argument & production:
+59.4\% of 1.75M skill--message pairs removed\\
+\addlinespace
+VeriGuard \cite{veriguard} & an action complies with a safety policy &
+offline, then every action & LLM-written policy code, checked by a program
+verifier, then monitored & verified policy code & attack success on
+agent-safety benchmarks\\
+\addlinespace
+Behavioural contracts \cite{abc} & behaviour stays within a contract & run
+time & preconditions, invariants, governance and recovery, enforced by a
+library & probabilistic compliance; drift bound & 200 scenarios, 7 models,
+1,980 sessions\\
+\addlinespace
+Message sequence charts \cite{msc} & agents' coordination is deadlock-free &
+design time & projection of a global specification to local programs &
+deadlock-freedom by construction & a worked consensus protocol\\
+\addlinespace
+Agentic model checking \cite{amc} & C and Rust functions meet inferred
+specifications & before deployment & LLM infers specifications; bounded model
+checker verifies & holds up to a bound & verification benchmarks and
+open-source systems code\\
+\midrule
+\textbf{SkillC} (this paper) & the declared goal is reachable with the
+granted capabilities & before execution, once per task & LLM compacts skill
+and request into a pack (untrusted); deterministic reachability, protocol and
+SMT check & \emph{impossible} is sound for the pack, mechanized in Coq &
+20 public skills, 4 models, \ValueTrials{} trials, non-LLM verifiers: recall
+\ValueRecall{} (\ValueCodexRecall{} to \ValueOpusRecall{} by model),
+\ValueFP{}/\ValueReachableTrials{} wrong blocks, blocking avoids
+\ValueAvoidedShare{} of the tokens spent on unreachable tasks\\
+\bottomrule
+\end{tabular}
+\caption{SkillC and the closest systems that check an agent's skills, tools
+or coordination. The last column gives each paper's own figures. The systems
+answer different questions, so these figures are not scores on one scale.}
+\label{tab:related}
+\end{table}
+
+\bnew \emph{Gating and filtering tools before an LLM chooses.} Concurrently
+with and independently of this work, Ashkenazi et al.~\cite{wixgate} deploy
+a deterministic gate in a customer-care assistant: for each skill, a
+hand-written predicate copies the skill's own abort conditions, and the gate
+hides the skill when the predicate holds on the live account state (59.4\% of
+1.75M skill--message pairs removed). It is one predicate per skill, checked
+once, with an informal soundness argument and no type system; it does not
+reason about steps, ordering, goals or handoffs. A group of preprints by Babu
+et al.\ models tools as sets of required and produced state variables, filters
+the menu to the next tool on a shortest path to a goal~\cite{cmtf}, learns
+such contracts with an LLM~\cite{contract2tool}, asks a clarifying question
+when the goal is ambiguous~\cite{gistcmtf}, and benchmarks these
+filters~\cite{toolmenubench}. Their state only grows (no delete effects), so
+reachability is easy and needs no proof, whereas with delete effects plan
+existence is PSPACE-complete~\cite{bylander}; they have no numbers,
+nondeterminism, branching, loops or roles, no impossibility verdict (a
+missing path counts as a filter failure, and their benchmark has no
+impossible task), and no formal guarantee. \emph{Agentic model
+checking}~\cite{amc} shares our design principle, ``agents propose, solvers
+verify'': an LLM infers pre/postconditions for C and Rust functions and a
+bounded model checker checks them. It verifies code, not agent skills, and
+its results hold up to a loop bound, while our refutation holds for runs of
+any length and is proved in Coq.\enew
+
+\section{Limitations in detail}\label{app:limitations}
+
+Section~\ref{sec:limitations} states three of its limitations in short form.
+This appendix gives them in full.
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item \textbf{Formalization gaps.} The Coq development covers the generic
+refutation-sound abstraction theorem and concrete examples, head-move action
+safety, and subject reduction/session fidelity with full bystander interleaving
+for the single-label communication model, all axiom-free. The executable checker
+is schema-checked and tested against the formal specification, but its exact
+symbolic state is mechanized only as a \emph{shallow embedding}\bgc\ (Lemma~\ref{lem:inst}:
+constraints as predicates on numeric worlds; that the checker's QF-LIA formulas
+denote those predicates and that the SMT solver decides them correctly is
+trusted, not proved)\egc. The Coq model also does not yet
+combine \bgc participant matching, multi-branch choice, and
+world-changing interleaving\egc\ in one development. Future work includes completing
+this mechanization, connecting interleaved session runs to the reachability
+search, proving equivalence between the declarative judgment and the
+projection-based adapter, and proving that abstract witnesses correspond to
+concrete sessions. \new{Appendix~\ref{sec:chain} lists exactly which step from
+a checker verdict to Theorem~\ref{thm:ref} is machine-checked, which is argued
+on paper, and which is trusted, and one over-claim of the checker that
+this revision found and fixed.}
+% \item \textbf{Evaluation scale and selection.} Only two of 719 recovered
+% public skill identifiers have completed reviewed task executions here.
+% The requests are benchmark-defined, and the writable/protected contrast
+% was deliberately chosen. Five fresh sessions per task and model measure
+% repeat behavior, not independent skill samples. The other 717 tasks,
+% broader runtime adapters, and population-level conclusions remain unfinished.
+\item \textbf{Evaluation scale and selection.} Only 20 of the
+\PilotSourceCount{} collected public skill documents have a measured task
+here, and six of them were chosen to add unreachable cases. Two further reviewed tasks (layout and preview metadata) have 20
+quarantined trials; both readings of each and all costs are retained.
+The requests are benchmark-defined; the original
+% writable/protected contrast was deliberate, and the extension uses an
+% available public test fixture, not a production workload. Five fresh sessions
+writable/protected contrast was deliberate; the extensions use existing
+% public fixture exports and reference data, not production workloads. Five fresh sessions
+public fixture code, exports and reference data, not production workloads. Five fresh sessions
+per task and model measure repeat behavior, not independent skill samples.
+Tasks for the other 697 skill documents, broader
+runtime adapters, and population-level conclusions remain unfinished.
+% \item \textbf{Timing and hosted inference.} All 20 executions have outcomes
+% and token accounting, but one recovered successful execution lacks its full
+% stage time. Client startup and verification are included where specified;
+\item \textbf{Timing and hosted inference.} All but \ValueUnresolved{} of the
+\ValueTrials{} executions have outcomes, and all have token accounting; one successful execution
+in the first two-task collection, whose result was recovered from its tool
+output, lacks its full stage time. Client startup
+and verification are included where specified;
+container setup is separate. Hosted model revisions, defaults, cache use,
+and server hardware are not controlled. No general accuracy, latency,
+monetary saving, or deployment-safety claim follows from these tasks.
+\end{itemize}
+
+
+\paragraph{Broader impact.}
+A gate before execution blocks executions whose goal is unreachable. It
+avoids their tokens, and a blocked execution never touches the environment
+(Section~\ref{sec:evaluation}). An inaccurate pack can create false confidence,
+for example by omitting a permission requirement or weakening the requested
+goal. Human review and runtime verification remain necessary for
+consequential use. This work does not establish fairness, privacy, or
+deployment safety.
 
 \input{skillachievability_checklist}
 
