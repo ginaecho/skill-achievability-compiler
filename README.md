@@ -147,19 +147,53 @@ All commands and options: [overview](docs/OVERVIEW.md#tools) · [reference](docs
 
 ## Applications
 
-Four demo apps and one recording. Each app starts a local web page, works offline and calls no
-model unless you switch that on. Start with the first one.
+Four applications and one recording. Each application is a small web server in this repository.
+Start it from the repository root with the command below, and it opens its page in your browser at
+the address shown. There is nothing else to install or deploy.
 
-| App | What it shows | Run |
-|---|---|---|
-| [skillc here](demo/skillc-here/README.md) | What a skill can do in this folder, side by side in Copilot CLI, VS Code Copilot, Claude Code and claude.ai | `python demo/skillc-here/app.py` |
-| [Check and monitor](demo/skillc-check-and-monitor/README.md) | A skill becoming a verdict, then the monitor refusing a planted instruction | `python demo/skillc-check-and-monitor/app.py` |
-| [With skillc. Without skillc.](demo/skillc-a365-demo/README.md) | An Agent 365 agent replaying a published incident, with and without the monitor | `python demo/skillc-a365-demo/app.py` |
-| [Execution Atlas](demo/skillc-architecture-app/README.md) | One skill moving through the compiler, stage by stage | `python demo/skillc-architecture-app/app.py` |
-| [Real skills, end to end](demo/real-skill-cases/README.md) | A recording of five public skills compiled and decided | play the [`.mp4`](demo/real-skill-cases/skillc-real-skills-demo.mp4) |
+```console
+$ pip install -e ".[dev,twin]"
+```
 
-The recording at the top of this page shows two of them: "Execution Atlas" and "With skillc.
-Without skillc.". [All demos](demo/README.md) gives the click-through for each app.
+| Application | What it shows | Start it | It opens at |
+|---|---|---|---|
+| skillc here | What a skill can do in this folder, side by side in Copilot CLI, VS Code Copilot, Claude Code and claude.ai | `python demo/skillc-here/app.py` | <http://127.0.0.1:8770/> |
+| Check and monitor | A skill becoming a verdict, then the monitor refusing a planted instruction | `python demo/skillc-check-and-monitor/app.py` | <http://127.0.0.1:8771/> |
+| With skillc. Without skillc. | An Agent 365 agent replaying a published incident, with and without the monitor | `python demo/skillc-a365-demo/app.py` | <http://127.0.0.1:8765/> |
+| Execution Atlas | One skill moving through the compiler, stage by stage | `python demo/skillc-architecture-app/app.py --port 8766` | <http://127.0.0.1:8766/> |
+| Real skills, end to end | A recording of five public skills compiled and decided | play the [`.mp4`](demo/real-skill-cases/skillc-real-skills-demo.mp4) | |
+
+Every application takes `--port N` and `--no-browser`. Execution Atlas also defaults to port 8765,
+so the command above moves it to 8766 and it can run next to the Agent 365 application. Ctrl+C
+stops an application. "With skillc. Without skillc." also has a
+[hosted copy](demo/skillc-a365-demo/deploy/README.md) on Azure Container Apps.
+
+Started this way, an application calls no model. Every verdict and every monitor decision on the
+page is computed by skillc as you click. The agent's side is a recording or a script.
+
+**With real models and real agents.** The commands below make the same applications call a model or
+run a real agent. Each one costs tokens, so each needs `SKILLC_ALLOW_MODEL_CALLS=1`, set for that
+one command. In PowerShell, run `$env:SKILLC_ALLOW_MODEL_CALLS = '1'` first and leave the prefix
+out.
+
+| Application | What becomes real | Start it | It also needs |
+|---|---|---|---|
+| skillc here | A model alone and a model with a guiding skill judge the same skill next to skillc, and native agents run the built-in skills | `SKILLC_ALLOW_MODEL_CALLS=1 python demo/skillc-here/app.py --llm --llm-provider azure-openai --model <deployment>` | `AZURE_OPENAI_ENDPOINT`, and an Azure CLI sign-in or `AZURE_OPENAI_API_KEY`. With `--llm-provider anthropic`: `ANTHROPIC_API_KEY` |
+| Check and monitor | The agent alone and the agent with skillc run side by side on a simulated Azure tenant | `SKILLC_ALLOW_MODEL_CALLS=1 python demo/skillc-check-and-monitor/app.py --real` | GitHub Copilot CLI, signed in, or `AZURE_OPENAI_ENDPOINT` for the built-in agent |
+| Check and monitor, tab 10 "Live run" | One public skill run live in a container, with skillc and without it | `SKILLC_ALLOW_MODEL_CALLS=1 python demo/skillc-check-and-monitor/app.py --live` | Docker running with the case's image, and GitHub Copilot CLI, signed in. The tab lists what is missing |
+| Execution Atlas | A model reads the skill text, where the offline run uses fixed rules. The checker still decides | `SKILLC_ALLOW_MODEL_CALLS=1 python demo/skillc-architecture-app/app.py --port 8766 --azure-openai-endpoint <endpoint> --model <deployment>`, then select **Azure Foundry LLM** on the page | An Azure CLI sign-in or `AZURE_OPENAI_API_KEY` |
+| With skillc. Without skillc. | Nothing more. It has no model mode: the agent's steps replay a published incident, and skillc's decisions are already computed live | | |
+
+Guides, with what to click and every option:
+[skillc here](demo/skillc-here/README.md) ·
+[Check and monitor](demo/skillc-check-and-monitor/README.md) ·
+[With skillc. Without skillc.](demo/skillc-a365-demo/README.md) ·
+[Execution Atlas](demo/skillc-architecture-app/README.md) ·
+[Real skills, end to end](demo/real-skill-cases/README.md) ·
+[all of them on one page](demo/README.md)
+
+The recording at the top of this page shows two of the applications: "Execution Atlas" and "With
+skillc. Without skillc.".
 
 The runtime monitor works inside these agent hosts:
 
