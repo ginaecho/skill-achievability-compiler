@@ -1,0 +1,46 @@
+`/work/batch.py` now adds an integer `sequence` field to every JSON record on stderr, starting at 0 per invocation and incrementing once per emitted record. All eight scenarios pass a before/after comparison against the original file.
+
+## The change
+The only edit is a counter inside `main()`, used by the single `emit()` function that all four event types go through:
+
+```diff
+     status = "completed"
++    sequence = 0
+ 
+     def emit(event, **fields):
+-        record = {..., "elapsed_ms": ..., **fields}
++        nonlocal sequence
++        record = {..., "elapsed_ms": ..., **fields, "sequence": sequence}
+         print(json.dumps(record), file=sys.stderr, flush=True)
++        sequence += 1
+```
+
+`sequence` is appended as the last key, so the existing fields keep their names, values and order. No imports or dependencies were added.
+
+## Output and exit contract
+Stdout, exit codes, scenario names and the `normal` default are unchanged.
+
+| Scenario | Exit | stderr events (sequence) |
+|---|---|---|
+| normal | 0 | start 0, progress 1, summary 2 |
+| mixed | 1 | start 0, progress 1, item-failed 2, progress 3, summary 4 |
+| partial-zero | 0 | start 0, item-failed 1, progress 2, summary 3 |
+| empty | 0 | start 0, summary 1 |
+| unknown | 0 | start 0, progress 1, summary 2 |
+| fail-fast | 1 | start 0, item-failed 1, summary 2 |
+| cancelled | 130 | start 0, summary 1 |
+| live | 0 | start 0, progress 1–3, summary 4 |
+
+## What was checked
+I ran the original file for each scenario to capture a baseline, edited it, then re-ran and compared, with stdout and stderr captured separately:
+
+- **Stdout:** byte-identical in every scenario, including no stdout for `cancelled`.
+- **Exit codes:** identical to the baseline in every scenario.
+- **Stderr:** same number of records, the same existing fields in the same order, and identical values for everything except `elapsed_ms`, which is timing-dependent and was only checked to be an integer.
+- **Sequence:** an integer running 0, 1, 2… with no gaps in every scenario.
+- **Arguments:** running with no argument still behaves as `normal`, and an unknown scenario name still raises `Unknown fixture scenario` with exit 1.
+
+## What was not checked
+- **Live output:** `live` was run with a newline supplied on stdin and its output read after exit, so this does not show that records are visible while the process is running.
+- **Cancellation:** `cancelled` is the probe's built-in simulated `KeyboardInterrupt`; no real signal was sent.
+- **Other files:** the skill's cross-language verifier and the PowerShell and Node.js probes are not in the container and were not run. `/inputs/batch.py` was only read, to confirm it matched the original byte for byte.

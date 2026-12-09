@@ -1,0 +1,31 @@
+`/work/textmask.py` is refactored: the token sorting now lives in `name_tokens(name)`, and `masked` calls it with the length filter and regex substitution left untouched.
+
+The file now reads:
+
+```python
+import re
+
+def name_tokens(name: str) -> list[str]:
+    """The unique name and its hyphen-separated parts, longest first."""
+    return sorted({name} | set(name.split("-")), key=len, reverse=True)
+
+def masked(text: str, name: str) -> str:
+    """The text with the skill's own name and its parts replaced, lower-cased."""
+    t = text.lower()
+    for tok in name_tokens(name):
+        if len(tok) >= 3:
+            t = re.sub(r"\b" + re.escape(tok) + r"\b", "x", t)
+    return t
+```
+
+Checks run in the sandbox, all passing:
+
+- **Behaviour unchanged:** I captured `masked` output from the pristine copy in `/inputs/textmask.py` for 221 text/name combinations, then compared after the edit — 0 mismatches. The cases cover empty names, double, leading and trailing hyphens, regex metacharacters, mixed case and equal-length parts.
+- **`name_tokens` output:** it equals the original inline expression for all 17 names, with unique tokens in descending length.
+- **Delegation:** `masked` calls `name_tokens` exactly once with the name.
+- **Length filter and case sensitivity:** parts shorter than 3 characters are not masked, and an upper-case name such as `Foo-Bar` still never matches the lower-cased text, as before.
+- **Structure:** the module contains only `import re`, `name_tokens` and `masked`.
+
+One inherited quirk I left alone: parts of equal length come out in set-iteration order, exactly as in the original, so their relative order is not fixed between runs.
+
+No git commit was made; `/work` in the container is not a repository.

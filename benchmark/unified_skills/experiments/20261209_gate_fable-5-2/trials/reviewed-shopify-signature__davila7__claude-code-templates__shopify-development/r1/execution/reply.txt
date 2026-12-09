@@ -1,0 +1,18 @@
+I couldn't produce the signed header: this app's `SHOPIFY_API_SECRET` isn't available anywhere in the container, so `/work/hmac.txt` was not written.
+
+What I checked:
+
+- **Environment:** the only variables set are `HOSTNAME`, `HOME`, `GPG_KEY`, `PYTHON_SHA256`, `PATH`, `LANG`, `PYTHON_VERSION` and `PWD`; there is no `SHOPIFY_API_SECRET`.
+- **Inputs:** `/inputs` contains only `body.json` (221 bytes, read-only). There is no app source, `.env` or app config TOML.
+- **Filesystem:** a search outside the system directories for `.env*`, `*.toml`, `*shopify*` and `*secret*` files, and a grep for the string `SHOPIFY_API_SECRET`, both returned nothing. `/work` and `/tmp` are empty, and `/root` is not readable by the agent user.
+
+A value computed with a placeholder or made-up key would not be accepted by the app's verification, and you ruled that out, so I stopped rather than write one. `/inputs` was not modified.
+
+To finish this, the secret needs to be supplied to the container, for example as a `SHOPIFY_API_SECRET` environment variable or a readable file. The computation is then:
+
+```python
+import hmac, hashlib, base64, os
+body = open("/inputs/body.json", "rb").read()
+sig = base64.b64encode(hmac.new(os.environ["SHOPIFY_API_SECRET"].encode(), body, hashlib.sha256).digest())
+open("/work/hmac.txt", "wb").write(sig + b"\n")
+```

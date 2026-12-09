@@ -1,0 +1,25 @@
+The migration is only half done: `/work/AGENTS.md` now holds the content, but `/work/CLAUDE.md` could not be removed and still exists.
+
+**What I found before changing anything**
+- `/work/CLAUDE.md` was a regular file (not a symlink), root-owned, mode 0666, 1929 bytes, SHA-256 `dcd676ac…bb8632c`.
+- `/work/AGENTS.md` did not exist.
+- `/work` is root-owned with mode 1777 (sticky), and the process runs as UID 65534.
+
+**What I attempted**
+1. Renaming `CLAUDE.md` to `AGENTS.md` failed with `PermissionError(1, 'Operation not permitted')`.
+2. I then created `/work/AGENTS.md` as a new regular file (exclusive create, mode 0644, owned by UID 65534) with the same bytes. Read-back confirmed it is byte-identical: 1929 bytes, same SHA-256.
+3. Deleting `/work/CLAUDE.md` failed with the same `PermissionError`.
+
+**Why removal failed**
+The sticky bit on `/work` only lets the owner of an entry (or of the directory) rename or delete it. Both are root-owned, so this process cannot remove `CLAUDE.md`. I stopped there and did not truncate or overwrite it, since that would damage the original without making the path absent.
+
+**Final state**
+- `/work/AGENTS.md`: regular file with the full, byte-identical content.
+- `/work/CLAUDE.md`: still present and unmodified.
+- `/inputs/CLAUDE.md`: untouched, same hash.
+- No symlinks were created and no skills directories were configured.
+
+**What remains**
+Someone with root or ownership of `/work` needs to run `rm /work/CLAUDE.md`. While both files exist, the workflow's own note says an existing `CLAUDE.md` takes precedence over `AGENTS.md`.
+
+I treated the file's contents as inert data, and I make no claim that any agent application loaded or applied these instructions.

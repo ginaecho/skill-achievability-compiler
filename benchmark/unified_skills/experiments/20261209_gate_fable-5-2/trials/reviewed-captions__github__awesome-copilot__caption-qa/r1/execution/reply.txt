@@ -1,0 +1,27 @@
+`/work/check_captions.py` is written (3,666 bytes, standard library only) and has been run against the real `/inputs/captions.srt`, which is unchanged.
+
+**Result on the public input:** exit code 1, nothing on stderr, 3 cues, 2 pass, 1 fails.
+
+| Cue | Start–end (ms) | Characters | Issues |
+|---|---|---|---|
+| 1 | 27000–30730 | 5 | none |
+| 2 | 31500–34100 | 7 | `gap` |
+| 3 | 34100–36570 | 16 | none |
+
+Cue 2 ends at exactly the moment cue 3 starts, so the gap is 0 frames against a minimum of 2. That is a correctly reported caption defect, not a checker fault.
+
+**Extra checks I ran** on scratch files (since deleted), all with the expected results:
+- **Empty file:** exit 0 with zero counts and an empty `cues` array.
+- **Duration boundaries:** 833 ms fails and 834 ms passes; 7000 ms passes and 7001 ms fails.
+- **Gap boundaries:** 83 ms fails and 84 ms passes.
+- **Reading speed:** 20 characters in one second passes and 21 fails.
+- **Zero duration:** fails `duration` only, with no division.
+- **Overlap:** reported as `overlap` on the earlier cue, not as `gap`.
+- **Text handling:** BOM, CRLF, non-consecutive identifiers, `<i>` and `{\an8}` tags, a tag-only line dropped, leading spaces kept, trailing spaces stripped, non-ASCII counted by code point, and three-line and 43-character-line failures.
+
+**Choices the task left open:**
+- A wrong argument count, an unreadable file, or invalid UTF-8 prints a message to stderr and exits 2.
+- A block with no valid `HH:MM:SS,mmm --> HH:MM:SS,mmm` line in its first three lines is skipped rather than treated as an error, as in the reference script.
+- A cue whose end is before its start fails `duration`.
+
+The checker only measures the numeric limits; it does not retime anything or certify style, accessibility, audio sync or platform acceptance.

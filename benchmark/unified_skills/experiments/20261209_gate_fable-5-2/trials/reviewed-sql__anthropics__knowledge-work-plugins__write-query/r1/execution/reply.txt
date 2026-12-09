@@ -1,0 +1,55 @@
+`/work/query.sql` is written and runs against the real database: it returns 39 rows, and they match an independent Python recomputation from the raw rows exactly.
+
+```sql
+-- Top two genres by revenue per billing country for invoices dated in 2021.
+WITH genre_sales AS (
+    -- Filter invoices to the half-open period first, then aggregate lines.
+    SELECT
+        inv.BillingCountry AS country,
+        trk.GenreId AS genre_id,
+        gen.Name AS genre,
+        -- Round each line's unit price to whole cents before multiplying,
+        -- so the sum is exact integer arithmetic.
+        SUM(CAST(ROUND(line.UnitPrice * 100) AS INTEGER) * line.Quantity) AS revenue_cents,
+        SUM(line.Quantity) AS units
+    FROM Invoice AS inv
+    INNER JOIN InvoiceLine AS line ON line.InvoiceId = inv.InvoiceId
+    INNER JOIN Track AS trk ON trk.TrackId = line.TrackId
+    INNER JOIN Genre AS gen ON gen.GenreId = trk.GenreId
+    WHERE inv.InvoiceDate >= '2021-01-01'
+      AND inv.InvoiceDate < '2022-01-01'
+    GROUP BY inv.BillingCountry, trk.GenreId
+),
+ranked AS (
+    -- ROW_NUMBER gives distinct ranks; ties go to the smaller GenreId.
+    SELECT
+        country, genre_id, genre, revenue_cents, units,
+        ROW_NUMBER() OVER (
+            PARTITION BY country
+            ORDER BY revenue_cents DESC, genre_id ASC
+        ) AS country_rank
+    FROM genre_sales
+)
+SELECT
+    CAST(country AS TEXT) AS country,
+    CAST(genre_id AS INTEGER) AS genre_id,
+    CAST(genre AS TEXT) AS genre,
+    CAST(revenue_cents AS INTEGER) AS revenue_cents,
+    CAST(units AS INTEGER) AS units,
+    CAST(country_rank AS INTEGER) AS country_rank
+FROM ranked
+WHERE country_rank <= 2
+ORDER BY country ASC, country_rank ASC
+```
+
+What I checked:
+- **Shape:** the six columns come back in the requested order with the requested aliases, as text and integer values.
+- **Ties:** revenue ties resolve to the smaller GenreId, e.g. Netherlands has Rock (1) then Alternative & Punk (4), both at 297 cents.
+- **Limits:** the file is 1,562 bytes and the query takes roughly 35,000 virtual-machine steps, well under the two-million cap.
+- **Changed quantities:** on an in-memory copy with altered quantities, the results changed accordingly (Australia/Rock went from 891 cents and 9 units to 2,079 cents and 21 units).
+- **Empty period:** on an in-memory copy with all pre-2022 invoices removed, the query returns zero rows without error.
+- **Input untouched:** the database was only opened read-only; `/work` contains only `query.sql`.
+
+Two behaviours to be aware of:
+- **Tracks with no genre:** the query uses an inner join to Genre, so a sold track with a null GenreId would be left out. The current data has none; if you want such lines kept as a null-genre group, it is a one-word change to a left join.
+- **Date format:** the date filter compares text, which relies on InvoiceDate being stored as `YYYY-MM-DD HH:MM:SS`, as it is in this database.

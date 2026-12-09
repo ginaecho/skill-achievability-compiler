@@ -1,0 +1,48 @@
+`/work/query.sql` is written and runs against the real database: it returns 39 rows for 2021, matching an independent Python recomputation of the same rules exactly.
+
+```sql
+WITH genre_sales AS (
+    SELECT
+        i.BillingCountry AS country,
+        t.GenreId AS genre_id,
+        g.Name AS genre,
+        SUM(CAST(ROUND(il.UnitPrice * 100) AS INTEGER) * il.Quantity) AS revenue_cents,
+        SUM(il.Quantity) AS units
+    FROM Invoice AS i
+    JOIN InvoiceLine AS il ON il.InvoiceId = i.InvoiceId
+    JOIN Track AS t ON t.TrackId = il.TrackId
+    JOIN Genre AS g ON g.GenreId = t.GenreId
+    WHERE i.InvoiceDate >= '2021-01-01'
+      AND i.InvoiceDate < '2022-01-01'
+    GROUP BY i.BillingCountry, t.GenreId
+),
+ranked AS (
+    SELECT
+        country, genre_id, genre, revenue_cents, units,
+        ROW_NUMBER() OVER (
+            PARTITION BY country
+            ORDER BY revenue_cents DESC, genre_id ASC
+        ) AS country_rank
+    FROM genre_sales
+)
+SELECT country, genre_id, genre, revenue_cents, units, country_rank
+FROM ranked
+WHERE country_rank <= 2
+ORDER BY country ASC, country_rank ASC;
+```
+
+What I checked:
+
+- **Schema:** `InvoiceDate` is stored as text like `2021-01-01 00:00:00`, so the half-open string comparison covers the period correctly. `UnitPrice` is a real and `Quantity` an integer, so each line's price is rounded to cents before multiplying.
+- **Output shape:** the columns come back in the requested order with the requested aliases and types (text, integer, text, integer, integer, integer).
+- **Ties:** revenue ties go to the smaller `GenreId`, e.g. Netherlands and Sweden each have two genres at 297 cents.
+- **Changed quantities:** on an in-memory copy with altered quantities, the results changed accordingly (Australia Rock went from 891 cents / 9 units to 1683 / 17).
+- **Empty period:** with all 2021 invoices removed from the copy, the query returns zero rows without error.
+- **Limits:** the file is 928 bytes and one replay took roughly 34,000 virtual-machine steps, well under the two million allowed.
+- **Input untouched:** the database was opened read-only and its SHA-256 was identical before and after.
+
+Three interpretation choices you may want to know about:
+
+- **Price source:** revenue uses the invoice line's own `UnitPrice`, not the track's list price.
+- **Tracks without a genre:** the join to `Genre` is an inner join, so a track with a null `GenreId` would be excluded. No such tracks exist in this database.
+- **Zero or negative quantities:** lines are not filtered on `Quantity`, so a zero-quantity line would still contribute to its group. None of the task wording clearly rules this in or out.

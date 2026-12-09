@@ -1,0 +1,35 @@
+`/work/shopify_webhook.py` is written and defines `verify_webhook(raw_body, hmac_header, secret) -> bool`; all my local checks passed in the sandbox.
+
+```python
+"""Shopify webhook HMAC verification (Python port of verifyWebhook)."""
+
+import base64
+import hashlib
+import hmac
+
+
+def verify_webhook(raw_body: bytes, hmac_header: str | None, secret: str) -> bool:
+    if not isinstance(hmac_header, str) or not hmac_header:
+        return False
+    if not hmac_header.isascii():
+        return False
+    digest = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).digest()
+    expected = base64.b64encode(digest)
+    return hmac.compare_digest(expected, hmac_header.encode("ascii"))
+```
+
+(The file also carries a docstring on the function.)
+
+**Differences from the JavaScript original**
+- The secret is a parameter rather than read from `process.env.SHOPIFY_API_SECRET`, as your signature requires.
+- The comparison uses `hmac.compare_digest` instead of `===`.
+- A header that is not a `str` at all (for example `bytes`) also returns False rather than raising; you didn't specify this case.
+
+**What the checks covered**
+- **Known answer:** the RFC 4231 test case 2 vector (key `Jefe`), an independent published HMAC-SHA256 value, verifies as True.
+- **Self-computed vectors:** five body/secret pairs verify as True, including an empty body, a body that is not valid UTF-8, a body with significant whitespace and a non-ASCII secret.
+- **Rejections:** each of those returns False for an altered body, wrong secret, case-flipped header, leading or trailing space, truncated header, stripped padding, hex digest instead of Base64, `None`, empty string and non-ASCII characters.
+- **No re-serialisation:** a signature over `{"a": 1,  "b": 2}` does not verify against the compacted `{"a":1,"b":2}`.
+- **Module hygiene:** importing produces no stdout or stderr, and an AST check confirms the module level holds only the docstring, the three standard-library imports and the function definition.
+
+`/inputs` was only read, never written.
