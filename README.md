@@ -69,6 +69,19 @@ Optional extras, installed the same way (for example `pip install -e ".[dev]"`):
 | `mcp` | `skillc monitor mcp`, the runtime monitor for hosts without hooks, such as Microsoft Scout |
 | `agent-framework` | The monitor inside Microsoft Agent Framework agents |
 
+Run the tests, offline and with no model call:
+
+```bash
+pip install -e ".[dev,twin]"
+python -m pytest
+```
+
+The tests are sandboxed: they refuse every outside connection and use stubs in place of models
+([`CLAUDE.md`](CLAUDE.md)). `tests/test_real_skills.py` checks public skills from a folder you
+provide in `SKILLC_SKILLS_DIR` (default `/mnt/skills`) and is skipped when there is none. Each skill
+must be `ACHIEVABLE` in its home runtime. For a skill written for a connector, the home runtime is
+the `claude-ai` profile plus that connector's tools, listed in the test.
+
 ## Run it
 
 Check one skill against a runtime. This command calls no model and needs no API key.

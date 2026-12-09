@@ -207,9 +207,12 @@ Each case is read from its cohort under `runs/20261106_real_skills/` (`reviewed-
 `frozen-promptfile-20261125.json`: the claude-opus-5.5 trials of all three cohorts ran on
 2026-11-25 after that manifest was written and before the next one; its case, runtime and image
 are those of every manifest of the chain. The skill text, every input file (by hash) and the
-harness's own reference check are verified before anything is shown or run. The skill text of
-`skill-creator` is read from the git object the manifest names (`git show`), since the
-benchmark has no source copy of it. All three use the same container image.
+harness's own reference check are verified before anything is shown or run. The skill text is
+taken from the first copy whose SHA-256 is the manifest's: the demo's own `cases\<case>\SKILL.md`
+(kept byte for byte), then the benchmark's copy, then the git object the manifest names
+(`git show`). For `skill-creator` the case copy is the one that matches: the benchmark's copy has
+Windows line endings, and a shallow clone lacks the git object. All three use the same container
+image.
 
 * **With skillc:** the model writes a pack (two calls when the first pack is refuted: the
   harness gives one repair round), the checker decides, and an IMPOSSIBLE verdict closes the gate:
