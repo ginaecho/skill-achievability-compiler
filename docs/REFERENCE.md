@@ -32,7 +32,7 @@ results. Start with the [README](../README.md) for the short version.
 | **Claude Code** | Runtime monitor through Claude Code hooks | `skillc monitor init --claude --runtime developer-sandbox` | [Runtime monitor](https://github.com/ginaecho/skill-achievability-compiler/blob/main/docs/RUNTIME_MONITOR.md) |
 | **Microsoft Agent 365** (agents built with Microsoft Agent Framework, incl. Foundry hosted agents) | **Enforced** runtime gate as Agent Framework middleware; evidence-bound approvals; ten source-backed cases | `pip install -e ".[agent-framework]"`, then `skillc_monitor(..., strict=True, fail_open=False)` | [Agent 365 security](https://github.com/ginaecho/skill-achievability-compiler/blob/main/docs/AGENT365_SECURITY.md) · [cases](https://github.com/ginaecho/skill-achievability-compiler/blob/main/examples/agent365-cases/README.md) |
 | **Microsoft Scout** | Same checks and approvals as MCP tools the agent calls (**cooperative**, not enforced) | `skillc monitor scout-install`, then restart Scout | [Scout parity](https://github.com/ginaecho/skill-achievability-compiler/blob/main/docs/SCOUT_PARITY.md) |
-| **Demos** | See skillc read this machine and decide what a skill can do here; replay incidents with and without skillc; watch a skill go through the compiler | `python demo/skillc-here/app.py` | [All demos](../demo/README.md) |
+| **Demos** | See skillc read this machine and decide what a skill can do here; replay incidents with and without skillc; watch a skill go through the compiler | `python apps/skillc-here/app.py` | [All demos](../demo/README.md) |
 
 The decisions are the same everywhere; the guarantee depends on **where skillc
 sits**. In Agent 365 (Agent Framework) skillc is inside the tool-call path, so a

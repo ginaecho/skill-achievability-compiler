@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 
-APP = Path(__file__).resolve().parents[1] / "demo" / "skillc-architecture-app"
+APP = Path(__file__).resolve().parents[1] / "apps" / "execution-atlas"
 sys.path.insert(0, str(APP))
 SPEC = importlib.util.spec_from_file_location("intent_catalog", APP / "intent_catalog.py")
 MODULE = importlib.util.module_from_spec(SPEC)

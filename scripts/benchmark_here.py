@@ -482,7 +482,7 @@ def report(result: dict) -> str:
               "- A guided LLM may match every stop. In that case the measured distinction is "
               "token cost and deterministic enforcement, not greater detection accuracy.", "",
               "## Review of the introductory demo", "",
-              "- `demo/skillc-here/app.py:51-92` reads Claude Code configuration, not the "
+              "- `apps/skillc-here/app.py:51-92` reads Claude Code configuration, not the "
               "active Copilot session. Its use of possible grants includes ask-first tools. "
               "A positive tool-inventory verdict is therefore conditional on approval.",
               "- `src/skillc/env/claude.py:65-96` supplies a bundled default tool profile "

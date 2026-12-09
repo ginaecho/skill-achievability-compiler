@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-PATH = Path(__file__).resolve().parents[1] / "demo" / "skillc-here" / "native_gateway.py"
+PATH = Path(__file__).resolve().parents[1] / "apps" / "skillc-here" / "native_gateway.py"
 SPEC = importlib.util.spec_from_file_location("native_gateway", PATH)
 gateway = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(gateway)

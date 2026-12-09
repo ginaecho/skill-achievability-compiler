@@ -130,10 +130,10 @@ and seven workflows; repetitions do not establish broad statistical superiority.
 
 ## 6. See or reproduce it
 
-Run the [introductory demo](../demo/skillc-here/README.md):
+Run the [introductory demo](../apps/skillc-here/README.md):
 
 ```powershell
-python demo\skillc-here\app.py
+python apps\skillc-here\app.py
 ```
 
 Open **3 · Why skillc**. The dated published comparison is available without
@@ -148,7 +148,7 @@ of SkillC and independent runtime verification by default:
 ```
 
 For fresh LLM measurements, follow the explicit provider opt-in instructions in
-the [demo README](../demo/skillc-here/README.md#fresh-measurements-separate-from-the-replays).
+the [demo README](../apps/skillc-here/README.md#fresh-measurements-separate-from-the-replays).
 No additional model run was used to prepare this explanation.
 
 The underlying local evidence is

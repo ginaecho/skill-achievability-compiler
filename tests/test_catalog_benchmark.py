@@ -2,7 +2,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
-APP = Path(__file__).resolve().parents[1] / "demo" / "skillc-architecture-app"
+APP = Path(__file__).resolve().parents[1] / "apps" / "execution-atlas"
 sys.path.insert(0, str(APP))
 sys.path.insert(0, str(APP / "benchmark"))
 SPEC = importlib.util.spec_from_file_location("benchmark_catalog", APP / "benchmark" / "benchmark_catalog.py")

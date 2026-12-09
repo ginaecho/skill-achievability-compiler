@@ -1,11 +1,11 @@
-"""demo/skillc-here: the "My hosts" tab and its endpoint, without a server."""
+"""apps/skillc-here: the "My hosts" tab and its endpoint, without a server."""
 import importlib.util
 import io
 import json
 import os
 from pathlib import Path
 
-MODULE_PATH = Path(__file__).resolve().parents[1] / "demo" / "skillc-here" / "app.py"
+MODULE_PATH = Path(__file__).resolve().parents[1] / "apps" / "skillc-here" / "app.py"
 SPEC = importlib.util.spec_from_file_location("skillc_here_app_hosts", MODULE_PATH)
 app = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(app)

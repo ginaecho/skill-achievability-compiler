@@ -31,7 +31,7 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-APP = ROOT / "demo" / "skillc-architecture-app"
+APP = ROOT / "apps" / "execution-atlas"
 sys.path.insert(0, str(ROOT / "src"))
 from skillc.tokens import compaction_cost, _TYPICAL_PACK_TOKENS  # noqa: E402
 

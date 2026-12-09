@@ -7,7 +7,7 @@ from pathlib import Path
 from skillc import load_profile
 from skillc.profiles import Profile
 
-APP = Path(__file__).resolve().parents[1] / "demo" / "skillc-architecture-app"
+APP = Path(__file__).resolve().parents[1] / "apps" / "execution-atlas"
 sys.path.insert(0, str(APP))
 sys.path.insert(0, str(APP / "benchmark"))
 

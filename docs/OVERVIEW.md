@@ -103,7 +103,7 @@ pip install -e ".[dev]"                # + tests and lint
 | `skillc gate` | Packs, skills and topology against an azd project's `azure.yaml` | Before `azd deploy` |
 | `skillc compile` · `skillc ce` · `skillc audit` · `skillc cost` | The formal pack; Controlled English; a risky-pattern pre-pass; token economics | Reviewing or explaining a verdict |
 
-**Try it in two minutes:** `python demo/skillc-here/app.py`. It reads this folder as GitHub Copilot
+**Try it in two minutes:** `python apps/skillc-here/app.py`. It reads this folder as GitHub Copilot
 CLI sees it and shows one skill's verdict here and in Copilot CLI, VS Code Copilot, Claude Code and
 claude.ai. See [all demos](../demo/README.md).
 
@@ -190,7 +190,7 @@ or OS ACL. Live MCP tools and authentication were not verified. This small
 sample supports predictable, low-cost preflight, not universal superiority.
 
 Read the [clearer report, case outcomes and metric definitions](LOCAL_ENVIRONMENT_BENCHMARK.md),
-or open **3 · Why skillc** in `python demo\skillc-here\app.py`. The demo separates
+or open **3 · Why skillc** in `python apps\skillc-here\app.py`. The demo separates
 the dated published findings, fresh local measurements and illustrative replays.
 
 ### Other performance evidence

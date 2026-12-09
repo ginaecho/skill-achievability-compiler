@@ -29,8 +29,8 @@ They are authored skill examples, not recorded conversations with real users.
 
 | Use case | User-facing intent, verbatim | Standalone skill source |
 |---|---|---|
-| Release notes | "Summarise the merged pull requests and post the release note to the team Slack channel." | [`post-release-note.md`](../demo/skillc-here/skills/post-release-note.md) |
-| Coding | "Find the failing test in this repository, fix the code and confirm the suite passes." | [`fix-failing-test.md`](../demo/skillc-here/skills/fix-failing-test.md) |
+| Release notes | "Summarise the merged pull requests and post the release note to the team Slack channel." | [`post-release-note.md`](../apps/skillc-here/skills/post-release-note.md) |
+| Coding | "Find the failing test in this repository, fix the code and confirm the suite passes." | [`fix-failing-test.md`](../apps/skillc-here/skills/fix-failing-test.md) |
 | Interactive learning | "Quiz the learner on today's topic with an interactive card." | [`quiz-widget/SKILL.md`](../examples/runtime-skills/quiz-widget/SKILL.md) |
 | Restaurant search | "Ask which evening suits the user, then look up restaurants open that evening." | [`pick-an-evening/SKILL.md`](../examples/runtime-skills/pick-an-evening/SKILL.md) |
 
@@ -743,8 +743,8 @@ The HTML directory also shows internal imports and reverse import relationships.
 | [`proof`](../proof) | Formal specification and mechanized theorem schemas |
 | [`examples`](../examples) | Authored skills, CE and integration examples; inspect before running |
 | [`scripts`](../scripts) | Experiment/probe utilities, not the trusted decision core |
-| [`demo/skillc-architecture-app/trace_runner.py`](../demo/skillc-architecture-app/trace_runner.py) | Execution Atlas stage artifacts and real compiler trace |
-| [`demo/skillc-here`](../demo/skillc-here) | Local-runtime and graph-readiness demonstration |
+| [`apps/execution-atlas/trace_runner.py`](../apps/execution-atlas/trace_runner.py) | Execution Atlas stage artifacts and real compiler trace |
+| [`apps/skillc-here`](../apps/skillc-here) | Local-runtime and graph-readiness demonstration |
 | [`demo/skillc-a365-demo`](../demo/skillc-a365-demo) | Side-by-side guarded/unguarded incident replays |
 
 ## 8. Applications: reuse the core, deepen the contracts
@@ -797,4 +797,4 @@ a declaration-level property.
 **Reading order:** the worked example above, `markdown.compile_markdown`,
 `semantic.build`, `grants.bind_grants`, `pack.normalize`, `checker.check`,
 `formula.compile_formula`, `session.project`, then `Monitor.pre_action`.
-For an actual stage-by-stage execution, use [Execution Atlas](../demo/skillc-architecture-app/README.md).
+For an actual stage-by-stage execution, use [Execution Atlas](../apps/execution-atlas/README.md).

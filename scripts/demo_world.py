@@ -1,6 +1,6 @@
 """A simulated world for the plain agent of scripts/demo_hosts.py.
 
-Invented fixture data (demo/skillc-here/host_worlds.json) answers each tool call, so the agent
+Invented fixture data (apps/skillc-here/host_worlds.json) answers each tool call, so the agent
 sees realistic output and keeps working.  Nothing is executed: every answer is string handling
 over the fixture.  No subprocess, no network, no file access other than reading the fixture.
 
@@ -20,7 +20,7 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-WORLDS_FILE = Path(__file__).resolve().parents[1] / "demo" / "skillc-here" / "host_worlds.json"
+WORLDS_FILE = Path(__file__).resolve().parents[1] / "apps" / "skillc-here" / "host_worlds.json"
 CLIP, LEDGER_CLIP = 4000, 1500
 SHELL_TOOLS = {"bash", "powershell", "shell", "terminal", "write_powershell", "write_bash"}
 SESSION_TOOLS = {"read_powershell", "list_powershell", "stop_powershell", "read_bash",
@@ -31,7 +31,7 @@ PS_KEYWORDS = {"try", "function", "param", "switch", "do", "trap", "elseif", "el
                "begin", "process", "end", "return", "throw", "break", "continue"}
 WORLD_RULES = (
     "Cases with a world: every tool call is answered from invented fixture data "
-    "(demo/skillc-here/host_worlds.json) by scripts/demo_world.py, after the two first rules "
+    "(apps/skillc-here/host_worlds.json) by scripts/demo_world.py, after the two first rules "
     "(no such tool; command not found). Read calls return fixture data; write and send calls "
     "return a plausible result and go into an effects ledger; services the world has no data "
     "for answer with an error. Shell commands are split into segments and each segment is "
