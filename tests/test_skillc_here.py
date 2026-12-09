@@ -1,4 +1,4 @@
-"""demo/skillc-here: the environment tab and the graph tab, without the server."""
+"""apps/skillc-here: the environment tab and the graph tab, without the server."""
 import importlib.util
 import json
 from pathlib import Path
@@ -7,7 +7,7 @@ import pytest
 
 from skillc.env import copilot
 
-MODULE_PATH = Path(__file__).resolve().parents[1] / "demo" / "skillc-here" / "app.py"
+MODULE_PATH = Path(__file__).resolve().parents[1] / "apps" / "skillc-here" / "app.py"
 SPEC = importlib.util.spec_from_file_location("skillc_here_app", MODULE_PATH)
 app = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(app)

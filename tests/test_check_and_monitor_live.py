@@ -1568,7 +1568,7 @@ def test_the_case_files_are_the_harness_data(key):
     folder = DEMO / "cases" / key
     case = c["case"]
     skill = (folder / "SKILL.md").read_bytes()
-    assert skill == lv.skill_bytes(case)[0] == c["skill"]
+    assert skill == lv.skill_bytes(case, key)[0] == c["skill"]
     assert lv.digest(skill) == case["skill_source"]["sha256"]
     copy = ROOT / "benchmark" / "unified_skills" / "skills" / case["id"] / "SKILL.md"
     listed = ROOT / "benchmark" / "unified_skills" / "skills.json"

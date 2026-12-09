@@ -6,8 +6,8 @@ from skillc.env.model import Environment
 
 MODULE_PATH = (
     Path(__file__).resolve().parents[1]
-    / "demo"
-    / "skillc-architecture-app"
+    / "apps"
+    / "execution-atlas"
     / "environment_inventory.py"
 )
 SPEC = importlib.util.spec_from_file_location("environment_inventory", MODULE_PATH)

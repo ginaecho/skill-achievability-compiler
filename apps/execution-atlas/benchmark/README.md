@@ -21,7 +21,7 @@ Run every topic form through the same deterministic compile, environment
 binding, and check sequence used by the app:
 
 ```powershell
-.\.venv\Scripts\python.exe demo\skillc-architecture-app\benchmark\benchmark_catalog.py `
+.\.venv\Scripts\python.exe apps\execution-atlas\benchmark\benchmark_catalog.py `
   --catalog-root PATH_TO_DATA_TRAIN_TEST_WORKTREE
 ```
 
@@ -53,7 +53,7 @@ manifest is excluded and listed under `integrity_exclusions`.
 ```powershell
 .\.venv\Scripts\python.exe scripts\fetch_copilot_sources.py `
   PATH_TO_DATA_TRAIN_TEST_WORKTREE\benchmark\copilot_sources
-.\.venv\Scripts\python.exe demo\skillc-architecture-app\benchmark\benchmark_real_artifacts.py `
+.\.venv\Scripts\python.exe apps\execution-atlas\benchmark\benchmark_real_artifacts.py `
   --data-root PATH_TO_DATA_TRAIN_TEST_WORKTREE
 ```
 

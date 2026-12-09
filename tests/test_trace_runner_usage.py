@@ -1,7 +1,7 @@
 import importlib.util
 from pathlib import Path
 
-PATH = Path(__file__).resolve().parents[1] / "demo" / "skillc-architecture-app" / "trace_runner.py"
+PATH = Path(__file__).resolve().parents[1] / "apps" / "execution-atlas" / "trace_runner.py"
 SPEC = importlib.util.spec_from_file_location("trace_runner", PATH)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)

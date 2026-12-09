@@ -47,7 +47,7 @@ Point 1 is built but **not yet proven**: no real model has run it. Point 2 is no
   reads the set point, limits, unit, BACnet reference and policy from the graph, writes one
   Controlled English document with the numbers in it, and the checker decides. No model.
 * CLI: `skillc twin rooms examples/building-twin/rooms-25.trig --to 25` (2 of 8 rooms).
-* `demo/skillc-here`, tab "2 · A graph": a goal panel above the drawing (`/api/twin/rooms`).
+* `apps/skillc-here`, tab "2 · A graph": a goal panel above the drawing (`/api/twin/rooms`).
 * Tests: `tests/test_twin_goal.py`.
 
 This part is finished. It is listed so that you do not redo it.
@@ -195,7 +195,7 @@ Nothing of this exists yet in this demo. Follow `demo/skillc-a365-demo/app.py` (
    and never point any run at a live tenant: the Azure tenant in Acts 2 and 3 stays the simulated
    one.
 
-`demo/skillc-here` (the building graph and the room goal) needs no model for the graph tab. If
+`apps/skillc-here` (the building graph and the room goal) needs no model for the graph tab. If
 the owner wants it at a URL too, the same hosted switch applies, with tab 1 (this machine) and the
 native runs turned off.
 

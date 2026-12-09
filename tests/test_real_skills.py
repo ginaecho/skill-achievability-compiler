@@ -36,6 +36,9 @@ CLAUDE_CODE = load_profile("claude-code")
 # lists only the built-in tools: without the connector the skill is correctly refuted.
 HOME_CONNECTOR_TOOLS = {
     "examples/google-workspace": ("get_file_metadata", "update_file", "trash_file", "share_file"),
+    # the claude-artifacts connector: the skill lists and reads an artifact's files with it
+    "examples/artifact-emulator": ("list_files", "read_file", "emulator_caller_answers",
+                                   "emulator_files", "emulator_type_files"),
 }
 
 

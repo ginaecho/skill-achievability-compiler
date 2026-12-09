@@ -771,11 +771,11 @@ function graphInputValue(id) {
 function staticCodeEvidence(id) {
   const evidence = {
     receive: [
-      {module: "demo/skillc-architecture-app/app.py", function: "_execute", line: 53},
-      {module: "demo/skillc-architecture-app/composite_input.py", function: "build_source", line: 16}
+      {module: "apps/execution-atlas/app.py", function: "_execute", line: 53},
+      {module: "apps/execution-atlas/composite_input.py", function: "build_source", line: 16}
     ],
     environment: [
-      {module: "demo/skillc-architecture-app/environment_inventory.py", function: "snapshot", line: 40},
+      {module: "apps/execution-atlas/environment_inventory.py", function: "snapshot", line: 40},
       {module: "src/skillc/env/claude.py", function: "probe", line: 68}
     ],
     verdict: [

@@ -8,7 +8,7 @@ and why the same intent is `ACHIEVABLE` in one environment and `IMPOSSIBLE` in a
 
 ```bash
 pip install -e ".[dev]"
-python demo/skillc-architecture-app/app.py      # opens 127.0.0.1:8765
+python apps/execution-atlas/app.py      # opens 127.0.0.1:8765
 ```
 
 Offline by default (deterministic compaction). The catalog of tested intents is read through git
@@ -137,7 +137,7 @@ Select **Azure Foundry LLM** to use SkillC's existing opt-in Azure OpenAI
 semantic frontend. Configure defaults when starting the app:
 
 ```powershell
-.\.venv\Scripts\python.exe demo\skillc-architecture-app\app.py `
+.\.venv\Scripts\python.exe apps\execution-atlas\app.py `
   --foundry-project-endpoint "https://RESOURCE.services.ai.azure.com/api/projects/PROJECT" `
   --azure-openai-endpoint "https://RESOURCE.openai.azure.com/openai/v1" `
   --model "DEPLOYMENT_NAME" `
@@ -165,7 +165,7 @@ collected with `skillc.frontend.providers.metered()`.
 From the repository root:
 
 ```powershell
-.\.venv\Scripts\python.exe demo\skillc-architecture-app\app.py
+.\.venv\Scripts\python.exe apps\execution-atlas\app.py
 ```
 
 The app opens at <http://127.0.0.1:8765>. Use `--no-browser` to prevent automatic

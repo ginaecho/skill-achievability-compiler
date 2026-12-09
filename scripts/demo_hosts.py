@@ -59,7 +59,7 @@ from skillc.frontend.runtime import Runtime  # noqa: E402
 
 import demo_world  # noqa: E402
 
-CASES_FILE = ROOT / "demo" / "skillc-here" / "host_cases.json"
+CASES_FILE = ROOT / "apps" / "skillc-here" / "host_cases.json"
 SCHEMA = "skillc.hosts-demo/1"
 HOSTS = ("copilot-cli", "scout", "m365-copilot")
 LABEL = {"copilot-cli": "GitHub Copilot CLI", "scout": "Microsoft Scout",

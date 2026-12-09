@@ -11,7 +11,7 @@ first-time viewers. **Time:** 3 to 6 minutes.
 
 ```bash
 pip install -e ".[twin]"          # skillc, plus rdflib for the graph tab
-python demo/skillc-here/app.py    # opens http://127.0.0.1:8770/
+python apps/skillc-here/app.py    # opens http://127.0.0.1:8770/
 ```
 
 Offline by default: no model call or native agent execution. With the Azure LLM configuration
@@ -24,7 +24,7 @@ evidence and never executes an example. The server binds to
 ```powershell
 $env:SKILLC_ALLOW_MODEL_CALLS = '1'
 $env:AZURE_OPENAI_ENDPOINT = '<your Azure OpenAI endpoint>'
-python demo/skillc-here/app.py --llm --llm-provider azure-openai --model <deployment>
+python apps/skillc-here/app.py --llm --llm-provider azure-openai --model <deployment>
 ```
 
 Azure CLI sign-in or `AZURE_OPENAI_API_KEY` authenticates; `--llm-provider anthropic` uses

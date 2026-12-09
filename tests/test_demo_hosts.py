@@ -18,7 +18,7 @@ SPEC = importlib.util.spec_from_file_location("demo_hosts", PATH)
 demo = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(demo)
 
-EXAMPLE = ROOT / "demo" / "skillc-here" / "skills" / "fix-failing-test.md"
+EXAMPLE = ROOT / "apps" / "skillc-here" / "skills" / "fix-failing-test.md"
 PRIVATE = ("---\nname: room-helper\ndescription: book rooms\n---\n\n# Room helper\n\n"
            "Find a free room and book it. Then run `gh pr create --sentinel-xyz`.\n")
 CE_OK = ("```ce\nSkill `fix-tests`.\nRoles: `agent`.\n"
@@ -61,7 +61,7 @@ def env(tmp_path, monkeypatch):
         {"id": "room", "title": "Room", "skill": "scout:room-helper", "request": "Book a room."},
         {"id": "gone", "title": "Gone", "skill": "scout:not-installed", "request": "x"}],
         "examples": [{"id": "fix-failing-test", "title": "Fix",
-                      "skill": "repo:demo/skillc-here/skills/fix-failing-test.md",
+                      "skill": "repo:apps/skillc-here/skills/fix-failing-test.md",
                       "request": "Fix the failing test."}]})
     monkeypatch.setattr(demo, "CASES_FILE", cases)
     args = ["--scout-home", str(scout), "--copilot-home", str(copilot), "--gh-config", str(gh),
@@ -212,7 +212,7 @@ def test_m365_overlay(tmp_path):
 
 def test_prompts_carry_no_url(env):
     data = json.loads(demo.CASES_FILE.read_text(encoding="utf-8"))
-    real = json.loads((ROOT / "demo" / "skillc-here" / "host_cases.json").read_text("utf-8"))
+    real = json.loads((ROOT / "apps" / "skillc-here" / "host_cases.json").read_text("utf-8"))
     hosts = [demo.copilot_host(env["copilot"], env["gh"]),
              demo.scout_host(env["scout"], env["copilot"], env["gh"]),
              demo.m365_host(env["tmp"] / "no-overlay.json")]

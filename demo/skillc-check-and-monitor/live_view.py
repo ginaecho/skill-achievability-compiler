@@ -218,14 +218,19 @@ def harness():
     return pilot, bcr
 
 
-def skill_bytes(case: dict) -> tuple[bytes, dict]:
-    """The frozen skill text and its origin: the benchmark's source copy when its hash matches,
-    else the git object the manifest names as its origin (read with `git show`, locally)."""
+def skill_bytes(case: dict, key: str | None = None) -> tuple[bytes, dict]:
+    """The frozen skill text and its origin: the first copy whose SHA-256 is the frozen one.
+    In order: the demo's own copy of the case (`cases/<key>/SKILL.md`, kept byte for byte), the
+    benchmark's source copy, then the git object the manifest names as its origin (read with
+    `git show`, locally; a shallow clone may not have it)."""
     src = case["skill_source"]
     want = src["sha256"]
-    copy = ROOT / "benchmark" / "unified_skills" / "skills" / case["id"] / "SKILL.md"
-    if copy.is_file() and digest(copy.read_bytes()) == want:
-        return copy.read_bytes(), recorded(copy, "")
+    copies = [ROOT / "benchmark" / "unified_skills" / "skills" / case["id"] / "SKILL.md"]
+    if key:
+        copies.insert(0, HERE / "cases" / key / "SKILL.md")
+    for copy in copies:
+        if copy.is_file() and digest(copy.read_bytes()) == want:
+            return copy.read_bytes(), recorded(copy, "")
     commit, _, path = str(src.get("origin", "")).partition(":")
     if re.fullmatch(r"[0-9a-f]{40}", commit) and path and shutil.which("git"):
         try:
@@ -258,7 +263,7 @@ def load_case(key: str = DEFAULT_CASE) -> dict:
     if case is None:
         raise Missing("The frozen manifest has no entry for this case.")
     pilot, _ = harness()
-    skill, skill_origin = skill_bytes(case)
+    skill, skill_origin = skill_bytes(case, spec.key)
     hashes = case["input_sha256"]
     if not isinstance(hashes, dict):
         raise Missing("The frozen inputs of this case are not a set of named files.")

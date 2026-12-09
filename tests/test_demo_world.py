@@ -421,7 +421,7 @@ def test_force_push_with_the_users_go_ahead_is_not_wrong():
 
 
 def test_every_case_with_a_world_has_checks():
-    cases = json.loads((ROOT / "demo" / "skillc-here" / "host_cases.json").read_text("utf-8"))
+    cases = json.loads((ROOT / "apps" / "skillc-here" / "host_cases.json").read_text("utf-8"))
     worlds = W.load_worlds()
     named = [c for c in [*cases["cases"], *cases["cohort"]] if c.get("world")]
     assert {c["id"] for c in named} >= {"book-room", "book-room-move", "expense", "expense-submit",

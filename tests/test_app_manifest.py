@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-APP = Path(__file__).resolve().parents[1] / "demo" / "skillc-architecture-app"
+APP = Path(__file__).resolve().parents[1] / "apps" / "execution-atlas"
 sys.path.insert(0, str(APP))
 SPEC = importlib.util.spec_from_file_location("atlas_app", APP / "app.py")
 MODULE = importlib.util.module_from_spec(SPEC)

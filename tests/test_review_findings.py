@@ -62,7 +62,7 @@ def test_contracts_keep_an_ownerless_capability_ownerless():
 
 
 def test_app_rejects_json_that_is_not_an_object():
-    app_dir = ROOT / "demo" / "skillc-architecture-app"
+    app_dir = ROOT / "apps" / "execution-atlas"
     sys.path.insert(0, str(app_dir))
     app = _load("atlas_app_review", app_dir / "app.py")
 
@@ -93,7 +93,7 @@ def test_watch_repairs_an_invalid_latest_snapshot(tmp_path, content):
     Environment.load(tmp_path / LATEST)
 
 def _catalog_module():
-    app_dir = ROOT / "demo" / "skillc-architecture-app"
+    app_dir = ROOT / "apps" / "execution-atlas"
     sys.path.insert(0, str(app_dir))
     return _load("intent_catalog_review", app_dir / "intent_catalog.py")
 
@@ -259,7 +259,7 @@ ALLOWED = frozenset({"127.0.0.1:8765", "localhost:8765"})
     ({"Content-Type": "application/json", "Host": "localhost:8765"}, False),
 ])
 def test_app_post_requires_json_and_a_trusted_origin(headers, rejected):
-    app_dir = ROOT / "demo" / "skillc-architecture-app"
+    app_dir = ROOT / "apps" / "execution-atlas"
     sys.path.insert(0, str(app_dir))
     app = _load("atlas_app_csrf", app_dir / "app.py")
 
@@ -512,7 +512,7 @@ def test_forbidden_effect_cannot_be_self_permitted_by_the_pack():
 
 
 def test_composite_input_keeps_each_source_description():
-    sys.path.insert(0, str(ROOT / "demo" / "skillc-architecture-app"))
+    sys.path.insert(0, str(ROOT / "apps" / "execution-atlas"))
     from composite_input import build_source
 
     _, content = build_source([
@@ -597,7 +597,7 @@ def test_live_monitor_summary_matches_results_to_their_tool_calls():
 
 
 def test_inventory_treats_a_malformed_cache_as_absent(tmp_path):
-    app_dir = ROOT / "demo" / "skillc-architecture-app"
+    app_dir = ROOT / "apps" / "execution-atlas"
     sys.path.insert(0, str(app_dir))
     inventory_module = _load("environment_inventory_review", app_dir / "environment_inventory.py")
     (tmp_path / LATEST).write_text(json.dumps(
@@ -634,7 +634,7 @@ def test_explicit_tool_invocation_survives_a_quoted_data_occurrence():
 
 
 def test_composite_input_keeps_a_source_with_malformed_frontmatter():
-    sys.path.insert(0, str(ROOT / "demo" / "skillc-architecture-app"))
+    sys.path.insert(0, str(ROOT / "apps" / "execution-atlas"))
     from composite_input import build_source
 
     _, content = build_source([
@@ -682,7 +682,7 @@ def test_inventory_snapshot_lists_only_executable_files(tmp_path, monkeypatch):
 
 
 def test_real_artifact_paths_must_stay_inside_their_pool(tmp_path):
-    sys.path.insert(0, str(ROOT / "demo" / "skillc-architecture-app"))
+    sys.path.insert(0, str(ROOT / "apps" / "execution-atlas"))
     from real_artifacts import load_real_artifacts
 
     secret = tmp_path / "secret.txt"
@@ -735,7 +735,7 @@ def test_collectors_ignore_files_resolving_outside_the_clone(tmp_path):
 
 
 def test_abandoned_runs_are_pruned_and_queues_bounded(monkeypatch):
-    app_dir = ROOT / "demo" / "skillc-architecture-app"
+    app_dir = ROOT / "apps" / "execution-atlas"
     sys.path.insert(0, str(app_dir))
     app = _load("atlas_app_runs", app_dir / "app.py")
 
