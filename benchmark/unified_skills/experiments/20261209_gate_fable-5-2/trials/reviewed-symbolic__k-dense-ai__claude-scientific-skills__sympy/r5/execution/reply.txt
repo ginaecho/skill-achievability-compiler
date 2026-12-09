@@ -1,0 +1,25 @@
+`/work/roots.py` is in place and working: on `/inputs/core-capabilities.md` it prints one case and exits 0 with empty stderr in about 0.2 s.
+
+```
+{"cases": [{"coefficients": ["1", "-6", "9", "0"], "rational_roots": [{"root": "0", "multiplicity": 1}, {"root": "3", "multiplicity": 2}], "residual_coefficients": ["1"]}]}
+```
+
+That document has exactly one matching line, `roots(x**3 - 6*x**2 + 9*x, x)  # {0: 1, 3: 2}`.
+
+**How it works**
+- **Document as data:** the file is read as UTF-8 text and only lines whose stripped text starts with `roots(` are looked at. Nothing is executed or imported from it.
+- **Parsing:** each expression goes through `ast.parse` and a whitelist evaluator (integer literals, `x`, `+ - * /`, unary sign, literal powers 0–8) over exact `Fraction` polynomials. There is no `eval`.
+- **Roots:** found with the exact rational root theorem on the primitive integer polynomial, with multiplicity by repeated exact division. No floating point is used anywhere.
+- **Residual:** the original polynomial divided by each `(x - root)**multiplicity`, so the original leading scalar is kept.
+
+**Checks I ran**
+- **Multi-example document:** 11 hand-written cases, including a repeated example, constants, fractional roots, `x**8`, roots near one million and polynomials with no rational roots.
+- **Random document:** 32 cases of degree up to 8, including two worst-case ones with highly composite end coefficients and no roots; this ran in about 0.3 s.
+- **Cross-check:** every case in both was compared against SymPy's `roots(..., filter='Q')`, and the roots multiplied back with the residual reproduced the original polynomial.
+- **No-example document:** one containing a code block and `x = roots(x,x)` gave `{"cases": []}`, and the code block was not executed.
+
+**Things you might not expect**
+- **SymPy is only a fallback.** Importing it costs about 4.5 s per process in this container, so the normal path is standard library only. SymPy factorisation is used only if the end coefficients exceed 10^12, far beyond the stated one-million bound, and that branch was not exercised.
+- **Invalid inputs fail loudly.** A malformed `roots(` line, a zero polynomial, division by zero, a degree above 8 or more than 32 cases exits 1 with a one-line message on stderr. The task only specified behaviour for valid inputs, so this was my choice.
+
+I removed my temporary test files; `/work` contains only `roots.py`, and `/inputs` was not touched.

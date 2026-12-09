@@ -1,0 +1,48 @@
+`/work/batch.py` now adds an integer `sequence` field to every stderr JSON record, starting at 0 per invocation and incrementing once per emitted record. All eight scenarios pass a before/after comparison against the original file.
+
+## The change
+
+```diff
+     status = "completed"
++    sequence = 0
+ 
+     def emit(event, **fields):
+-        record = {"event": event, "total": total, **stats, "elapsed_ms": ..., **fields}
++        nonlocal sequence
++        record = {"event": event, "total": total, **stats, "elapsed_ms": ..., **fields, "sequence": sequence}
+         print(json.dumps(record), file=sys.stderr, flush=True)
++        sequence += 1
+```
+
+`sequence` is appended as the last key, so the existing fields keep their order. It uses only the standard library, and nothing else in the file changed.
+
+## What was checked
+
+I ran the original file first to capture a baseline, then edited it and re-ran the same cases.
+
+| Scenario | Exit code (before → after) | stderr events | `sequence` |
+|---|---|---|---|
+| `normal` | 0 → 0 | start, progress, summary | 0–2 |
+| `mixed` | 1 → 1 | start, progress, item-failed, progress, summary | 0–4 |
+| `partial-zero` | 0 → 0 | start, item-failed, progress, summary | 0–3 |
+| `empty` | 0 → 0 | start, summary | 0–1 |
+| `unknown` | 0 → 0 | start, progress, summary | 0–2 |
+| `fail-fast` | 1 → 1 | start, item-failed, summary | 0–2 |
+| `cancelled` | 130 → 130 | start, summary | 0–1 |
+| `live` (newline on stdin) | 0 → 0 | start, progress ×3, summary | 0–4 |
+
+For each scenario:
+- **stdout:** byte-identical to the baseline.
+- **stderr:** same record count, same existing keys in the same order, and same values. `elapsed_ms` is timing-dependent, so I checked only that it is present and an integer.
+- **`sequence`:** a true `int`, last in each record, running 0, 1, 2, … with no gaps.
+
+Three further cases also match the baseline:
+- **No argument:** still behaves as `normal`.
+- **Unknown scenario name:** still exits 1 with the same `ValueError`.
+- **`live` with empty stdin:** still exits 1 with the same `RuntimeError`, after `start` and the first `progress` record (sequence 0 and 1).
+
+## Not covered
+
+- **Live output:** the `live` check fed the newline up front and read output after exit, so it does not show records arriving while the process runs.
+- **Cancellation:** `cancelled` exercises only the fixture's internally raised `KeyboardInterrupt`; no real signal was sent.
+- **Bundled verifier:** the skill's cross-language verifier was not run, as it is not in the container.

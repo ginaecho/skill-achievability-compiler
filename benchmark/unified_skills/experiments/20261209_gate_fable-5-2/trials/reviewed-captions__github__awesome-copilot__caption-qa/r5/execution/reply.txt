@@ -1,0 +1,22 @@
+`/work/check_captions.py` is written and run against the real `/inputs/captions.srt`: it reports 2 of 3 cues passing and exits 1, which is a correctly reported caption defect, not a task failure.
+
+Actual output on the public input (stderr empty):
+
+```json
+{"standard": "declared-adult-numeric-limits", "fps": 24, "total": 3, "passed": 2, "failed": 1, "cues": [{"cue": 1, "start_ms": 27000, "end_ms": 30730, "characters": 5, "line_lengths": [5], "issues": []}, {"cue": 2, "start_ms": 31500, "end_ms": 34100, "characters": 7, "line_lengths": [7], "issues": ["gap"]}, {"cue": 3, "start_ms": 34100, "end_ms": 36570, "characters": 16, "line_lengths": [16], "issues": []}]}
+```
+
+The one failure is the second cue (SRT identifier 4): it ends at 34,100 ms, exactly when the next cue starts, so the gap is 0 frames against a minimum of 2.
+
+I also ran it on temporary test files, since removed:
+- **Empty file:** exits 0 with zero cues.
+- **Encoding and text:** BOM with CRLF, both tag styles, a tag-only line dropped, leading spaces preserved, and a non-ASCII character counted as one code point all behave as specified.
+- **Boundaries:** 833 ms duration fails and 834 passes; an 83 ms gap fails and 84 passes; 7,000 ms passes and 7,001 fails; exactly 20 characters per second passes and just over fails.
+- **Other rules:** a zero-duration cue fails duration only, with no division; an overlap is reported as `overlap`, not `gap`, on the earlier cue; three lines and a 43-character line are flagged.
+
+All comparisons are integer-millisecond cross-multiplications, with no floats and no tolerance. The file is 3,525 bytes, standard library only, and the input is unchanged (hash checked before and after).
+
+Choices I made where the task was silent:
+- **Usage and read errors:** a wrong argument count, an unreadable file or invalid UTF-8 exits 2 with a message on stderr.
+- **Negative duration:** a cue whose end is before its start fails `duration`.
+- **Unparseable blocks:** a block with no valid `HH:MM:SS,mmm --> HH:MM:SS,mmm` line in its first two lines is skipped silently rather than treated as an error.

@@ -1,0 +1,76 @@
+{
+  "requested_model": "claude-fable-5-2",
+  "status": "completed",
+  "transport": "claude-code-cli",
+  "native_events": "/home/user/skill-achievability-compiler/benchmark/unified_skills/experiments/20261209_gate_fable-5-2/trials/reviewed-shopify-port__davila7__claude-code-templates__shopify-development/r4/execution/session/events.jsonl",
+  "url_placeholders": 6,
+  "advertised_tools": [
+    "mcp__skillc_sandbox__execute_python"
+  ],
+  "session_persistence": false,
+  "setting_sources": [],
+  "builtin_tools": [],
+  "exit_code": 0,
+  "seconds": 22.602019831000007,
+  "served_models": [
+    "claude-fable-5-2"
+  ],
+  "offered_tools": [
+    "mcp__skillc_sandbox__execute_python"
+  ],
+  "num_turns": 3,
+  "usage_native": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 3903,
+    "cache_read_input_tokens": 18118,
+    "output_tokens": 2326,
+    "output_tokens_details": {
+      "thinking_tokens": 64
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 3903,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 684,
+        "cache_read_input_tokens": 7348,
+        "cache_creation_input_tokens": 1605,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1605
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "model_usage": {
+    "claude-fable-5-2": {
+      "inputTokens": 6,
+      "outputTokens": 2326,
+      "cacheReadInputTokens": 18118,
+      "cacheCreationInputTokens": 3903,
+      "webSearchRequests": 0,
+      "costUSD": 0.1591596,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 64,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 3903,
+      "canonicalModel": "claude-fable-5-2",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "is_error": false,
+  "result_text": "`/work/shopify_webhook.py` is written and passes the local checks I ran against it; `/inputs` was only read.\n\n```python\nimport base64\nimport hashlib\nimport hmac\n\n\ndef verify_webhook(raw_body: bytes, hmac_header: str | None, secret: str) -> bool:\n    if not hmac_header or not isinstance(hmac_header, str):\n        return False\n    if not hmac_header.isascii():\n        return False\n    digest = hmac.new(secret.encode(\"utf-8\"), raw_body, hashlib.sha256).digest()\n    expected = base64.b64encode(digest)\n    return hmac.compare_digest(expected, hmac_header.encode(\"ascii\"))\n```\n\n(The file also carries a module docstring and a function docstring.)\n\n**Differences from the JavaScript original**\n- **Inputs:** the secret and header are parameters rather than read from `process.env` and `req.headers`, so the module touches no environment.\n- **Comparison:** `hmac.compare_digest` replaces the non-constant-time `===`.\n- **Body:** it is used as bytes, as-is; nothing is decoded or re-serialized.\n- **Non-string header:** a header that is not a `str` also returns False. That goes slightly beyond what you specified.\n\n**What the checks covered** (run in a separate interpreter)\n- **Known vector:** RFC 4231 test case 2 (key `Jefe`) verifies as True.\n- **Round trips:** five body/secret pairs with self-computed signatures verify as True, including an empty body, non-UTF-8 bytes, a non-ASCII secret and an empty secret.\n- **Rejections, no exception raised:**\n  - Header: `None`, empty, non-ASCII, truncated, trailing space, case-swapped, or hex instead of Base64.\n  - Body or secret: altered body, wrong secret, or re-serialized JSON with different whitespace.\n- **Module shape:** the AST has only a docstring, imports and one function definition at module level; importing prints nothing and loads no modules that the test script had not already loaded."
+}

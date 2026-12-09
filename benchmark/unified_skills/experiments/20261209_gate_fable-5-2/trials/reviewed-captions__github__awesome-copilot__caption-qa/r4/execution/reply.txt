@@ -1,0 +1,27 @@
+`/work/check_captions.py` is written (3,882 bytes, standard library only) and run against the real `/inputs/captions.srt`: 2 of 3 cues pass, and it exits 1.
+
+The one failure is cue 2 (00:00:31,500 → 00:00:34,100, "oh look"): it ends exactly when cue 3 starts, so the gap is 0 frames, under the two-frame minimum. That is a caption defect correctly reported, not a checker problem.
+
+Actual output on the public input:
+
+```json
+{"standard": "declared-adult-numeric-limits", "fps": 24, "total": 3, "passed": 2, "failed": 1, "cues": [{"cue": 1, "start_ms": 27000, "end_ms": 30730, "characters": 5, "line_lengths": [5], "issues": []}, {"cue": 2, "start_ms": 31500, "end_ms": 34100, "characters": 7, "line_lengths": [7], "issues": ["gap"]}, {"cue": 3, "start_ms": 34100, "end_ms": 36570, "characters": 16, "line_lengths": [16], "issues": []}]}
+```
+
+I also ran it on temporary files of my own (since deleted), and each case behaved as specified:
+- **Empty file:** total 0, exit 0.
+- **Duration boundaries:** 833 ms fails and 834 ms passes; 7000 ms passes and 7001 ms fails.
+- **Gap boundaries:** 83 ms fails and 84 ms passes, with no tolerance.
+- **Reading speed:** exactly 20 characters per second passes; 21 fails.
+- **Zero duration:** reports `duration` with no division.
+- **Overlap:** reported as `overlap` on the earlier cue, not as `gap`.
+- **Text handling:** BOM, CRLF, `<i>` and `{\an8}` tags, a tag-only whitespace line, leading spaces, non-ASCII characters and non-consecutive identifiers.
+
+The input file is unchanged (same SHA-256 before and after), and `/work` contains only the checker.
+
+Choices I made where the task was silent:
+- **Invalid invocation:** a wrong argument count, an unreadable file or non-UTF-8 input prints a message to stderr and exits 2.
+- **Whitespace-only line inside a cue:** it is dropped and the text after it stays in the same cue. The skill's reference script would treat that line as a cue separator and lose the following text.
+- **Negative duration:** an end time before the start time is reported as `duration`.
+
+The checker only measures these numeric limits; it does not retime anything or certify style, accessibility, sync or platform acceptance.

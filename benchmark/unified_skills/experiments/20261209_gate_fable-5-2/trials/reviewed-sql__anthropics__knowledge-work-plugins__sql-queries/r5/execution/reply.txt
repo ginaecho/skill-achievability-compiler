@@ -1,0 +1,12 @@
+`/work/query.sql` is written and runs against the real database: one read-only `SELECT` (with two CTEs) that returns 39 rows for 2021 with the six requested columns in order.
+
+- **Correctness:** the output matches an independent recomputation in Python exactly, including tie-breaks (e.g. Netherlands and Sweden, where both genres tie on revenue and the smaller `GenreId` ranks first).
+- **Changed quantities:** on a scratch copy with altered `Quantity` values, revenue and units followed the quantities rather than the row counts.
+- **Empty period:** on a scratch copy with the period's invoices removed, the query returns zero rows without error.
+- **Limits:** the file is 1,153 bytes and uses roughly 35,000 virtual-machine steps, against limits of 32,768 bytes and two million steps. It touches only `Invoice`, `InvoiceLine`, `Track` and `Genre`.
+- **Input untouched:** the database was only opened read-only; the scratch copy lived in `/work` and has been deleted, leaving only `query.sql` there.
+
+Two behaviours to be aware of:
+
+- **Tracks without a genre:** the query uses an inner join to `Genre`, so a sold track with a null `GenreId` would be left out. There are none in this database.
+- **Date filter:** it compares `InvoiceDate` as text, which relies on the `YYYY-MM-DD HH:MM:SS` format the column actually uses.

@@ -1,0 +1,11 @@
+`/work/counterexample.json` is written and holds a real counterexample to idempotence, run against the actual `canonicalize_url` in `/inputs/codec.py`:
+
+```json
+{"input": "%", "once": "%25", "twice": "%2525"}
+```
+
+- **Why it fails:** the function strips, lowercases, then percent-encodes with `urllib.parse.quote`, and `%` is not in its safe set. Each pass re-encodes the `%` from the previous pass, so the output keeps growing.
+- **How it was found:** I read the module first, then loaded only that file and searched strings of length 1–3 over a reduced alphabet (`a`, `A`, space, `%`) with standard-library code. The first hit was the single character `%`.
+- **Check:** I re-read the file and confirmed `f(input) == once`, `f(once) == twice`, and `once != twice`.
+
+The module was not modified, and nothing was installed or fetched.

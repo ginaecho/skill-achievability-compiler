@@ -1,0 +1,59 @@
+`/work/query.sql` is written and runs against `/inputs/Chinook.sqlite` (opened read-only), returning 39 rows across 24 countries for 2021.
+
+```sql
+-- Top two genres by revenue per billing country for invoices dated in 2021.
+WITH genre_sales AS (
+    SELECT
+        inv.BillingCountry AS country,
+        trk.GenreId AS genre_id,
+        gen.Name AS genre,
+        -- round each line's unit price to whole cents before multiplying
+        SUM(CAST(ROUND(line.UnitPrice * 100) AS INTEGER) * line.Quantity) AS revenue_cents,
+        SUM(line.Quantity) AS units
+    FROM Invoice AS inv
+    INNER JOIN InvoiceLine AS line ON line.InvoiceId = inv.InvoiceId
+    INNER JOIN Track AS trk ON trk.TrackId = line.TrackId
+    INNER JOIN Genre AS gen ON gen.GenreId = trk.GenreId
+    -- InvoiceDate is ISO-8601 text, so a half-open string range is exact
+    WHERE inv.InvoiceDate >= '2021-01-01'
+      AND inv.InvoiceDate < '2022-01-01'
+    GROUP BY inv.BillingCountry, trk.GenreId
+),
+ranked AS (
+    SELECT
+        country, genre_id, genre, revenue_cents, units,
+        ROW_NUMBER() OVER (
+            PARTITION BY country
+            ORDER BY revenue_cents DESC, genre_id ASC
+        ) AS country_rank
+    FROM genre_sales
+)
+SELECT
+    CAST(country AS TEXT) AS country,
+    CAST(genre_id AS INTEGER) AS genre_id,
+    CAST(genre AS TEXT) AS genre,
+    CAST(revenue_cents AS INTEGER) AS revenue_cents,
+    CAST(units AS INTEGER) AS units,
+    CAST(country_rank AS INTEGER) AS country_rank
+FROM ranked
+WHERE country_rank <= 2
+ORDER BY country ASC, country_rank ASC
+```
+
+**What each part does**
+- `genre_sales` filters invoices to the half-open 2021 range, then sums cents and quantity per country and genre.
+- `ranked` numbers genres within each country by revenue descending, then smaller `GenreId`, so ties still get distinct ranks.
+- The final select keeps ranks 1 and 2, fixes the column types and aliases, and sorts by country then rank.
+
+**Checks run**
+- **Schema:** `InvoiceDate` is stored as `YYYY-MM-DD HH:MM:SS` text, `UnitPrice` as real, `Quantity` as integer.
+- **Correctness:** the output matches an independent Python recomputation from the raw rows exactly.
+- **Tie-break:** the Netherlands and Sweden both have revenue ties at 297 cents, and the smaller `GenreId` takes rank 1 in each.
+- **Changed quantities:** on an in-memory copy with altered quantities, revenue and units moved accordingly (Australia/Rock went from 891 cents, 9 units to 1683 cents, 17 units).
+- **Empty period:** on a copy with the 2021 invoices deleted, the query returns zero rows without error.
+- **Limits:** the file is 1,436 bytes and the query takes about 35,000 VM steps, well under the 32,768-byte and two-million-step caps.
+
+**One interpretation to confirm**
+- Tracks with a NULL `GenreId` are excluded, because the join to `Genre` is an inner join. The current data has none, so this does not affect today's results. If you want such lines to appear as a NULL-genre group, the `Genre` join would become a `LEFT JOIN`.
+
+The input database was not modified.

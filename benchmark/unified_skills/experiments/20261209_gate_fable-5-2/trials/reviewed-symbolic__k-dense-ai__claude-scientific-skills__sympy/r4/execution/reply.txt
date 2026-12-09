@@ -1,0 +1,14 @@
+`/work/roots.py` is written and checked: it runs on the supplied document, a 32-case test document, and a no-example document, each exiting zero with empty stderr in about 0.2 seconds.
+
+On `/inputs/core-capabilities.md` (one matching line, `roots(x**3 - 6*x**2 + 9*x, x)`) it prints:
+
+```json
+{"cases": [{"coefficients": ["1", "-6", "9", "0"], "rational_roots": [{"root": "0", "multiplicity": 1}, {"root": "3", "multiplicity": 2}], "residual_coefficients": ["1"]}]}
+```
+
+- **No SymPy at runtime:** the program uses only the standard library. My first version called SymPy for the root finding, but importing it took about 5 seconds per run here, which is a third of the verifier's 15-second limit. I replaced it with an exact rational-root-theorem search on integer coefficients.
+- **Document treated as data:** expressions are read by a small dedicated parser for the stated grammar, with no `eval` or `sympify`, so nothing in the document is executed. Lines that merely contain `roots(` mid-line are ignored.
+- **Cross-check:** I compared coefficients, roots with multiplicities, and residuals against SymPy 1.14 for all 32 cases in the test document, and they all matched. The cases included fractional roots, repeated roots, division by constants, irrational and complex residuals, and coefficients up to one million at degree eight.
+- **Malformed input:** a matching line that breaks the stated grammar (or a zero polynomial) makes the program exit 1 with a message on stderr. The task only defines behaviour for valid inputs, so this was my choice.
+
+The test files were removed afterwards; `/work` contains only `roots.py`, and the protected input is unchanged.

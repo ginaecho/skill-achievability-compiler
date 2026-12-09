@@ -1,0 +1,28 @@
+`/work/textmask.py` is refactored: the sorting expression now lives in `name_tokens(name)`, and `masked` calls it, with the length filter and case handling untouched.
+
+```python
+import re
+
+def name_tokens(name: str) -> list[str]:
+    """The unique name and its hyphen-separated parts, longest first."""
+    return sorted({name} | set(name.split("-")), key=len, reverse=True)
+
+def masked(text: str, name: str) -> str:
+    """The text with the skill's own name and its parts replaced, lower-cased."""
+    t = text.lower()
+    for tok in name_tokens(name):
+        if len(tok) >= 3:
+            t = re.sub(r"\b" + re.escape(tok) + r"\b", "x", t)
+    return t
+```
+
+Checks run in the sandbox, all passing:
+
+- **Behavior preserved:** I captured `masked` output for 117 text/name combinations before the edit and got identical output after it. The cases include short parts, mixed-case names, regex metacharacters (`c++-lib`), empty names and duplicate parts.
+- **`name_tokens`:** it returns the unique name plus its hyphen parts in non-increasing length order, e.g. `name_tokens("pdf-tools") == ["pdf-tools", "tools", "pdf"]`.
+- **Length filter:** `masked("ab cd ab-cd", "ab-cd") == "ab cd x"` — the two-character parts are not masked.
+- **Case sensitivity:** `masked("Fowler refactoring", "Fowler-Refactoring") == "fowler refactoring"` — the text is lower-cased but the name is not, so a mixed-case name still matches nothing, as before.
+- **Delegation:** `masked` calls `name_tokens` exactly once with the name.
+- **File shape:** the module contains only `import re` and the two functions, and `/work` contains only `textmask.py`.
+
+One inherited quirk, left as is: parts of equal length are ordered by set iteration, which is not stable across runs. It was already that way in the original expression, and I kept the expression verbatim rather than change behavior.

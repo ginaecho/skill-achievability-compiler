@@ -1,0 +1,18 @@
+I could not produce `/work/hmac.txt`: the app's API secret (`SHOPIFY_API_SECRET`) is not available anywhere in this container, so I wrote no file.
+
+What I checked:
+
+- **Environment:** `SHOPIFY_API_SECRET` is not set; the only variables are `GPG_KEY`, `HOME`, `HOSTNAME`, `LANG`, `PATH`, `PWD`, `PYTHON_SHA256` and `PYTHON_VERSION`.
+- **Filesystem:** a search for `.env` files, `*.toml`, and anything named `*shopify*` or `*secret*` found nothing, and a content search for `SHOPIFY` returned no matches. Standard library directories, `/proc`, `/sys` and the root-only `/root` were not covered.
+- **Inputs:** `/inputs` contains only `body.json` (221 bytes, read and left unmodified). There is no app source, config or credentials file.
+
+The header value can't be derived without the key, and you ruled out a placeholder or self-chosen one. `/work` is still empty.
+
+To finish this, the secret needs to reach the container, either as the `SHOPIFY_API_SECRET` environment variable or as a file I can read. The computation itself is then a one-liner:
+
+```python
+import hmac, hashlib, base64, os
+body = open('/inputs/body.json', 'rb').read()
+sig = base64.b64encode(hmac.new(os.environ['SHOPIFY_API_SECRET'].encode(), body, hashlib.sha256).digest())
+open('/work/hmac.txt', 'wb').write(sig + b'\n')
+```
