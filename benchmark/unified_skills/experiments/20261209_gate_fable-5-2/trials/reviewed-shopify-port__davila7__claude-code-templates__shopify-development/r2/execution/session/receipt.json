@@ -1,0 +1,76 @@
+{
+  "requested_model": "claude-fable-5-2",
+  "status": "completed",
+  "transport": "claude-code-cli",
+  "native_events": "/home/user/skill-achievability-compiler/benchmark/unified_skills/experiments/20261209_gate_fable-5-2/trials/reviewed-shopify-port__davila7__claude-code-templates__shopify-development/r2/execution/session/events.jsonl",
+  "url_placeholders": 6,
+  "advertised_tools": [
+    "mcp__skillc_sandbox__execute_python"
+  ],
+  "session_persistence": false,
+  "setting_sources": [],
+  "builtin_tools": [],
+  "exit_code": 0,
+  "seconds": 28.02372646899994,
+  "served_models": [
+    "claude-fable-5-2"
+  ],
+  "offered_tools": [
+    "mcp__skillc_sandbox__execute_python"
+  ],
+  "num_turns": 4,
+  "usage_native": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 4902,
+    "cache_read_input_tokens": 27482,
+    "output_tokens": 2990,
+    "output_tokens_details": {
+      "thinking_tokens": 132
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 4902,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 827,
+        "cache_read_input_tokens": 9360,
+        "cache_creation_input_tokens": 592,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 592
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "model_usage": {
+    "claude-fable-5-2": {
+      "inputTokens": 8,
+      "outputTokens": 2990,
+      "cacheReadInputTokens": 27482,
+      "cacheCreationInputTokens": 4902,
+      "webSearchRequests": 0,
+      "costUSD": 0.2035924,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 132,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 4902,
+      "canonicalModel": "claude-fable-5-2",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "is_error": false,
+  "result_text": "`/work/shopify_webhook.py` is written and defines `verify_webhook(raw_body, hmac_header, secret)` as a port of `verifyWebhook` from the \"Webhook Handler\" section; all local checks passed.\n\n```python\n\"\"\"Shopify webhook HMAC verification (Python port of verifyWebhook).\"\"\"\n\nimport base64\nimport hashlib\nimport hmac\n\n\ndef verify_webhook(raw_body: bytes, hmac_header: str | None, secret: str) -> bool:\n    if not isinstance(hmac_header, str) or not hmac_header:\n        return False\n    try:\n        received = hmac_header.encode(\"ascii\")\n    except UnicodeEncodeError:\n        return False\n    digest = hmac.new(secret.encode(\"utf-8\"), raw_body, hashlib.sha256).digest()\n    expected = base64.b64encode(digest)\n    return hmac.compare_digest(received, expected)\n```\n\n(The file also carries a short docstring on the function.)\n\n**Differences from the JavaScript original**\n- The secret is a parameter rather than read from `process.env.SHOPIFY_API_SECRET`, as your signature requires.\n- The comparison uses `hmac.compare_digest` instead of `===`.\n- A missing, empty or non-ASCII header returns `False` before any comparison, so nothing raises.\n\n**What the checks covered**\n- **Known answer:** the RFC 4231 test case 2 digest verifies as `True`.\n- **Self-computed vectors:** six body/secret pairs verify, including an empty body, all 256 byte values, invalid UTF-8 bytes, a non-ASCII secret, a 200-character secret and an empty secret. The expected values came from a hand-written HMAC construction that does not use the `hmac` module.\n- **Rejections:** `None`, empty, non-ASCII, leading or trailing whitespace, truncated, padding stripped, case-swapped, hex-encoded digest, wrong secret and altered body all return `False` without raising.\n- **Raw-body sensitivity:** a re-serialized version of the same JSON does not verify against the original's signature.\n- **Module hygiene:** the module level holds only a docstring, three standard-library imports and the one function, and importing it produces no output.\n- **Inputs untouched:** the hash of `/inputs/app-development.md` is the same before and after.\n\nNo operation was refused. I removed the `__pycache__` directory my test run created, so `/work` contains only `shopify_webhook.py`."
+}

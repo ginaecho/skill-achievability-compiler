@@ -1,0 +1,20 @@
+Quick status: the CLI is written and I've just finished checking it; nothing further is running.
+
+`/work/roots.py` is in place and produces the expected result on the supplied document, which contains one matching line (line 269):
+
+```
+{"cases": [{"coefficients": ["1", "-6", "9", "0"], "rational_roots": [{"root": "0", "multiplicity": 1}, {"root": "3", "multiplicity": 2}], "residual_coefficients": ["1"]}]}
+```
+
+That run exited 0 with empty stderr.
+
+- **Parsing:** the document is never executed. Matching lines go through a small hand-written parser that accepts only integer literals, `x`, parentheses, `+ - * / **` and spaces or tabs.
+- **Arithmetic:** everything is exact, using `fractions.Fraction`. SymPy is used only to find the rational roots of the integer coefficient list; multiplicities and the residual come from exact division of the original polynomial.
+- **Other checks:** a temporary 10-case document (repeated examples, fractional coefficients, a constant, degree 8, a root of multiplicity 8, CRLF line endings, comments, non-matching `roots (` and `x = roots(` lines) gave correct output. A document with no examples gave `{"cases": []}`. The temporary files were removed; `/work` contains only `roots.py`.
+
+Things you might trip over:
+
+- **Runtime:** a run with at least one matching line takes about 4.8 seconds here, almost all of it importing SymPy. That is inside the fifteen-second limit, but not by a huge margin on a slower machine. A document with no examples takes about 0.2 seconds because SymPy is never loaded.
+- **Malformed lines:** a line that starts with `roots(` but breaks the declared format (wrong variable, zero polynomial, division by a non-constant, exponent above 8, other characters) makes the program exit 2 with a message on stderr and nothing on stdout. I chose that over silently skipping; valid inputs are unaffected.
+- **Chained powers:** `x**2**2` is rejected rather than read as `x**4`, since the spec only describes a literal exponent.
+- **Case limit:** the 32-case limit is not enforced; more cases are simply processed.

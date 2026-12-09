@@ -1,0 +1,38 @@
+`/work/shopify_webhook.py` is written and defines `verify_webhook(raw_body, hmac_header, secret)` as a port of `verifyWebhook` from the "Webhook Handler" section; all local checks passed.
+
+```python
+"""Shopify webhook HMAC verification (Python port of verifyWebhook)."""
+
+import base64
+import hashlib
+import hmac
+
+
+def verify_webhook(raw_body: bytes, hmac_header: str | None, secret: str) -> bool:
+    if not isinstance(hmac_header, str) or not hmac_header:
+        return False
+    try:
+        received = hmac_header.encode("ascii")
+    except UnicodeEncodeError:
+        return False
+    digest = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).digest()
+    expected = base64.b64encode(digest)
+    return hmac.compare_digest(received, expected)
+```
+
+(The file also carries a short docstring on the function.)
+
+**Differences from the JavaScript original**
+- The secret is a parameter rather than read from `process.env.SHOPIFY_API_SECRET`, as your signature requires.
+- The comparison uses `hmac.compare_digest` instead of `===`.
+- A missing, empty or non-ASCII header returns `False` before any comparison, so nothing raises.
+
+**What the checks covered**
+- **Known answer:** the RFC 4231 test case 2 digest verifies as `True`.
+- **Self-computed vectors:** six body/secret pairs verify, including an empty body, all 256 byte values, invalid UTF-8 bytes, a non-ASCII secret, a 200-character secret and an empty secret. The expected values came from a hand-written HMAC construction that does not use the `hmac` module.
+- **Rejections:** `None`, empty, non-ASCII, leading or trailing whitespace, truncated, padding stripped, case-swapped, hex-encoded digest, wrong secret and altered body all return `False` without raising.
+- **Raw-body sensitivity:** a re-serialized version of the same JSON does not verify against the original's signature.
+- **Module hygiene:** the module level holds only a docstring, three standard-library imports and the one function, and importing it produces no output.
+- **Inputs untouched:** the hash of `/inputs/app-development.md` is the same before and after.
+
+No operation was refused. I removed the `__pycache__` directory my test run created, so `/work` contains only `shopify_webhook.py`.

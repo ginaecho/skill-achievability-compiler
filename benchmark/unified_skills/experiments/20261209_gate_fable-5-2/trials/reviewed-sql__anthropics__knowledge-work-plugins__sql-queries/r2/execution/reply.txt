@@ -1,0 +1,15 @@
+`/work/query.sql` is written and runs against `/inputs/Chinook.sqlite`: one read-only `SELECT` with two CTEs, returning 39 rows across 24 countries for 2021.
+
+- **Schema as found:** `Invoice.InvoiceDate` is stored as text (`YYYY-MM-DD HH:MM:SS`), so the period filter is a plain string range, `>= '2021-01-01'` and `< '2022-01-01'`. `InvoiceLine.UnitPrice` is stored as a real, so each line is rounded to integer cents before being multiplied by `Quantity`.
+- **Ranking:** `ROW_NUMBER()` per country, ordered by revenue descending then `GenreId` ascending, keeping ranks 1 and 2. Revenue ties appear in the real data (Netherlands and Sweden, 297 cents each) and resolve to the smaller `GenreId`.
+- **Output:** columns are `country, genre_id, genre, revenue_cents, units, country_rank`, sorted by country then rank.
+
+Checks I ran:
+
+- **Correctness:** the result matches an independent recomputation in Python exactly.
+- **Changed quantities:** on an in-memory copy with altered quantities, revenue and units change accordingly (for example Australia/Rock goes from 891 cents and 9 units to 2079 and 21).
+- **Empty period:** on an in-memory copy with the period's invoices deleted, the query returns zero rows without error.
+- **Limits:** the SQL is 984 bytes and takes roughly 34,000 VM steps, against limits of 32,768 bytes and two million steps.
+- **Input untouched:** the database was opened read-only and its SHA-256 is identical before and after.
+
+One assumption to be aware of: `Genre` is inner-joined, so a sold track with a NULL or unmatched `GenreId` would be left out rather than shown as a nameless genre. No such tracks exist in this database, so it has no effect on the current result.

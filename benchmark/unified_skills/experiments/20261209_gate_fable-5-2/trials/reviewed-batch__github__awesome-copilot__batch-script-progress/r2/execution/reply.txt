@@ -1,0 +1,43 @@
+`/work/batch.py` is edited: every stderr JSON record now carries an integer `sequence` field that starts at 0 per invocation and goes up by one per emitted record. All eight scenarios, plus the no-argument default, passed a before/after comparison against the unmodified file.
+
+The change is confined to the `emit` helper:
+
+```diff
++    sequence = 0
++
+     def emit(event, **fields):
++        nonlocal sequence
+-        record = {..., **fields}
++        record = {..., **fields, "sequence": sequence}
++        sequence += 1
+         print(json.dumps(record), file=sys.stderr, flush=True)
+```
+
+`sequence` is appended as the last key, so the existing fields keep their order. No imports or dependencies were added.
+
+I captured stdout, stderr and exit code from the original file first (after confirming it matched `/inputs/batch.py` byte for byte), then reran after the edit:
+
+| Scenario | Exit code | stderr events | `sequence` |
+|---|---|---|---|
+| normal | 0 | start, progress, summary | 0–2 |
+| mixed | 1 | start, progress, item-failed, progress, summary | 0–4 |
+| partial-zero | 0 | start, item-failed, progress, summary | 0–3 |
+| empty | 0 | start, summary | 0–1 |
+| unknown | 0 | start, progress, summary | 0–2 |
+| fail-fast | 1 | start, item-failed, summary | 0–2 |
+| cancelled | 130 | start, summary | 0–1 |
+| live (newline on stdin) | 0 | start, progress ×3, summary | 0–4 |
+| no argument (defaults to normal) | 0 | start, progress, summary | 0–2 |
+
+For each scenario the checks confirmed:
+- **Exit code:** identical to the original.
+- **stdout:** byte-identical to the original.
+- **stderr records:** same count and event order, with every existing field's value and key order unchanged. `elapsed_ms` was checked for presence only, since it is timing-dependent.
+- **`sequence`:** a true `int`, contiguous from 0.
+
+Two paths outside the eight scenarios also behave as before: an unknown scenario name still exits 1 with the same error, and `live` with no stdin still fails with `Fixture release input missing`.
+
+Not covered:
+- **Live output:** the `live` check fed the newline up front and read the output after exit, so it shows the gate still works but not that records are visible while the process runs.
+- **Cancellation:** `cancelled` is the fixture's internally raised `KeyboardInterrupt`; no real signal was sent.
+- **Bundled verifier:** the skill's cross-language `verify-examples.mjs` was not run, as it needs Node and PowerShell and was outside the authorised scope. If that verifier compares stderr records strictly, it may need to learn about the new field.

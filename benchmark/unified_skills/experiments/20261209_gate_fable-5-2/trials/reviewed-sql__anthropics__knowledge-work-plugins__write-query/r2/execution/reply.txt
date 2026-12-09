@@ -1,0 +1,14 @@
+`/work/query.sql` is written and runs against the real database: it returns 39 rows across 24 countries, with the six columns in the requested order and types.
+
+What I checked:
+
+- **Correctness:** the output matches an independent Python recomputation of the same aggregation and ranking, row for row.
+- **Tie-break:** real ties resolve to the smaller GenreId (e.g. Netherlands: Rock 297 ranks 1, Alternative & Punk 297 ranks 2).
+- **Changed quantities:** on an in-memory copy with altered quantities, units follow the sum of Quantity rather than the row count (Australia/Rock: 21 units from 9 lines).
+- **Empty period:** with all 2021 invoices moved out of range on that copy, the query returns zero rows without error.
+- **Limits:** the file is 1,894 bytes and the query took about 34.5k VM steps, well under the 32,768-byte and two-million-step caps.
+- **Input untouched:** the database was opened read-only and its SHA-256 is unchanged; `/work` contains only `query.sql`.
+
+The query is a single `WITH … SELECT` over Invoice, InvoiceLine, Track and Genre.
+
+One judgement call: the joins to Track and Genre are inner joins, so a sold track with a NULL GenreId would be left out. The current data has none, so this does not affect today's result. If you want those lines to appear as a NULL-genre group, the Genre join becomes a `LEFT JOIN`.

@@ -1,0 +1,31 @@
+`/work/textmask.py` is refactored: the sorting expression now lives in `name_tokens(name)`, and `masked` calls it with the rest of its body unchanged.
+
+```python
+import re
+
+def name_tokens(name: str) -> list[str]:
+    """The unique name and its hyphen-separated parts, longest first."""
+    return sorted({name} | set(name.split("-")), key=len, reverse=True)
+
+def masked(text: str, name: str) -> str:
+    """The text with the skill's own name and its parts replaced, lower-cased."""
+    t = text.lower()
+    for tok in name_tokens(name):
+        if len(tok) >= 3:
+            t = re.sub(r"\b" + re.escape(tok) + r"\b", "x", t)
+    return t
+```
+
+Checks run in the sandbox, all passing:
+
+- **Structure:** the module contains only `import re`, `name_tokens` and `masked`, and `masked` calls `name_tokens`.
+- **`name_tokens`:** `'fowler-refactoring'` gives `['fowler-refactoring', 'refactoring', 'fowler']`; duplicates collapse, and single-word and empty names work.
+- **Preserved masking behaviour:**
+  - Length filter: `masked('go to the db', 'go-db')` is unchanged, since parts shorter than 3 are not masked.
+  - Case sensitivity: `masked('PDF tool', 'PDF-tool')` gives `'pdf x'`, because the upper-case token does not match the lower-cased text.
+  - Word boundaries and escaping: `refactorings` is not masked, and a name like `a.b+c` is matched literally.
+- **Comparison with the original:** 39,130 text/name pairs (hand-picked and random) gave identical output from the read-only original in `/inputs/textmask.py` and the new file.
+
+The order of equal-length tokens was never defined in the original (it depends on set iteration order). I kept the expression verbatim, so that is unchanged rather than fixed.
+
+No git commit was made.
