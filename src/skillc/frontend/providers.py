@@ -448,6 +448,123 @@ def claude_code_complete(system: str, user: str, model: str, timeout: int) -> st
     return restore(str(out.get("result") or "").strip(), table)
 
 
+# Credentials the sandbox tool server must never see (it reports any that are set).
+AGENT_ENV_REMOVED = frozenset({
+    "COPILOT_GITHUB_TOKEN", "COPILOT_SDK_AUTH_TOKEN", "GITHUB_TOKEN", "GH_TOKEN",
+    "AZURE_OPENAI_API_KEY", "ANTHROPIC_API_KEY", "SKILLC_ENVELOPE_GUARD_TOKEN"})
+
+
+def claude_code_agent_session(system: str, user: str, model: str, timeout: int, *,
+                              directory: Path, server: dict) -> tuple[str, dict]:
+    """A fresh Claude Code CLI agent with one trusted MCP sandbox tool and nothing else.
+
+    The CLI runs once in print mode in a new empty directory: `system` is its whole
+    system prompt, built-in tools are off, the only MCP server is `server`, no settings
+    are read and no session is stored, so nothing is shared between two sessions.
+    `system` and `user` are scrubbed with `guarded_body`; the replacement table is
+    written to a file the server reads (`SKILLC_REPLACEMENTS_FILE`), so the server can
+    restore code it receives and scrub the tool results it returns.  The event stream,
+    the receipt and the usage block are kept in `directory`.  The reply must come from
+    exactly `model`.  On the deadline the process group is stopped and
+    `CopilotSessionTimeout` is raised with the partial receipt."""
+    require_model_opt_in()
+    exe = shutil.which("claude")
+    if not exe:
+        raise RuntimeError("the `claude` command is not on PATH; the claude-code "
+                           "provider needs the Claude Code CLI, signed in")
+    if not model or timeout <= 0:
+        raise ValueError("An exact model and a positive timeout are required")
+    directory = directory.resolve()
+    directory.mkdir(parents=True, exist_ok=False)
+    work = directory / "work"
+    work.mkdir()
+    body, table = guarded_body({"system": system, "user": user})
+    clean = json.loads(body)
+    replacement_path = directory / "url_replacements.json"
+    replacement_path.write_text(json.dumps(table), encoding="utf-8")
+    prompt_file = directory / "system.txt"
+    prompt_file.write_text(clean["system"], encoding="utf-8")
+    config = directory / "mcp.json"
+    config.write_text(json.dumps({"mcpServers": {"skillc_sandbox": {
+        "command": server["command"], "args": server["args"],
+        # the CLI may set credentials for its children: blank them for the tool server
+        "env": {**dict.fromkeys(sorted(AGENT_ENV_REMOVED), ""), **server.get("env", {}),
+                "SKILLC_REPLACEMENTS_FILE": str(replacement_path)},
+    }}}), encoding="utf-8")
+    tool = "mcp__skillc_sandbox__execute_python"
+    events = directory / "events.jsonl"
+    receipt = {"requested_model": model, "status": "started", "transport": "claude-code-cli",
+               "native_events": str(events), "url_placeholders": len(table),
+               "advertised_tools": [tool], "session_persistence": False,
+               "setting_sources": [], "builtin_tools": []}
+    receipt_path = directory / "receipt.json"
+
+    def finish(status: str) -> None:
+        rows = []
+        if events.is_file():
+            for line in events.read_text(encoding="utf-8", errors="replace").splitlines():
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue            # a line cut off by the deadline
+                if isinstance(row, dict):
+                    rows.append(row)
+        final = next((r for r in reversed(rows) if r.get("type") == "result"), {})
+        served = sorted(final.get("modelUsage") or {}) or sorted(
+            {r["message"]["model"] for r in rows if r.get("type") == "assistant"
+             and isinstance(r.get("message"), dict) and r["message"].get("model")})
+        offered = next((r.get("tools") for r in rows if r.get("type") == "system"
+                        and r.get("subtype") == "init"), None)
+        receipt.update(status=status, served_models=served, offered_tools=offered,
+                       num_turns=final.get("num_turns"), usage_native=final.get("usage"),
+                       model_usage=final.get("modelUsage"), is_error=final.get("is_error"),
+                       result_text=final.get("result"))
+        receipt_path.write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+
+    # the sandbox server is a child of the CLI: keep service credentials out of both
+    env = {k: v for k, v in os.environ.items() if k not in AGENT_ENV_REMOVED}
+    started = time.perf_counter()
+    with events.open("w", encoding="utf-8") as out, (
+            directory / "stderr.txt").open("w", encoding="utf-8") as err:
+        process = subprocess.Popen(
+            [exe, "-p", "--model", model, "--system-prompt-file", str(prompt_file),
+             "--tools", "", "--strict-mcp-config", "--mcp-config", str(config),
+             "--allowedTools", tool, "--setting-sources", "", "--no-session-persistence",
+             "--output-format", "stream-json", "--verbose"],
+            stdin=subprocess.PIPE, stdout=out, stderr=err, cwd=work, text=True, env=env,
+            encoding="utf-8", start_new_session=os.name != "nt")
+        try:
+            process.communicate(clean["user"], timeout=timeout)
+        except subprocess.TimeoutExpired as error:
+            if os.name == "nt":
+                process.kill()
+            else:
+                os.killpg(process.pid, 9)
+            process.wait(timeout=30)
+            receipt["seconds"] = time.perf_counter() - started
+            finish("timeout")
+            raise CopilotSessionTimeout(
+                f"Claude Code session deadline exceeded; artifacts: {directory}",
+                receipt) from error
+    receipt.update(exit_code=process.returncode, seconds=time.perf_counter() - started)
+    finish("completed")
+    if process.returncode or receipt["is_error"] or receipt["result_text"] is None:
+        receipt["status"] = "cli_error"
+        receipt_path.write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+        raise RuntimeError(f"the Claude Code CLI session failed; artifacts: {directory}")
+    if receipt["served_models"] != [model]:
+        receipt["status"] = "unexpected_serving_model"
+        receipt_path.write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+        raise RuntimeError(f"asked for model {model!r}, served by {receipt['served_models']}")
+    if receipt["offered_tools"] != [tool]:
+        receipt["status"] = "unexpected_tools"
+        receipt_path.write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+        raise RuntimeError(f"the session offered tools {receipt['offered_tools']}, "
+                           f"expected only {tool}")
+    return restore(str(receipt["result_text"]).strip(),
+                   json.loads(replacement_path.read_text(encoding="utf-8"))), receipt
+
+
 def azure_openai_complete(system: str, user: str, model: str | None,
                           timeout: int, json_mode: bool = True,
                           image: tuple[bytes, str] | None = None) -> str:

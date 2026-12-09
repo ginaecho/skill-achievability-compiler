@@ -41,6 +41,7 @@ This table exists once per skill. A label is `reachable` (the task can be done t
 | `ANNOTATION_BRIEF.md` | The instruction every annotator received |
 | `on_hold.json` | Skills left out of the annotation pass, and why |
 | `history/` | Earlier experiments on these skills: their case lists, truth files, reports and scripts |
+| `experiments/<date>_<name>/` | Experiments run on these skills and saved here: manifest, task list, one folder per trial, summary and report |
 
 ## The skills
 
