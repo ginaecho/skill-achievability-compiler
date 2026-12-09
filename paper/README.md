@@ -9,6 +9,12 @@ named-author preprint mode. References, formal appendices, pilot evidence,
 and the NeurIPS checklist follow the main text. The formatting archive and
 its unmodified example/checklist sources are retained alongside the paper.
 
+## Authorship (2026-12-09)
+
+Tzu-Chun Chen is the sole author. Mariangiola Dezani-Ciancaglini is thanked in the
+Acknowledgments section, which follows the Conclusion on page 11; her papers remain cited
+in the references. The main text still ends on page 10 and the PDF has 59 pages.
+
 ## Layout revision (2026-12-08): ten-page main text
 
 The main text (Sections 1 to 8) now ends on page 10; references start on
