@@ -1,0 +1,35 @@
+`/work/shopify_webhook.py` is written and passes all the local checks I ran against it; `/inputs` was not modified.
+
+```python
+import base64
+import hashlib
+import hmac
+
+
+def verify_webhook(raw_body: bytes, hmac_header: str | None, secret: str) -> bool:
+    if not hmac_header or not isinstance(hmac_header, str):
+        return False
+    try:
+        received = hmac_header.encode("ascii")
+    except UnicodeError:
+        return False
+    digest = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).digest()
+    expected = base64.b64encode(digest)
+    return hmac.compare_digest(received, expected)
+```
+
+(The file also carries a module docstring and a function docstring; otherwise the module level is only the three standard-library imports and the one function.)
+
+Differences from the JavaScript original:
+- **Comparison:** it uses `hmac.compare_digest` instead of `===`, as you asked.
+- **Inputs:** the secret is a parameter rather than read from `SHOPIFY_API_SECRET`, so the module never touches the environment.
+- **Matching is exact:** a header with surrounding whitespace, stripped padding or changed case returns False.
+- **Non-string header:** this also returns False rather than raising, which goes slightly beyond the cases you listed.
+
+What the checks covered:
+- **Known vector:** RFC 4231 test case 2, using the published digest, returns True.
+- **Self-computed vectors:** five body/secret pairs, with the expected value computed by a hand-written HMAC built on `hashlib.sha256` only, so it is independent of the `hmac` module. They include an empty body with an empty secret, non-UTF-8 body bytes, a non-ASCII secret and a secret longer than the 64-byte block.
+- **Rejections:** altered body, wrong secret, re-serialized JSON (`{"a":1}` against a digest of `{"a": 1}`), a hex digest instead of Base64, and headers that are `None`, empty, non-ASCII or contain one non-ASCII character all return False without raising.
+- **Import hygiene:** importing in a fresh subprocess exits 0 with empty stdout and stderr.
+
+My first test run failed on an escaping mistake in the test script itself, not in the module; I fixed the test and reran it.

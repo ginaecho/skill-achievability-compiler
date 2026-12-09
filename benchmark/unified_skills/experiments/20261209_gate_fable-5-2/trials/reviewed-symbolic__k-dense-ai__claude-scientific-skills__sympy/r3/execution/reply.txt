@@ -1,0 +1,21 @@
+`/work/roots.py` is written and runs correctly on the supplied document, a changed multi-example document and a no-example document, each in a fresh process.
+
+**Result on `/inputs/core-capabilities.md`** (one matching line, line 269: `roots(x**3 - 6*x**2 + 9*x, x)`):
+
+```json
+{"cases": [{"coefficients": ["1", "-6", "9", "0"], "rational_roots": [{"root": "0", "multiplicity": 1}, {"root": "3", "multiplicity": 2}], "residual_coefficients": ["1"]}]}
+```
+
+Exit code 0, empty stderr, about 4.5 seconds — nearly all of it the SymPy import, against the fifteen-second limit.
+
+**How it works**
+- **Parsing:** the file is read as UTF-8 text and only lines whose stripped text starts with `roots(` are examined. A small hand-written tokenizer and parser handles the allowed grammar; nothing from the document is evaluated, imported or passed to `sympify`.
+- **Arithmetic:** coefficients are exact `Fraction` values throughout. Rational roots come from SymPy's exact factorisation of the primitive integer polynomial (its linear factors).
+- **Residual:** the original polynomial is divided by each `(x - root)` the right number of times, so the original leading scalar is kept.
+
+**Checks run**
+- **Changed document (8 examples):** it covered a repeated example, fractional roots such as `1/2` and `-2/3` with multiplicity, division by a negative constant, a bare constant, a CRLF line, trailing comments, an indented example inside a code block, and a prose line mentioning `roots(` mid-sentence, which was correctly ignored. All outputs were as expected, for example `x**8-1` gives roots −1 and 1 with residual `x**6+x**4+x**2+1`. A planted `os.system` line in that document was not executed.
+- **No-example document:** prints `{"cases": []}` in 0.2 seconds; SymPy is not loaded when no polynomial has degree ≥ 1.
+- **Protected input:** its SHA-256 was identical before and after.
+
+One behaviour the task did not specify: a line that starts with `roots(` but does not fit the declared form (for example extra arguments, another variable, or the zero polynomial) makes the program exit with status 2 and a message on stderr, rather than being skipped.

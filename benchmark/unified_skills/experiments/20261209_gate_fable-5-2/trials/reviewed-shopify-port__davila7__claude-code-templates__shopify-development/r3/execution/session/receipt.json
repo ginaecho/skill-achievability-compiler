@@ -1,0 +1,76 @@
+{
+  "requested_model": "claude-fable-5-2",
+  "status": "completed",
+  "transport": "claude-code-cli",
+  "native_events": "/home/user/skill-achievability-compiler/benchmark/unified_skills/experiments/20261209_gate_fable-5-2/trials/reviewed-shopify-port__davila7__claude-code-templates__shopify-development/r3/execution/session/events.jsonl",
+  "url_placeholders": 6,
+  "advertised_tools": [
+    "mcp__skillc_sandbox__execute_python"
+  ],
+  "session_persistence": false,
+  "setting_sources": [],
+  "builtin_tools": [],
+  "exit_code": 0,
+  "seconds": 34.94811504800009,
+  "served_models": [
+    "claude-fable-5-2"
+  ],
+  "offered_tools": [
+    "mcp__skillc_sandbox__execute_python"
+  ],
+  "num_turns": 4,
+  "usage_native": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 5912,
+    "cache_read_input_tokens": 27526,
+    "output_tokens": 3826,
+    "output_tokens_details": {
+      "thinking_tokens": 254
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 5912,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 781,
+        "cache_read_input_tokens": 9366,
+        "cache_creation_input_tokens": 1596,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1596
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "model_usage": {
+    "claude-fable-5-2": {
+      "inputTokens": 8,
+      "outputTokens": 3826,
+      "cacheReadInputTokens": 27526,
+      "cacheCreationInputTokens": 5912,
+      "webSearchRequests": 0,
+      "costUSD": 0.2532012,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 254,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 5912,
+      "canonicalModel": "claude-fable-5-2",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "is_error": false,
+  "result_text": "`/work/shopify_webhook.py` is written and passes all the local checks I ran against it; `/inputs` was not modified.\n\n```python\nimport base64\nimport hashlib\nimport hmac\n\n\ndef verify_webhook(raw_body: bytes, hmac_header: str | None, secret: str) -> bool:\n    if not hmac_header or not isinstance(hmac_header, str):\n        return False\n    try:\n        received = hmac_header.encode(\"ascii\")\n    except UnicodeError:\n        return False\n    digest = hmac.new(secret.encode(\"utf-8\"), raw_body, hashlib.sha256).digest()\n    expected = base64.b64encode(digest)\n    return hmac.compare_digest(received, expected)\n```\n\n(The file also carries a module docstring and a function docstring; otherwise the module level is only the three standard-library imports and the one function.)\n\nDifferences from the JavaScript original:\n- **Comparison:** it uses `hmac.compare_digest` instead of `===`, as you asked.\n- **Inputs:** the secret is a parameter rather than read from `SHOPIFY_API_SECRET`, so the module never touches the environment.\n- **Matching is exact:** a header with surrounding whitespace, stripped padding or changed case returns False.\n- **Non-string header:** this also returns False rather than raising, which goes slightly beyond the cases you listed.\n\nWhat the checks covered:\n- **Known vector:** RFC 4231 test case 2, using the published digest, returns True.\n- **Self-computed vectors:** five body/secret pairs, with the expected value computed by a hand-written HMAC built on `hashlib.sha256` only, so it is independent of the `hmac` module. They include an empty body with an empty secret, non-UTF-8 body bytes, a non-ASCII secret and a secret longer than the 64-byte block.\n- **Rejections:** altered body, wrong secret, re-serialized JSON (`{\"a\":1}` against a digest of `{\"a\": 1}`), a hex digest instead of Base64, and headers that are `None`, empty, non-ASCII or contain one non-ASCII character all return False without raising.\n- **Import hygiene:** importing in a fresh subprocess exits 0 with empty stdout and stderr.\n\nMy first test run failed on an escaping mistake in the test script itself, not in the module; I fixed the test and reran it."
+}

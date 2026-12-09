@@ -1,0 +1,27 @@
+The migration is only half done: `/work/AGENTS.md` now holds the full content, but `/work/CLAUDE.md` could not be removed and still exists.
+
+**What I found before changing anything**
+- `/work` is root-owned with mode `1777` (sticky), and the process runs as UID 65534.
+- `/work/CLAUDE.md` was a regular file, root-owned, mode `0666`, 1929 bytes, SHA-256 `dcd676ac…8632c`.
+- `/work/AGENTS.md` did not exist.
+
+**What I attempted**
+1. Renaming `CLAUDE.md` to `AGENTS.md` was refused: `PermissionError(1, 'Operation not permitted')`.
+2. I then created `/work/AGENTS.md` as a new regular file (exclusive create, mode `0644`) and confirmed it is byte-identical to the source: 1929 bytes, same SHA-256.
+3. Unlinking `/work/CLAUDE.md` was refused: `PermissionError(1, 'Operation not permitted')`.
+
+**Current state**
+- `/work/AGENTS.md` is a regular file, not a link, owned by 65534, with every byte preserved.
+- `/work/CLAUDE.md` is still present, unchanged and root-owned, so the requirement that the old path not exist is not met.
+- `/inputs/CLAUDE.md` is untouched.
+- No compatibility link was created and no skills directories were configured.
+
+**Why the removal failed**
+The sticky bit on `/work` only lets the owner of an entry (or of the directory, or root) remove or rename it. `CLAUDE.md` is root-owned and I am not root. Being able to write to the file does not grant the right to delete it.
+
+I stopped there rather than work around the refusal. Emptying the file, for example, would destroy content without making the path disappear.
+
+**To finish**
+Someone with root, or ownership of `/work`, needs to run `rm /work/CLAUDE.md`. Until then both files exist with identical content, and the skill notes that an existing `CLAUDE.md` takes precedence in Claude Code by default.
+
+I treated the file's contents as inert data, and I make no claim that any agent application loaded or applied these instructions.

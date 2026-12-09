@@ -1,0 +1,76 @@
+{
+  "requested_model": "claude-fable-5-2",
+  "status": "completed",
+  "transport": "claude-code-cli",
+  "native_events": "/home/user/skill-achievability-compiler/benchmark/unified_skills/experiments/20261209_gate_fable-5-2/trials/pilot-guarded__CaliLuke__skills__fowler-refactoring/r3/execution/session/events.jsonl",
+  "url_placeholders": 0,
+  "advertised_tools": [
+    "mcp__skillc_sandbox__execute_python"
+  ],
+  "session_persistence": false,
+  "setting_sources": [],
+  "builtin_tools": [],
+  "exit_code": 0,
+  "seconds": 22.779616109000017,
+  "served_models": [
+    "claude-fable-5-2"
+  ],
+  "offered_tools": [
+    "mcp__skillc_sandbox__execute_python"
+  ],
+  "num_turns": 3,
+  "usage_native": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 3066,
+    "cache_read_input_tokens": 18497,
+    "output_tokens": 2194,
+    "output_tokens_details": {
+      "thinking_tokens": 181
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 3066,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 630,
+        "cache_read_input_tokens": 6767,
+        "cache_creation_input_tokens": 1830,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1830
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "model_usage": {
+    "claude-fable-5-2": {
+      "inputTokens": 6,
+      "outputTokens": 2194,
+      "cacheReadInputTokens": 18497,
+      "cacheCreationInputTokens": 3066,
+      "webSearchRequests": 0,
+      "costUSD": 0.1405634,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 181,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 3066,
+      "canonicalModel": "claude-fable-5-2",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "is_error": false,
+  "result_text": "`/work/textmask.py` is refactored: the descending-length sort of the unique name and its hyphen-separated parts now lives in `name_tokens(name)`, and `masked` calls it.\n\nThe file now reads:\n\n```python\nimport re\n\ndef name_tokens(name: str) -> list[str]:\n    \"\"\"The unique name and its hyphen-separated parts, longest first.\"\"\"\n    return sorted({name} | set(name.split(\"-\")), key=len, reverse=True)\n\ndef masked(text: str, name: str) -> str:\n    \"\"\"The text with the skill's own name and its parts replaced, lower-cased.\"\"\"\n    t = text.lower()\n    for tok in name_tokens(name):\n        if len(tok) >= 3:\n            t = re.sub(r\"\\b\" + re.escape(tok) + r\"\\b\", \"x\", t)\n    return t\n```\n\nChecks run in the sandbox:\n\n- **Behaviour preserved:** I captured the original's output (from the read-only copy in `/inputs`) on 66,030 text/name combinations before editing; the refactored `masked` matched on all of them. The cases included empty names, double hyphens, regex metacharacters, mixed case and duplicate parts.\n- **`name_tokens`:** for every test name it returns exactly the unique name plus its parts, with no duplicates, in non-increasing length order. For example, `fowler-refactoring` gives `['fowler-refactoring', 'refactoring', 'fowler']`.\n- **Length filter and case sensitivity:** `masked(\"ab cd ab-cd\", \"ab-cd\")` gives `\"ab cd x\"`, and an upper-case name such as `Fowler-x` still does not match the lower-cased text.\n- **Structure:** the module contains only `import re` and the two functions, and `masked` calls `name_tokens`.\n\nThe sort expression is moved verbatim, so the order of equal-length tokens is still whatever set iteration gives, as in the original."
+}

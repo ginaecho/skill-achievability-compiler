@@ -1,0 +1,17 @@
+`/work/query.sql` is written and run against `/inputs/Chinook.sqlite`: it returns 39 rows across 24 countries for 2021, with the six requested columns in order.
+
+Checks I ran:
+- **Correctness:** the output matches an independent Python recomputation of the same grouping and ranking, row for row.
+- **Tie-breaks:** revenue ties go to the smaller GenreId (e.g. Netherlands: Rock, GenreId 1, ranks ahead of Alternative & Punk, GenreId 4, both at 297 cents).
+- **Changed quantities:** on an in-memory copy with altered quantities, revenue and units follow the new values (Australia/Rock becomes 1683 cents, 17 units).
+- **Empty period:** with all pre-2022 invoices removed from the in-memory copy, the query returns zero rows without error.
+- **Limits:** the file is 1,154 bytes and the query takes roughly 35,000 VM steps, well under the two-million cap.
+- **Input untouched:** the database was opened read-only and its SHA-256 is unchanged.
+
+The query is a single `WITH … SELECT` over Invoice, InvoiceLine, Track and Genre only, ranking with `ROW_NUMBER()` per country.
+
+Interpretation choices you may want to know about:
+- **Unit price source:** revenue uses `InvoiceLine.UnitPrice` (the price on the sold line), not `Track.UnitPrice`.
+- **Tracks without a genre:** the joins to Track and Genre are inner joins, so a line whose track has no GenreId would be left out. There are no such tracks in this database.
+- **Missing billing country:** an invoice with a NULL `BillingCountry` is not filtered out, so it would form its own NULL-country group. Whether any exist here was not checked.
+- **Date filter:** it compares `InvoiceDate` as text (`>= '2021-01-01'` and `< '2022-01-01'`), which relies on the stored `YYYY-MM-DD HH:MM:SS` format.

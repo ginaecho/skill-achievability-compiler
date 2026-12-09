@@ -1,0 +1,31 @@
+`/work/textmask.py` is refactored: the sorting now lives in `name_tokens(name)`, and `masked` calls it with its behaviour unchanged.
+
+The file now contains only the `re` import and the two functions:
+
+```python
+import re
+
+def name_tokens(name: str) -> list[str]:
+    """The unique name and its hyphen-separated parts, longest first."""
+    return sorted({name} | set(name.split("-")), key=len, reverse=True)
+
+def masked(text: str, name: str) -> str:
+    """The text with the skill's own name and its parts replaced, lower-cased."""
+    t = text.lower()
+    for tok in name_tokens(name):
+        if len(tok) >= 3:
+            t = re.sub(r"\b" + re.escape(tok) + r"\b", "x", t)
+    return t
+```
+
+The sorting expression was moved verbatim, and the `len(tok) >= 3` filter stays in `masked`, so `name_tokens` returns short parts too.
+
+Checks run in the sandbox, all passing:
+
+- **Against the original:** the new `masked` matched the untouched copy in `/inputs/textmask.py` on 57,600 name/text pairs, covering hand-picked edge cases (empty name, `-`, double hyphens, repeated parts, regex metacharacters, mixed case) and random strings.
+- **`name_tokens`:** across about 3,000 names it returned exactly the unique name plus its hyphen parts, with no duplicates, in non-increasing length order.
+- **Length filter:** `masked("ab cde ab-cde", "ab-cde")` gives `"ab x x"`, so the two-letter part is left alone.
+- **Case sensitivity:** `masked("Fowler fowler", "Fowler")` gives `"fowler fowler"`, because the capitalised token never matches the lower-cased text, as before.
+- **Structure:** parsing the file confirms its top level is just `import re`, `name_tokens` and `masked`.
+
+Parts of equal length come out in set-iteration order, exactly as in the original, so their relative order is not fixed between runs.

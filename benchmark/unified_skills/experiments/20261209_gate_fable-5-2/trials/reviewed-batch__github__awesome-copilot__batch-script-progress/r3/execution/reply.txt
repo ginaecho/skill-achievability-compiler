@@ -1,0 +1,28 @@
+`/work/batch.py` now adds an integer `sequence` field to every JSON record on stderr, starting at 0 per invocation and incrementing once per record. All eight scenarios match their pre-edit behaviour in the local checks.
+
+The change is confined to the `emit` helper: a counter is initialised next to `status`, appended as the last key of each record, and incremented after the record is built. `sequence` comes after all existing fields, so their order is unchanged.
+
+I captured each scenario's output before the edit and compared it after, with stdout and stderr captured separately:
+
+| Scenario | Exit code (before → after) | Stderr events | `sequence` values |
+|---|---|---|---|
+| `normal` | 0 → 0 | start, progress, summary | 0–2 |
+| `mixed` | 1 → 1 | start, progress, item-failed, progress, summary | 0–4 |
+| `partial-zero` | 0 → 0 | start, item-failed, progress, summary | 0–3 |
+| `empty` | 0 → 0 | start, summary | 0–1 |
+| `unknown` | 0 → 0 | start, progress, summary | 0–2 |
+| `fail-fast` | 1 → 1 | start, item-failed, summary | 0–2 |
+| `cancelled` | 130 → 130 | start, summary | 0–1 |
+| `live` | 0 → 0 | start, progress ×3, summary | 0–4 |
+
+For every scenario:
+- **Stdout:** byte-identical to the pre-edit run.
+- **Stderr:** same number and order of records, with every existing field and value unchanged. `elapsed_ms` was checked for presence only, since it is timing-dependent.
+- **Sequence:** a true integer, contiguous from 0, with exactly one summary record.
+
+Running with no argument still defaults to `normal`, and an unknown scenario name still exits 1 with the same `Unknown fixture scenario` error.
+
+Limits of what was checked:
+- **Live output:** the `live` scenario was run with a newline supplied on stdin up front and its output read after exit. That confirms its records and exit code, not that output is visible while the process is running.
+- **Cancellation:** `cancelled` is the probe's own simulated `KeyboardInterrupt`; no real signal was sent.
+- **Other verifiers:** the skill's cross-language verifier and the PowerShell and Node.js probes were not present and were not run.

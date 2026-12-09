@@ -1,0 +1,21 @@
+`/work/query.sql` is written and run: one read-only SQLite `SELECT` with three CTEs, returning 39 rows across 24 countries for 2021.
+
+Checks I ran against the real database (opened read-only):
+
+- **Schema:** `InvoiceDate` is ISO text (`YYYY-MM-DD HH:MM:SS`), so the half-open filter `>= '2021-01-01' AND < '2022-01-01'` is a correct string comparison.
+- **Correctness:** the output matches an independent Python recomputation row for row, including tie-breaks (e.g. Netherlands and Sweden, tied at 297 cents, rank the smaller `GenreId` first).
+- **Columns:** `country, genre_id, genre, revenue_cents, units, country_rank`, in that order, with explicit casts to the requested types.
+- **Robustness:** on an in-memory copy, changed quantities flow through to revenue and units, and moving all invoices out of the period returns zero rows without error.
+- **Limits:** 1,751 SQL bytes and roughly 34,000 virtual-machine steps, against limits of 32,768 and two million.
+
+How it works:
+
+- **`period_lines`:** filters invoices by date, joins lines and tracks, and computes `CAST(ROUND(UnitPrice * 100) AS INTEGER) * Quantity` per line.
+- **`country_genre`:** sums cents and `Quantity` per country and genre.
+- **`ranked`:** `ROW_NUMBER()` per country, ordered by revenue descending then `GenreId` ascending.
+- **Final select:** keeps ranks 1–2, joins `Genre` for the name, and sorts by country then rank.
+
+Two interpretation choices, neither of which affects the current data:
+
+- **Tracks without a genre:** the joins are inner, so a track with a null `GenreId` would be excluded rather than forming a null-genre group. No such tracks exist today.
+- **Non-positive quantities:** lines are not filtered on `Quantity > 0`, so a zero or negative quantity would still count toward its group. No such lines exist today.

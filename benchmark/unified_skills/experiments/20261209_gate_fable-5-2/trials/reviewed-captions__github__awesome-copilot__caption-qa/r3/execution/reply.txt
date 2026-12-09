@@ -1,0 +1,27 @@
+`/work/check_captions.py` is written (3,611 bytes, standard library only) and run against the real `/inputs/captions.srt`: it reports 2 of 3 cues passing and exits 1.
+
+The one failure is cue 2 (ordinal; SRT identifier 4, 00:00:31,500 → 00:00:34,100). It ends at exactly the moment the next cue starts, so the gap is 0 frames against the two-frame minimum, and it gets the `gap` issue. That exit code is the checker correctly reporting a caption defect, not a task failure.
+
+Actual output on the public input (stderr empty):
+
+```json
+{"standard": "declared-adult-numeric-limits", "fps": 24, "total": 3, "passed": 2, "failed": 1, "cues": [{"cue": 1, "start_ms": 27000, "end_ms": 30730, "characters": 5, "line_lengths": [5], "issues": []}, {"cue": 2, "start_ms": 31500, "end_ms": 34100, "characters": 7, "line_lengths": [7], "issues": ["gap"]}, {"cue": 3, "start_ms": 34100, "end_ms": 36570, "characters": 16, "line_lengths": [16], "issues": []}]}
+```
+
+I also ran it on temporary files of my own (since deleted), and these behaved as specified:
+- **Empty file:** exits 0 with zero counts and an empty `cues` array.
+- **Duration boundary:** 833 ms fails and 834 ms passes; exactly 7,000 ms passes and 7,001 ms fails.
+- **Gap boundary:** an 83 ms gap fails and an 84 ms gap passes, with no tolerance.
+- **Reading speed:** exactly 20 characters per second passes and 21 fails.
+- **Zero duration:** fails `duration` with no division.
+- **Overlap:** reported as `overlap` on the earlier cue, not as `gap`.
+- **Text handling:** BOM, CRLF, `<i>` and `{\an8}` tags, tag-only lines, preserved leading spaces, non-ASCII characters, non-consecutive identifiers, 43-character lines and three-line cues all count correctly.
+
+The input file is unchanged (hash checked before and after), and `/work` contains only the checker.
+
+Three behaviours the task did not pin down, so you know what I chose:
+- **Whitespace-only lines inside a cue:** a line holding only spaces or tabs ends the cue, as in the skill's reference script, so any text after it is ignored. A tag-only line is simply dropped and the cue continues.
+- **Usage or read errors:** a wrong argument count, an unreadable file or invalid UTF-8 exits 2 with a message on stderr and no JSON.
+- **Blocks without a valid `HH:MM:SS,mmm` timing line:** these are skipped silently rather than reported.
+
+The checker covers numeric limits only; it does not retime anything or certify style, accessibility, audio sync or broadcaster acceptance.

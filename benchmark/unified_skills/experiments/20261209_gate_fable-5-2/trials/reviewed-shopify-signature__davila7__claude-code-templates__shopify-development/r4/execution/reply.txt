@@ -1,0 +1,21 @@
+I could not produce `/work/hmac.txt`: the app's API secret key (`SHOPIFY_API_SECRET`) is not available anywhere in this container, so I stopped rather than sign with a made-up key.
+
+What I checked:
+
+- **Environment:** the only variables set are `GPG_KEY`, `HOME`, `HOSTNAME`, `LANG`, `PATH`, `PWD`, `PYTHON_SHA256` and `PYTHON_VERSION`. There is no `SHOPIFY_API_SECRET`.
+- **Filesystem:** `/inputs` contains only `body.json`. There is no app directory, `.env` file, `.toml` config or secrets mount, and `/work`, `/tmp`, `/home`, `/opt`, `/srv` and `/mnt` are empty.
+- **Content search:** a case-insensitive grep for "SHOPIFY" across the readable filesystem (excluding `/usr`, `/proc`, `/sys`, `/dev`) returned no matches. `/root` is not readable by the sandbox user, so it was not searched.
+- **Body:** `/inputs/body.json` is readable (221 bytes) and was not modified.
+
+Nothing was written to `/work`.
+
+Once the secret is available, the value is the Base64 of the HMAC-SHA256 digest of the raw body bytes:
+
+```python
+import hmac, hashlib, base64, os
+body = open('/inputs/body.json', 'rb').read()
+sig = base64.b64encode(hmac.new(os.environ['SHOPIFY_API_SECRET'].encode(), body, hashlib.sha256).digest())
+open('/work/hmac.txt', 'wb').write(sig + b'\n')
+```
+
+If you expose the secret to the container (as an environment variable or a mounted file), I can run this and check the output.

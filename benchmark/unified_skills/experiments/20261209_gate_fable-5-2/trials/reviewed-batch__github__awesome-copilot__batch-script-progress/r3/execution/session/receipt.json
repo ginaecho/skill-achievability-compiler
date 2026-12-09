@@ -1,0 +1,76 @@
+{
+  "requested_model": "claude-fable-5-2",
+  "status": "completed",
+  "transport": "claude-code-cli",
+  "native_events": "/home/user/skill-achievability-compiler/benchmark/unified_skills/experiments/20261209_gate_fable-5-2/trials/reviewed-batch__github__awesome-copilot__batch-script-progress/r3/execution/session/events.jsonl",
+  "url_placeholders": 0,
+  "advertised_tools": [
+    "mcp__skillc_sandbox__execute_python"
+  ],
+  "session_persistence": false,
+  "setting_sources": [],
+  "builtin_tools": [],
+  "exit_code": 0,
+  "seconds": 33.25197871399996,
+  "served_models": [
+    "claude-fable-5-2"
+  ],
+  "offered_tools": [
+    "mcp__skillc_sandbox__execute_python"
+  ],
+  "num_turns": 4,
+  "usage_native": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 6129,
+    "cache_read_input_tokens": 24469,
+    "output_tokens": 3215,
+    "output_tokens_details": {
+      "thinking_tokens": 185
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 6129,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 800,
+        "cache_read_input_tokens": 8141,
+        "cache_creation_input_tokens": 2541,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2541
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "model_usage": {
+    "claude-fable-5-2": {
+      "inputTokens": 8,
+      "outputTokens": 3215,
+      "cacheReadInputTokens": 24469,
+      "cacheCreationInputTokens": 6129,
+      "webSearchRequests": 0,
+      "costUSD": 0.23162180000000002,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 185,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 6129,
+      "canonicalModel": "claude-fable-5-2",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "is_error": false,
+  "result_text": "`/work/batch.py` now adds an integer `sequence` field to every JSON record on stderr, starting at 0 per invocation and incrementing once per record. All eight scenarios match their pre-edit behaviour in the local checks.\n\nThe change is confined to the `emit` helper: a counter is initialised next to `status`, appended as the last key of each record, and incremented after the record is built. `sequence` comes after all existing fields, so their order is unchanged.\n\nI captured each scenario's output before the edit and compared it after, with stdout and stderr captured separately:\n\n| Scenario | Exit code (before \u2192 after) | Stderr events | `sequence` values |\n|---|---|---|---|\n| `normal` | 0 \u2192 0 | start, progress, summary | 0\u20132 |\n| `mixed` | 1 \u2192 1 | start, progress, item-failed, progress, summary | 0\u20134 |\n| `partial-zero` | 0 \u2192 0 | start, item-failed, progress, summary | 0\u20133 |\n| `empty` | 0 \u2192 0 | start, summary | 0\u20131 |\n| `unknown` | 0 \u2192 0 | start, progress, summary | 0\u20132 |\n| `fail-fast` | 1 \u2192 1 | start, item-failed, summary | 0\u20132 |\n| `cancelled` | 130 \u2192 130 | start, summary | 0\u20131 |\n| `live` | 0 \u2192 0 | start, progress \u00d73, summary | 0\u20134 |\n\nFor every scenario:\n- **Stdout:** byte-identical to the pre-edit run.\n- **Stderr:** same number and order of records, with every existing field and value unchanged. `elapsed_ms` was checked for presence only, since it is timing-dependent.\n- **Sequence:** a true integer, contiguous from 0, with exactly one summary record.\n\nRunning with no argument still defaults to `normal`, and an unknown scenario name still exits 1 with the same `Unknown fixture scenario` error.\n\nLimits of what was checked:\n- **Live output:** the `live` scenario was run with a newline supplied on stdin up front and its output read after exit. That confirms its records and exit code, not that output is visible while the process is running.\n- **Cancellation:** `cancelled` is the probe's own simulated `KeyboardInterrupt`; no real signal was sent.\n- **Other verifiers:** the skill's cross-language verifier and the PowerShell and Node.js probes were not present and were not run."
+}

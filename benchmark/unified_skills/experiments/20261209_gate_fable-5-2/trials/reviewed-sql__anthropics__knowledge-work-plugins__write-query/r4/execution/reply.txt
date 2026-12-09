@@ -1,0 +1,16 @@
+`/work/query.sql` is written and runs against `/inputs/Chinook.sqlite`: one read-only `WITH … SELECT` that returns 39 rows across 24 countries for the 2021 period.
+
+What I ran to check it:
+
+- **Correctness:** the output matches an independent Python recomputation of the same grouping, rounding and ranking, row for row.
+- **Columns:** `country, genre_id, genre, revenue_cents, units, country_rank`, in that order, sorted by country then rank.
+- **Ties:** broken by smaller `GenreId`, e.g. Netherlands (Rock 297, Alternative & Punk 297) and Sweden (Rock 297, Metal 297).
+- **Changed quantities:** on an in-memory copy with quantities tripled on half the lines, the totals changed accordingly, so nothing is hard-coded.
+- **Empty period:** with all pre-2022 invoices deleted from the in-memory copy, the query returns zero rows without error.
+- **Limits:** about 35,000 virtual-machine steps (limit 2,000,000) and 1,864 SQL bytes (limit 32,768); only `Invoice`, `InvoiceLine`, `Track` and `Genre` are used.
+- **Input untouched:** the database's SHA-256 is identical before and after.
+
+Two behaviours you might not assume:
+
+- **Date filter:** `InvoiceDate` is stored as ISO text (`2021-01-01 00:00:00`), so the half-open range is a plain string comparison.
+- **Inner join to `Genre`:** a sold track with a NULL `GenreId` would be dropped. No track in this database has one, so it does not affect the current result.

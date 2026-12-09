@@ -1,0 +1,39 @@
+`/work/batch.py` is edited: every JSON record on stderr now carries an integer `sequence` field, starting at 0 per invocation and incrementing once per emitted record across `start`, `progress`, `item-failed` and `summary`.
+
+The change is confined to the `emit` helper (a per-invocation counter, appended as the last key of each record):
+
+```python
+    sequence = 0
+
+    def emit(event, **fields):
+        nonlocal sequence
+        record = {"event": event, "total": total, **stats, "elapsed_ms": round((time.monotonic() - started) * 1000), **fields, "sequence": sequence}
+        sequence += 1
+        print(json.dumps(record), file=sys.stderr, flush=True)
+```
+
+**Checks run:** I compared the edited file against a copy of the original for all eight scenarios plus the no-argument default.
+
+| Scenario | Exit code | stderr events | `sequence` values |
+|---|---|---|---|
+| `normal` | 0 | start, progress, summary | 0–2 |
+| `mixed` | 1 | start, progress, item-failed, progress, summary | 0–4 |
+| `partial-zero` | 0 | start, item-failed, progress, summary | 0–3 |
+| `empty` | 0 | start, summary | 0–1 |
+| `unknown` | 0 | start, progress, summary | 0–2 |
+| `fail-fast` | 1 | start, item-failed, summary | 0–2 |
+| `cancelled` | 130 | start, summary | 0–1 |
+| `live` (newline fed on stdin) | 0 | start, progress ×3, summary | 0–4 |
+| no argument (defaults to `normal`) | 0 | start, progress, summary | 0–2 |
+
+For every row:
+- **Exit code and stdout:** the exit code matches the original and stdout is byte-identical.
+- **stderr records:** the record count is the same, and every existing field keeps its name, order and value, with `sequence` appended. `elapsed_ms` is the one value not compared, because it is timing-dependent.
+- **Summary:** there is exactly one, and it is the last record.
+
+An unknown scenario name and `live` with empty stdin both still exit 1 with the same errors as before.
+
+**Not covered:**
+- **Live output:** the `live` scenario was run with the newline supplied up front and its output read after exit, so this is not a test of output visibility while the process is running.
+- **Cancellation:** `cancelled` is the probe's own simulated `KeyboardInterrupt`; no real signal was sent.
+- **Other files:** only `batch.py` exists in `/work`; the skill's cross-language verifier and the PowerShell and Node probes were not present and were not run.

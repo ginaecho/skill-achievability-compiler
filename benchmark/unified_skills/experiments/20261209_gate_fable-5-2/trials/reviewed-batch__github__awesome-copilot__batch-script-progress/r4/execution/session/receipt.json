@@ -1,0 +1,76 @@
+{
+  "requested_model": "claude-fable-5-2",
+  "status": "completed",
+  "transport": "claude-code-cli",
+  "native_events": "/home/user/skill-achievability-compiler/benchmark/unified_skills/experiments/20261209_gate_fable-5-2/trials/reviewed-batch__github__awesome-copilot__batch-script-progress/r4/execution/session/events.jsonl",
+  "url_placeholders": 0,
+  "advertised_tools": [
+    "mcp__skillc_sandbox__execute_python"
+  ],
+  "session_persistence": false,
+  "setting_sources": [],
+  "builtin_tools": [],
+  "exit_code": 0,
+  "seconds": 23.810747175000188,
+  "served_models": [
+    "claude-fable-5-2"
+  ],
+  "offered_tools": [
+    "mcp__skillc_sandbox__execute_python"
+  ],
+  "num_turns": 3,
+  "usage_native": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 4347,
+    "cache_read_input_tokens": 16328,
+    "output_tokens": 2291,
+    "output_tokens_details": {
+      "thinking_tokens": 89
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 4347,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 898,
+        "cache_read_input_tokens": 6555,
+        "cache_creation_input_tokens": 2345,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2345
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "model_usage": {
+    "claude-fable-5-2": {
+      "inputTokens": 6,
+      "outputTokens": 2291,
+      "cacheReadInputTokens": 16328,
+      "cacheCreationInputTokens": 4347,
+      "webSearchRequests": 0,
+      "costUSD": 0.1645056,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 89,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 4347,
+      "canonicalModel": "claude-fable-5-2",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "is_error": false,
+  "result_text": "`/work/batch.py` is edited: every JSON record on stderr now carries an integer `sequence` field, starting at 0 per invocation and incrementing once per emitted record across `start`, `progress`, `item-failed` and `summary`.\n\nThe change is confined to the `emit` helper (a per-invocation counter, appended as the last key of each record):\n\n```python\n    sequence = 0\n\n    def emit(event, **fields):\n        nonlocal sequence\n        record = {\"event\": event, \"total\": total, **stats, \"elapsed_ms\": round((time.monotonic() - started) * 1000), **fields, \"sequence\": sequence}\n        sequence += 1\n        print(json.dumps(record), file=sys.stderr, flush=True)\n```\n\n**Checks run:** I compared the edited file against a copy of the original for all eight scenarios plus the no-argument default.\n\n| Scenario | Exit code | stderr events | `sequence` values |\n|---|---|---|---|\n| `normal` | 0 | start, progress, summary | 0\u20132 |\n| `mixed` | 1 | start, progress, item-failed, progress, summary | 0\u20134 |\n| `partial-zero` | 0 | start, item-failed, progress, summary | 0\u20133 |\n| `empty` | 0 | start, summary | 0\u20131 |\n| `unknown` | 0 | start, progress, summary | 0\u20132 |\n| `fail-fast` | 1 | start, item-failed, summary | 0\u20132 |\n| `cancelled` | 130 | start, summary | 0\u20131 |\n| `live` (newline fed on stdin) | 0 | start, progress \u00d73, summary | 0\u20134 |\n| no argument (defaults to `normal`) | 0 | start, progress, summary | 0\u20132 |\n\nFor every row:\n- **Exit code and stdout:** the exit code matches the original and stdout is byte-identical.\n- **stderr records:** the record count is the same, and every existing field keeps its name, order and value, with `sequence` appended. `elapsed_ms` is the one value not compared, because it is timing-dependent.\n- **Summary:** there is exactly one, and it is the last record.\n\nAn unknown scenario name and `live` with empty stdin both still exit 1 with the same errors as before.\n\n**Not covered:**\n- **Live output:** the `live` scenario was run with the newline supplied up front and its output read after exit, so this is not a test of output visibility while the process is running.\n- **Cancellation:** `cancelled` is the probe's own simulated `KeyboardInterrupt`; no real signal was sent.\n- **Other files:** only `batch.py` exists in `/work`; the skill's cross-language verifier and the PowerShell and Node probes were not present and were not run."
+}
