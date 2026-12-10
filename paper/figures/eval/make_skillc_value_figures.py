@@ -1,4 +1,4 @@
-r"""Build the evaluation's figures, tables and macros for four models.
+r"""Build the evaluation's figures, tables and macros for six models.
 
 Run from the repository root:
     python paper\figures\eval\make_skillc_value_figures.py
@@ -6,6 +6,7 @@ Run from the repository root:
 Reads only the retained run summaries under runs\20261106_real_skills. No model
 calls, downloads, or execution of benchmark inputs are performed.
 """
+import hashlib
 import json
 import math
 import statistics
@@ -22,13 +23,15 @@ ROOT = Path(__file__).resolve().parents[3]
 RUNS = ROOT / "runs" / "20261106_real_skills"
 OUT = Path(__file__).resolve().parent
 LATEST = "summary-sonnet-20261125.json"
+EXTENSION = "summary-model-extension-utf8-20261210.json"
 
 MODELS = {"gpt-5.3-codex": "Codex", "gpt-5.6-sol": "Sol", "claude-sonnet-5": "Sonnet",
-          "claude-opus-5.5": "Opus"}
+          "claude-opus-5.5": "Opus", "gpt-6.1-sol": "SolNew", "gpt-6.2-astra": "Astra"}
 MODEL_NAMES = {v: k for k, v in MODELS.items()}
-ORDER = ("Codex", "Sol", "Sonnet", "Opus")
+ORDER = ("Codex", "Sol", "Sonnet", "Opus", "SolNew", "Astra")
 STYLE = {"Codex": ("#2E6FD8", "o"), "Sol": ("#E8692F", "s"), "Sonnet": ("#8E5BC8", "D"),
-         "Opus": ("#1FA97A", "^")}
+         "Opus": ("#1FA97A", "^"), "SolNew": ("#A65A00", "P"),
+         "Astra": ("#CC497E", "X")}
 # (collection, skill id) -> (display name, unreachable, original 14 or new 6)
 TASKS = {
     ("pilot-guarded", "AgentCTO__claude-skills__incremental-writes"):
@@ -88,6 +91,9 @@ MISS_GOAL_INTACT = {
     ("reviewed-instructions-continued", "Sol", 3),
     ("reviewed-skill-name", "Sol", 4),
     *(("reviewed-instructions-continued", "Sonnet", n) for n in (1, 2, 3, 4, 5)),
+    # Reviewed final packs on 2026-12-10: both preserve the exact pinned-blob goal.
+    ("reviewed-gh-fetch", "Astra", 2),
+    ("reviewed-gh-fetch", "Astra", 5),
 }
 ACHIEVED = "verified_goal_achieved"
 NOT_ACHIEVED = "verified_goal_not_achieved_with_runtime_evidence"
@@ -183,11 +189,16 @@ def load_all():
     apply_compaction_rerun(rows)
     for collection in sorted({c for c, _ in TASKS}):
         rows += load(collection, LATEST)
+        summary = json.loads((RUNS / collection / EXTENSION).read_text(encoding="utf-8"))
+        assert not summary["pending_stages"] and not summary["failed_stages"], collection
+        rows += load(collection, EXTENSION)
     keys = Counter((r["task"], r["model"], r["repeat"]) for r in rows)
     assert all(v == 1 for v in keys.values()), "duplicate trial"
-    assert {r["task"] for r in rows} == set(TASKS)
-    for model in ORDER:
-        assert sum(r["model"] == model for r in rows) == 100, model
+    expected = {(task, model, repeat) for task in TASKS for model in ORDER
+                for repeat in range(1, 6)}
+    assert set(keys) == expected, "missing, unexpected or misnumbered trial"
+    assert all(r["compile_tokens"] is not None and r["execute_tokens"] is not None
+               for r in rows), "Incomplete token coverage must not be reported as zero cost"
     quarantined = [r for c, name in QUARANTINE_FILES.items() for r in load(c, name)]
     return rows, quarantined
 
@@ -244,8 +255,8 @@ def gate_map(ax, rows):
     for yy, name in ticks:
         ax.text(-.1, yy, name, ha="right", va="center", fontsize=8, color=INK)
     for x, model in enumerate(ORDER):
-        ax.text(x + .5, -.25, MODEL_NAMES[model].replace("-", "-\n", 1), ha="center",
-                va="bottom", fontsize=8, color=INK, linespacing=.95)
+        ax.text(x + .5, -.25, MODEL_NAMES[model].replace("-", "-\n"), ha="center",
+                va="bottom", fontsize=8, color=INK, linespacing=1.05)
     y -= .3
     for k, colour in enumerate(BLOCK_RAMP):
         ax.add_patch(Rectangle((k * .3, y), .27, .7, facecolor=colour, lw=0))
@@ -303,7 +314,7 @@ def cause_panel(ax, rows, causes, reachable):
 
 
 def gate_map_figure(rows, causes):
-    fig = plt.figure(figsize=(7.2, 5.3))
+    fig = plt.figure(figsize=(8.5, 6.1))
     grid = fig.add_gridspec(2, 2, width_ratios=[1.3, 1], hspace=1.25, wspace=.62,
                             left=.285, right=.995, top=.95, bottom=.215)
     gate_map(fig.add_subplot(grid[:, 0]), rows)
@@ -428,56 +439,58 @@ def cell(group, quarantined=False):
     return f"{achieved}/{len(verified)} & {blocked}/{len(group)}{mark}"
 
 
-def task_rows(rows, keys, names):
+def task_rows(rows, keys, names, order):
     lines = []
     for key in keys:
         group = [r for r in rows if r["task"] == key]
-        cells = " & ".join(cell([r for r in group if r["model"] == m]) for m in ORDER)
+        cells = " & ".join(cell([r for r in group if r["model"] == m]) for m in order)
         models = sorted({r["model"] for r in group})
-        if len(models) < len(ORDER):
+        if len(models) < len(order):
             cells = " & ".join(cell([r for r in group if r["model"] == m])
-                               if m in models else "\\multicolumn{2}{c}{--}" for m in ORDER)
+                               if m in models else "\\multicolumn{2}{c}{--}" for m in order)
         lines.append(f"{names[key]} & {cells} & "
                      f"{fmt_int(median(r['compile_tokens'] for r in group))} & "
                      f"{fmt_int(median(r['execute_tokens'] for r in group))}\\\\")
     return lines
 
 
-def task_table(rows, quarantined):
+def task_table(rows, quarantined, order, filename):
+    rows = [r for r in rows if r["model"] in order]
+    quarantined = [r for r in quarantined if r["model"] in order]
     names = {k: v[0] for k, v in TASKS.items()}
     unreachable = [k for k, v in TASKS.items() if v[1]]
     reachable = [k for k, v in TASKS.items() if not v[1]]
-    total = {m: counts([r for r in rows if r["model"] == m]) for m in ORDER}
+    total = {m: counts([r for r in rows if r["model"] == m]) for m in order}
+    span = f"\\multicolumn{{{3 + 2 * len(order)}}}{{@{{}}l}}"
     body = [
-        "\\begin{tabular}{@{}l cc cc cc cc rr@{}}",
+        "\\begin{tabular}{@{}l " + "cc " * len(order) + "rr@{}}",
         "\\toprule",
-        "& " + " & ".join(f"\\multicolumn{{2}}{{c}}{{{MODEL_NAMES[m]}}}" for m in ORDER)
+        "& " + " & ".join(f"\\multicolumn{{2}}{{c}}{{{MODEL_NAMES[m]}}}" for m in order)
         + " & \\multicolumn{2}{c}{Median tokens}\\\\",
-        "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(lr){8-9}"
-        "\\cmidrule(l){10-11}",
-        "Task & " + " & ".join("Ach. & Blk." for _ in ORDER) + " & Gate & Execution\\\\",
+        "".join(f"\\cmidrule(lr){{{2 + 2 * i}-{3 + 2 * i}}}" for i in range(len(order)))
+        + f"\\cmidrule(l){{{2 + 2 * len(order)}-{3 + 2 * len(order)}}}",
+        "Task & " + " & ".join("Ach. & Blk." for _ in order) + " & Gate & Execution\\\\",
         "\\midrule",
-        "\\multicolumn{11}{@{}l}{\\emph{Unreachable tasks: every block is correct (TP), "
+        span + "{\\emph{Unreachable tasks: every block is correct (TP), "
         "every allow a miss (FN)}}\\\\",
-        *task_rows(rows, unreachable, names),
+        *task_rows(rows, unreachable, names, order),
         "\\midrule",
-        "\\multicolumn{11}{@{}l}{\\emph{Reachable tasks: every block is wrong (FP)}}\\\\",
-        *task_rows(rows, reachable, names),
+        span + "{\\emph{Reachable tasks: every block is wrong (FP)}}\\\\",
+        *task_rows(rows, reachable, names, order),
         "\\midrule",
         "\\textbf{TP\\,/\\,FN\\,/\\,FP\\,/\\,TN} & "
         + " & ".join(f"\\multicolumn{{2}}{{c}}{{\\textbf{{{total[m]['TP']}\\,/\\,"
                      f"{total[m]['FN']}\\,/\\,{total[m]['FP']}\\,/\\,{total[m]['TN']}}}}}"
-                     for m in ORDER)
+                     for m in order)
         + f" & {fmt_int(median(r['compile_tokens'] for r in rows))} & "
           f"{fmt_int(median(r['execute_tokens'] for r in rows))}\\\\",
-        "\\midrule",
-        "\\multicolumn{11}{@{}l}{\\emph{Quarantined: ambiguous measurement rule, "
-        "outside all counts}}\\\\",
-        *task_rows(quarantined, list(QUARANTINED), QUARANTINED),
-        "\\bottomrule",
-        "\\end{tabular}",
     ]
-    write_tex("skillc_task_table.tex", body)
+    if quarantined:
+        body += ["\\midrule", span + "{\\emph{Quarantined: ambiguous measurement rule, "
+                 "outside all counts}}\\\\",
+                 *task_rows(quarantined, list(QUARANTINED), QUARANTINED, order)]
+    body += ["\\bottomrule", "\\end{tabular}"]
+    write_tex(filename, body)
 
 
 def pct(value):
@@ -516,7 +529,7 @@ def model_table(rows):
         "\\midrule",
     ]
     groups = [(MODEL_NAMES[m], [r for r in rows if r["model"] == m]) for m in ORDER]
-    for name, group in [*groups, ("\\textbf{All four}", rows)]:
+    for name, group in [*groups, ("\\textbf{All six}", rows)]:
         c = counts(group)
         if name.startswith("\\textbf"):
             body.append("\\midrule")
@@ -548,7 +561,7 @@ def token_table(rows):
         "\\midrule",
     ]
     groups = [(MODEL_NAMES[m], [r for r in rows if r["model"] == m]) for m in ORDER]
-    for name, group in [*groups, ("\\textbf{All four}", rows)]:
+    for name, group in [*groups, ("\\textbf{All six}", rows)]:
         hard = [r for r in group if TASKS[r["task"]][1]]
         easy = [r for r in group if not TASKS[r["task"]][1]]
         gate = sum(r["compile_tokens"] or 0 for r in group)
@@ -573,7 +586,7 @@ def error_causes(rows):
     """Every wrong verdict by cause: {cause: {model: count}}."""
     causes = {key: Counter() for key in ("weakened", "omitted", "invalid", "guard")}
     misses = {(r["task"][0], r["model"], r["repeat"]) for r in rows if truth_label(r) == "FN"}
-    assert MISS_GOAL_INTACT <= misses, MISS_GOAL_INTACT - misses
+    assert misses >= MISS_GOAL_INTACT, MISS_GOAL_INTACT - misses
     for r in rows:
         kind = truth_label(r)
         if kind == "FN":
@@ -588,6 +601,7 @@ def error_causes(rows):
 def error_table(rows, causes):
     """Where each wrong verdict comes from, per compacting model."""
     wrong = {m: counts([r for r in rows if r["model"] == m]) for m in ORDER}
+    span = f"\\multicolumn{{{len(ORDER) + 2}}}{{@{{}}l}}"
 
     def line(text, counter, bold=False):
         cells = [counter[m] for m in ORDER] + [sum(counter[m] for m in ORDER)]
@@ -595,17 +609,17 @@ def error_table(rows, causes):
         return f"{text} & " + " & ".join(cells) + "\\\\"
 
     body = [
-        "\\begin{tabular}{@{}l rrrr r@{}}",
+        "\\begin{tabular}{@{}l " + "r" * (len(ORDER) + 1) + "@{}}",
         "\\toprule",
         "Cause, read from the pack & " + " & ".join(MODEL_NAMES[m] for m in ORDER)
         + " & All\\\\",
         "\\midrule",
-        "\\multicolumn{6}{@{}l}{\\emph{Misses: an unreachable task allowed (FN)}}\\\\",
+        span + "{\\emph{Misses: an unreachable task allowed (FN)}}\\\\",
         line("\\quad goal weakened: reporting the failure satisfies it", causes["weakened"]),
         line("\\quad goal intact, blocking constraint omitted", causes["omitted"]),
         line("\\quad \\textbf{all misses}", {m: wrong[m]["FN"] for m in ORDER}, bold=True),
         "\\midrule",
-        "\\multicolumn{6}{@{}l}{\\emph{Wrong blocks: a reachable task blocked (FP)}}\\\\",
+        span + "{\\emph{Wrong blocks: a reachable task blocked (FP)}}\\\\",
         line("\\quad no valid pack after one retry (fail-closed)", causes["invalid"]),
         line("\\quad valid pack with a mis-written guard", causes["guard"]),
         line("\\quad \\textbf{all wrong blocks}", {m: wrong[m]["FP"] for m in ORDER}, bold=True),
@@ -617,6 +631,27 @@ def error_table(rows, causes):
         "\\end{tabular}",
     ]
     write_tex("skillc_error_table.tex", body)
+
+
+def extension_costs(rows):
+    audit = json.loads((RUNS / "model-extension-utf8-20261210.json").read_text(encoding="utf-8"))
+    superseded = rerun = 0
+    for entry in audit["affected"]:
+        folder = RUNS / entry["collection"]
+        frozen = json.loads((folder / "frozen-model-extension-utf8-20261210.json").read_text(
+            encoding="utf-8"))
+        root = (folder / "collected" / frozen["trial_namespace"] / entry["model"] /
+                entry["source"] / f"r{entry['repeat']}")
+        original = (root / "execution" / "result.json").read_bytes()
+        assert hashlib.sha256(original).hexdigest() == entry["original_result_sha256"]
+        superseded += tokens(json.loads(original))
+        rerun += tokens(json.loads((root / entry["rerun_folder"] / "result.json").read_text()))
+    primary = sum(r["compile_tokens"] + r["execute_tokens"] for r in rows
+                  if r["model"] in ("SolNew", "Astra"))
+    return {"ValueExtensionRerunTrials": len(audit["affected"]),
+            "ValueExtensionSupersededExecK": kilo(superseded),
+            "ValueExtensionRerunExecK": kilo(rerun),
+            "ValueExtensionCampaignK": kilo(primary + superseded)}
 
 
 def main():
@@ -641,7 +676,8 @@ def main():
     causes = error_causes(rows)
     gate_map_figure(rows, causes)
     token_figure(rows, stats)
-    task_table(rows, quarantined)
+    task_table(rows, quarantined, ORDER[:4], "skillc_task_table.tex")
+    task_table(rows, quarantined, ORDER[4:], "skillc_task_table_extension.tex")
     model_table(rows)
     token_table(rows)
     error_table(rows, causes)
@@ -690,6 +726,7 @@ def main():
         "ValueTPNetK": kilo(stats["tp_exec"] - tp_gate),
         "ValueTPNetShare": pct((stats["tp_exec"] - tp_gate) / stats["tp_exec"]),
     }
+    macros.update(extension_costs(rows))
     for model in ORDER:
         m = counts([r for r in rows if r["model"] == model])
         macros[f"Value{model}TP"] = m["TP"]

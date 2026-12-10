@@ -234,7 +234,7 @@ class ToolServer:
 def serve(config_path: Path) -> None:
     server = ToolServer(json.loads(config_path.read_text(encoding="utf-8")),
                         Path(os.environ["SKILLC_REPLACEMENTS_FILE"]))
-    for line in sys.stdin:
+    for line in sys.stdin.buffer:
         request = json.loads(line)
         if "id" not in request:
             continue

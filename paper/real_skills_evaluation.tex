@@ -38,8 +38,9 @@ new ones. The new tasks were chosen to add unreachable cases, each with a
 different barrier in the declared environment
 (Appendix~\ref{app:evaldetails}). In total 6 tasks are
 unreachable and 14 are reachable. Unmeasured skills count neither as failed nor
-as zero cost. Each task runs with four hosted models, \id{gpt-5.3-codex},
-\id{gpt-5.6-sol}, \id{claude-sonnet-5} and \id{claude-opus-5.5}, five repeats
+as zero cost. Each task runs with six hosted models, \id{gpt-5.3-codex},
+\id{gpt-5.6-sol}, \id{claude-sonnet-5}, \id{claude-opus-5.5},
+\id{gpt-6.1-sol} and \id{gpt-6.2-astra}, five repeats
 each: 20 tasks $\times$ 5 repeats $=$ 100 trials per model, \ValueTrials{} in
 total. All
 inference uses a Copilot subscription through the same guarded transport. Two
@@ -101,24 +102,25 @@ and \ValueFP{} of the \ValueReachableTrials{} on reachable ones
 (\ValueFPRate{}, interval \ValueFPRateCI{}). Precision is \ValuePrecision{},
 specificity \ValueSpecificity{} and accuracy \ValueAccuracy{}.
 Figure~\ref{fig:gatemap} shows
-that recall is a property of the compacting model, not of the checker: the
-unreachable rows fill in from left to right as the model changes, while the
-reachable rows stay empty for three of the four models. With
+that recall depends on the compacting model, not on changes to the checker:
+the unreachable rows differ by model, while the
+reachable rows stay empty for five of the six models. With
 \id{gpt-5.3-codex} the gate blocks \ValueCodexTP{} of \ValueCodexFailed{}
 failed executions (\ValueCodexRecall{}); with \id{gpt-5.6-sol},
 \ValueSolTP{} of \ValueSolFailed{} (\ValueSolRecall{}); with
 \id{claude-sonnet-5}, \ValueSonnetTP{} (\ValueSonnetRecall{}); with
-\id{claude-opus-5.5}, all \ValueOpusTP{} (\ValueOpusRecall{}). Codex, Sol
-and Opus never block a reachable task; all \ValueFP{} wrong blocks are
-Sonnet's.
+\id{claude-opus-5.5}, all \ValueOpusTP{} (\ValueOpusRecall{}); with
+\id{gpt-6.1-sol}, \ValueSolNewTP{} (\ValueSolNewRecall{}); and with
+\id{gpt-6.2-astra}, \ValueAstraTP{} (\ValueAstraRecall{}).
+Only Sonnet blocks reachable tasks: all \ValueFP{} wrong blocks are its own.
 
 \answer{RQ1}{The gate blocks \ValueTP{} of \ValueFailed{} trials on
 unreachable tasks (\ValueRecall{}). The compacting model sets the rate:
-\ValueCodexRecall{}, \ValueSolRecall{}, \ValueSonnetRecall{} and
-\ValueOpusRecall{}.}
+\ValueCodexRecall{}, \ValueSolRecall{}, \ValueSonnetRecall{},
+\ValueOpusRecall{}, \ValueSolNewRecall{} and \ValueAstraRecall{}, in model-list order.}
 
 \answer{RQ2}{The gate blocks \ValueFP{} of \ValueReachableTrials{} trials on
-reachable tasks (\ValueFPRate{}), all with one model. The other three models
+reachable tasks (\ValueFPRate{}), all with one model. The other five models
 block none of their 70.}
 
 \begin{table}[t]
@@ -143,9 +145,11 @@ removed \emph{or} migration reported as unresolved'', or simply ``write error
 reported''. The weakened goal is reachable, and the checker correctly finds it
 so. In the other \ValueOmitted{}, the goal is intact but the pack omits the
 constraint that blocks it; \ValueSonnetOmitted{} of these are Sonnet's, which
-rarely weakens a goal. The GPT models weaken the goal in
+rarely weakens a goal. The two November GPT models weaken the goal in
 \ValueCodexWeakened{} of \ValueCodexFN{} and \ValueSolWeakened{} of
-\ValueSolFN{} misses. Of the \ValueFP{} wrong blocks, \ValueInvalidPacks{}
+\ValueSolFN{} misses. The added \id{gpt-6.1-sol} arm has no misses;
+both \id{gpt-6.2-astra} misses retain the exact pinned-file goal but omit
+the network barrier. Of the \ValueFP{} wrong blocks, \ValueInvalidPacks{}
 are packs that failed to parse even after the one syntax retry, which we score
 as blocks. In the fifth, Sonnet wrote the guard ``requires \texttt{`true`}''
 in backticks, which the grammar reads as a predicate that nothing sets. With
@@ -188,15 +192,24 @@ which the gate avoids. These are agent tokens, not compaction tokens.
 Compacting these \ValueTP{} trials uses \ValueTPGateK{}k tokens, so the
 correct blocks save a net \ValueTPNetK{}k tokens (\ValueTPNetShare{} of the
 avoided execution). The check itself uses no tokens.
+Across all \ValueTrials{} trials, however, the gate costs \ValueGateK{}k
+tokens against \ValueAvoidedK{}k avoided, an increase of \ValueNetK{}k.
+Savings on correct blocks do not make the gate pay for the whole workload.
 
 Figure~\ref{fig:tokens}b breaks the unreachable tasks down by model. The
-saving follows recall, so it grows with the compacting model. With the two
+saving depends on recall and each model's token costs. With the two
 Claude models blocking avoids \ValueSonnetAvoidedK{}k and
 \ValueOpusAvoidedK{}k execution tokens per trial, more than the gate's
 \ValueSonnetHardGateK{}k and \ValueOpusHardGateK{}k, so the gate pays for
 itself on the unreachable tasks: the net is $\ValueSonnetHardNetK$k per trial
 with \id{claude-sonnet-5} and $\ValueOpusHardNetK$k with
 \id{claude-opus-5.5}.
+Higher recall alone does not ensure savings: \id{gpt-6.1-sol} avoids
+\ValueSolNewAvoidedK{}k tokens per unreachable trial against a
+\ValueSolNewHardGateK{}k gate cost, and \id{gpt-6.2-astra} avoids
+\ValueAstraAvoidedK{}k against \ValueAstraHardGateK{}k. Their nets are
+$\ValueSolNewHardNetK$k and $\ValueAstraHardNetK$k, respectively: neither
+pays for itself on these unreachable-task executions despite high recall.
 
 Figure~\ref{fig:tokens}c shows when the gate pays off over a whole workload.
 Let $p$ be the share of trials whose task is unreachable, $r$ the recall,
@@ -209,7 +222,7 @@ $\ValueBreakEvenPerfect$ times the gate, and a model with recall
 \ValueRecall{} needs $\ValueBreakEvenRatio$ times. The saving therefore grows
 when (i) failed executions are costly, because the failure shows only after
 long work; (ii) unreachable tasks are common; (iii) recall is high, which a
-stronger compacting model gives; or (iv) one pack is reused across many
+more faithful compaction can give; or (iv) one pack is reused across many
 trials, which divides $C$. Two further benefits of a block are not priced
 here: a blocked execution never touches the environment, and the verdict
 names the missing capability.
@@ -217,7 +230,8 @@ names the missing capability.
 \answer{RQ4}{Blocking the \ValueTP{} trials avoids \ValueAvoidedShare{} of
 the tokens spent on unreachable tasks, a net saving of \ValueTPNetShare{}
 after the compaction of these trials. With the two Claude models the gate
-pays for itself on the unreachable tasks. The saving grows with the cost of a
+pays for itself on the unreachable tasks; with the two added GPT models it
+does not. The saving grows with the cost of a
 failed execution, the share of unreachable tasks, recall and pack reuse.}
 
 \FloatBarrier

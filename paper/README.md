@@ -4,6 +4,59 @@
 Goal-Achievability Type Discipline for LLM-Synthesized Agent Skills*,
 with `skillachievability.pdf` built from it.
 
+## Main-result extension (2026-12-10)
+
+The rebuilt PDF has 60 pages. The main text still ends on page 10;
+acknowledgments and references start on page 11. The dated layout notes
+below describe earlier PDFs. The new result pages and tables were visually
+checked after compilation, with no unresolved references or overfull boxes.
+
+The main evaluation now has six exact models on the same 20 tasks, with five
+paired compaction/execution trials per task and model: 600 trials in total.
+Six task designs are unreachable and 14 are reachable, so each model has
+30 unreachable-task trials and 70 reachable-task trials. The added models are:
+
+| Exact model | Unreachable trials blocked | Reachable trials blocked |
+| --- | --- | --- |
+| `gpt-6.1-sol` | 30/30 (100%) | 0/70 |
+| `gpt-6.2-astra` | 28/30 (93.3%) | 0/70 |
+
+These are gate verdicts against task reachability, not claims that an
+achievable verdict guarantees execution success. Astra's two misses retain
+the pinned-file goal but omit the network barrier. Higher recall does not
+guarantee token savings: on the unreachable tasks the two new models spend
+about 1.6k and 2.7k more gate tokens per trial than blocking avoids,
+respectively. The main text reports these negative nets as well as recall.
+
+Evidence is saved beside the November results in each of the 18 collections
+under `runs\20261106_real_skills` (two collections contain two tasks each).
+`frozen-model-extension-20261209.json` and
+`summary-model-extension-20261209.json` retain the original new-model runs;
+the corresponding `model-extension-utf8-20261210` files record the amended
+primary execution results. Sanitized deliverables, verification records,
+tool logs and native token receipts are under each collection's `collected`
+folder, grouped by exact model. Transport audits retain exact-model,
+subscription-only and request-guard evidence without raw account identifiers.
+
+The private cache was reconstructed from hash-matching retained skill and
+public-input bytes. The synthetic application secret and 48 webhook replay
+vectors were generated again and committed before collection. Both original
+immutable container images were verified. The native client is 1.0.123,
+rather than the November clients; comparisons are observational, not a
+controlled client-version or timing study.
+
+A Windows MCP pipe-encoding defect changed tool arguments in 25 original
+executions (18 Sol, seven Astra), including 22 verifier passes and three
+missing webhook deliverables. After explicit authorization, all 25 affected
+executions were repeated once in fresh sessions with a regression-tested
+UTF-8 parser. No compaction was repeated and no gate verdict changed.
+Original attempts remain unchanged. The paper uses corrected attempts in
+primary execution summaries and separately reports both superseded and
+replacement costs; its full collection ledger includes every attempt.
+The driver is `scripts\real_skills_model_extension.py` and the encoding
+amendment is `runs\20261106_real_skills\model-extension-utf8-20261210.json`.
+The historical task notes below preserve their November-only counts.
+
 The source uses the supplied NeurIPS 2026 template (`neurips_2026.sty`) in
 named-author preprint mode. References, formal appendices, pilot evidence,
 and the NeurIPS checklist follow the main text. The formatting archive and
@@ -37,9 +90,9 @@ Appendices A to D keep their letters; the former E, F and G are now J, K and
 L. The main text keeps a short summary and a pointer for each moved part.
 Figures 1 and 3 are set at 84% of the line width and Figure 2 at 90%.
 
-## Current empirical revision (2026-11-23)
+## Historical empirical revision (2026-11-23)
 
-The active evaluation is a selected two-task pilot: two public skill texts,
+At that revision, the active evaluation was a selected two-task pilot: two public skill texts,
 existing public project inputs, two exact subscription models, and five fresh
 paired compaction/execution trials per task/model (20 actual executions).
 The 719 recovered public identifiers are an inventory, **not 719 evaluated

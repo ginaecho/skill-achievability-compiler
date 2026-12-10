@@ -4,12 +4,37 @@ import io
 import json
 import os
 import subprocess
+import sys
 import time
 
 import pytest
 
 from scripts.real_skills_runtime import Sandbox, ToolServer
 from skillc.frontend.urlguard import assert_clean, restore
+
+
+def test_mcp_pipe_preserves_utf8_arguments_under_windows_legacy_encoding(tmp_path):
+    config = tmp_path / "server.json"
+    config.write_text("{}", encoding="utf-8")
+    table = tmp_path / "replacements.json"
+    table.write_text("{}", encoding="utf-8")
+    script = (
+        "import sys\nfrom pathlib import Path\n"
+        "from scripts import real_skills_runtime as rt\n"
+        "class Stub:\n"
+        " def __init__(self,*args): pass\n"
+        " def dispatch(self,method,params): return params\n"
+        "rt.ToolServer=Stub\nrt.serve(Path(sys.argv[1]))\n"
+    )
+    code = "print('s\u00ebcret\U0001f510')"
+    request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"code": code}}
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(config)],
+        input=(json.dumps(request, ensure_ascii=False) + "\n").encode("utf-8"),
+        capture_output=True, check=True, timeout=10,
+        env={**os.environ, "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252:surrogateescape",
+             "SKILLC_REPLACEMENTS_FILE": str(table)})
+    assert json.loads(result.stdout)["result"]["code"] == code
 
 
 def server(tmp_path):
