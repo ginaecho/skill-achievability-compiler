@@ -121,6 +121,14 @@
 \linenumbers % to insert line numbers
 \usepackage[inline]{showlabels}  %to show labels
 \renewcommand{\showlabelsetlabel}[1]{{\showlabelfont{\tiny \textcolor{green}{#1}}}}
+%%% Revision of 2026-12-11: every passage between \gstart and \gend is new or
+%%% changed, and is printed in blue.
+\definecolor{gblue}{RGB}{0,70,200}
+\def \gstart {\begingroup\color{gblue}}
+\def \gend {\endgroup}
+%%% A rule with a double line is read coinductively (its derivations may be
+%%% infinite); a rule with a single line is read inductively.
+\newcommand{\cinferrule}[3][]{{\mprset{fraction={===}}\inferrule[#1]{#2}{#3}}}
 
 
 \title{Can This Agent Even Do That?\\
@@ -1201,17 +1209,38 @@ Better to add an example of session?
 \bmr I never understood the use of skills.
 The processes tell exactly what they do in a fixed order. For me you could use only processes. In particular it is wrong to call $\mathsf p_1[S_{\mathsf p_1}]\ppar\cdots\ppar\mathsf p_n[S_{\mathsf p_n}]$ a session. \emr
 
-\paragraph{The skill of a role.}
-The grammar has no separate form for a skill, because a skill is not a new
-kind of term. We write $S_{\mathsf p}$ for one particular process $P$ of the
-grammar above: the process that the pack declares as the behaviour of the role
-$\mathsf p$. So $S_{\mathsf p}$ is only a \emph{name}. The letter $S$ stands
-for \emph{skill}, and the index $\mathsf p$ is the role. A pack with the roles
-$\mathsf p_1,\dots,\mathsf p_n$ declares one such process for each role, and
-together they form the session
-$\mathsf p_1[S_{\mathsf p_1}]\ppar\cdots\ppar\mathsf p_n[S_{\mathsf p_n}]$.
-We use this name in the top rule \textsc{Ach} (Section~\ref{C.3}), which
-checks the declared skills of all roles against the protocol $G$.
+\gstart
+\paragraph{Skills, processes and agents.}
+An agent is not a process. An agent is an LLM that reads a \emph{skill}, a
+text of guidance, and then acts; it may follow the guidance or not. A process
+is exact: it fixes what is sent, what is received and which tools are used,
+and in which order. For each role $\mathsf p$ the pack contains one process
+$P_{\mathsf p}$, extracted from the skill text of that role. This process is
+the \emph{specification} of the agent: it is what the agent does \emph{if} it
+follows its skill. The roles of the pack with their processes form the session
+$\MM=\mathsf p_1[P_{\mathsf p_1}]\ppar\cdots\ppar\mathsf p_n[P_{\mathsf p_n}]$.
+The calculus therefore uses only processes and sessions; \emph{skill} is the
+informal name for where $\MM$ comes from.
+
+The typing rules of Section~\ref{sec:process-typing} and the rule
+\textsc{Ach} (Section~\ref{C.3}) check this specification. Their guarantees
+are conditional: they hold for the runs in which every agent behaves as its
+process. Whether a real agent does so is not checked statically. It is an
+assumption, and checking it during the run is the task of a runtime monitor
+(Layer~C; see the discussion after Proposition~\ref{prop:inc}).
+\gend
+% Earlier text of this paragraph, replaced on 2026-12-11:
+% \paragraph{The skill of a role.}
+% The grammar has no separate form for a skill, because a skill is not a new
+% kind of term. We write $S_{\mathsf p}$ for one particular process $P$ of the
+% grammar above: the process that the pack declares as the behaviour of the role
+% $\mathsf p$. So $S_{\mathsf p}$ is only a \emph{name}. The letter $S$ stands
+% for \emph{skill}, and the index $\mathsf p$ is the role. A pack with the roles
+% $\mathsf p_1,\dots,\mathsf p_n$ declares one such process for each role, and
+% together they form the session
+% $\mathsf p_1[S_{\mathsf p_1}]\ppar\cdots\ppar\mathsf p_n[S_{\mathsf p_n}]$.
+% We use this name in the top rule \textsc{Ach} (Section~\ref{C.3}), which
+% checks the declared skills of all roles against the protocol $G$.
 % \bmr why do you need skills? they are only used in C.3 and in a code where I think is would be better to use processes \emc
 
 \subsection{Global types}
@@ -1228,7 +1257,13 @@ G \;\coind\; \mathsf{p}{\to}\mathsf{q}:\{\ell_i.\,G_i\}_{i\in I}
   \ \mid\ \End
 \]
 subject to $\mathsf p\neq\mathsf q$ and the same regularity and label
-conditions as processes. This is the \emph{only} type in the discipline:
+conditions as processes. \gstart In $\checkmark\varphi.\,G$ the continuation
+$G$ is not itself a goal marker: two markers in a row would check two formulas
+in the same world state, which is one check of their conjunction, so we write
+$\checkmark(\varphi\wedge\psi).\,G$. Regularity is a condition on $G$ and not
+a consequence of typing: the rules of Section~\ref{sec:process-typing} check a
+session against a \emph{given} regular $G$, which the pack supplies as a finite
+graph; they do not infer $G$.\gend\ This is the \emph{only} type in the discipline:
 Section~\ref{sec:process-typing} types a whole session directly against $G$ ---
 there is no local-type grammar,
 no projection function, and no separate subtyping relation. 
@@ -1367,7 +1402,7 @@ Recall from Section~\ref{sec:capabilities} that a world is a pair
 $W=\langle B,N\rangle$: $B$ gives the facts that hold, and $N$ gives the value
 of each numeric variable.
 A capability fires when its guard holds, producing a successor world. Because
-$\Nd$ \bmr what is the right  pointer to the definition of $Nd$? \emr is nondeterministic, $\langle W\rangle\,a\,\langle W'\rangle$ may relate one
+$\Nd$ \gstart(the nondeterministic updates of an effect, Section~\ref{sec:capabilities})\gend\ is nondeterministic, $\langle W\rangle\,a\,\langle W'\rangle$ may relate one
 world to many. The relation is implicitly indexed by $\Gamma$: the notation
 $\pre_a,\eff_a$ is defined only when
 $\Gamma(a)=\langle\pre_a,\eff_a\rangle$, so every firing presupposes
@@ -1589,21 +1624,34 @@ move by participants \emph{disjoint} from the head commute inward:
 %\inferrule[G-Goal-E]{W\vDash\varphi}
 %  {(\checkmark\varphi.\,G,\,W)\reach_{\!\checkmark\varphi}(G,\,W)}
 \and
-\bgc\inferrule[G-Comm-I]{\forall i\in I.\ \big((G_i,W)\reach_{\!\Lambda}(G_i',W')
+\bgc\gstart\cinferrule[G-Comm-I]{\forall i\in I.\ \big((G_i,W)\reach_{\!\Lambda}(G_i',W')
   \ \wedge\ \Lambda\in\cp{G_i}\big) \\ \prt\Lambda\cap\set{\mathsf p,\mathsf q}=\emptyset}
   {(\mathsf p{\to}\mathsf q{:}\{\ell_i.G_i\}_{i\in I},\,W)
-   \reach_{\!\Lambda}(\mathsf p{\to}\mathsf q{:}\{\ell_i.G_i'\}_{i\in I},\,W')}\egc
+   \reach_{\!\Lambda}(\mathsf p{\to}\mathsf q{:}\{\ell_i.G_i'\}_{i\in I},\,W')}\gend\egc
 \and
-\inferrule[G-Act-I]{(G,W)\reach_{\!\Lambda}(G',W') \\ \Lambda\in\cp G \\ \prt\Lambda\cap\set{\mathsf p}=\emptyset}
-  {(a@\mathsf p.\,G,\,W)\reach_{\!\Lambda}(a@\mathsf p.\,G',\,W')}
+\gstart\cinferrule[G-Act-I]{(G,W)\reach_{\!\Lambda}(G',W') \\ \Lambda\in\cp G \\ \prt\Lambda\cap\set{\mathsf p}=\emptyset}
+  {(a@\mathsf p.\,G,\,W)\reach_{\!\Lambda}(a@\mathsf p.\,G',\,W')}\gend
 %\and
 %\bgc\inferrule[G-Goal-F]{W\vDash\varphi \\ (G,W)\reach_{\!\Lambda}(G',W')}
 %  {(\checkmark\varphi.\,G,\,W)\reach_{\!\Lambda}(G',\,W')}
 %  \egc
 \end{mathpar}
 \bgc In \textsc{G-Comm-I}, all branches take the same $\Lambda$ and reach the
-same $W'$. For communication, $W'=W$, which is the only case needed here.  \bmr this is wrong for example $(\mathsf p{\to}\mathsf q{:}\{\ell.a@\mathsf p\},\,W)\reach_{\!a@\mathsf p}(\mathsf p{\to}\mathsf q{:}\{\ell\},\,W')$ if 
-$\langle W\rangle\,a\,\langle W'\rangle$. \emr  \bmr commented sentences \emr
+same $W'$. \gstart When $\Lambda$ is a communication, $W'=W$. But $\Lambda$ can
+also be a tool use $a@\mathsf r$ of a third role
+$\mathsf r\notin\set{\mathsf p,\mathsf q}$, and then $W'$ is the world state
+after $a$ and can differ from $W$. The double line of \textsc{G-Comm-I} and
+\textsc{G-Act-I} says that these two rules are read \emph{coinductively}: a
+derivation may be infinite. This is needed when a branch of a choice loops
+back to the choice itself; the premise $\Lambda\in\cp{G_i}$ then keeps the
+step meaningful, and no boundedness condition on $G$ is
+required~\cite{synthetic2023}. The head rules have a single line and are
+read inductively.\gend\ %For communication, $W'=W$, which is the only case needed here.
+\bmr this is wrong for example $(\mathsf p{\to}\mathsf q{:}\{\ell.a@\mathsf p\},\,W)\reach_{\!a@\mathsf p}(\mathsf p{\to}\mathsf q{:}\{\ell\},\,W')$ if 
+$\langle W\rangle\,a\,\langle W'\rangle$. \emr \gstart(In this example the tool
+must be used by a role $\mathsf r$ different from $\mathsf p$ and
+$\mathsf q$: with $a@\mathsf p$ the condition
+$\prt\Lambda\cap\set{\mathsf p,\mathsf q}=\emptyset$ fails.)\gend\  \bmr commented sentences \emr
 %\textsc{G-Goal-E} discharges a goal marker when $W\vDash\varphi$. In the
 %achievability search, an unsatisfied goal marker blocks that path.
 %In the
@@ -1822,7 +1870,7 @@ over permission predicates.
 Achievability now factors into three premises, 
 \bgc each checked by a separate terminating procedure,  \egc
 combined by the top rule \textsc{Ach} \bmr (see Subsection~\ref{C.3}): \emr no hallucinated capability, direct
-conformance of the declared skills to $G$, and reachability of the goal.
+conformance of the declared \gstart session\gend\ to $G$, and reachability of the goal.
 
 \subsection{Capability and goal typing}
 \begin{mathpar}
@@ -1851,21 +1899,24 @@ unobserved-choice check are structural side conditions of one rule.
 \begin{mathpar}
 \inferrule[T-End]{ }{\End\vdash(\mathsf p[\mathbf 0];W)}
 \and
-\bgc\inferrule[T-Act]{\exists W'.\ \langle W\rangle\,a\,\langle W'\rangle \\
+\bgc\gstart\cinferrule[T-Act]{\exists W'.\ \langle W\rangle\,a\,\langle W'\rangle \\
   \forall W'.\ \langle W\rangle\,a\,\langle W'\rangle \implies G\vdash(\mathsf p[P]\ppar\MM;W') \\
   \bmr \prt {a@\mathsf p.\,G} \emr% \cup\set{\mathsf p}
   =\prt\MM\cup\set{\mathsf p}}
-  {a@\mathsf p.\,G\vdash(\mathsf p[a.P]\ppar\MM;W)}\egc
+  {a@\mathsf p.\,G\vdash(\mathsf p[a.P]\ppar\MM;W)}\gend\egc
 \and
-\inferrule[T-Goal]{G\vdash(\MM;W) \\ W\vDash\varphi \\ \prt G=\prt\MM}
-  {\checkmark\varphi.\,G\vdash(\MM;W)}
+\gstart\cinferrule[T-Goal]{G\vdash(\MM;W) \\ W\vDash\varphi \\ \prt G=\prt\MM}
+  {\checkmark\varphi.\,G\vdash(\MM;W)}\gend
 \and
-\inferrule[T-Comm]{G_i\vdash(\mathsf p[P_i]\ppar\mathsf q[Q_i]\ppar\MM;W) \\ \forall i\in I\subseteq J \\
+\gstart\cinferrule[T-Comm]{G_i\vdash(\mathsf p[P_i]\ppar\mathsf q[Q_i]\ppar\MM;W) \\ \forall i\in I\subseteq J \\
   \prt{\mathsf p{\to}\mathsf q:\{\ell_i.G_i\}_{i\in I}}=\prt\MM\cup\set{\mathsf p,\mathsf q}}
   {\mathsf p{\to}\mathsf q:\{\ell_i.G_i\}_{i\in I}\vdash
    (\mathsf p[\mathsf q!\{\ell_i.P_i\}_{i\in I}]\ppar
-    \mathsf q[\mathsf p?\{\ell_j.Q_j\}_{j\in J}]\ppar\MM;W)}
+    \mathsf q[\mathsf p?\{\ell_j.Q_j\}_{j\in J}]\ppar\MM;W)}\gend
 \end{mathpar}
+\gstart The double line of \textsc{T-Act}, \textsc{T-Goal} and \textsc{T-Comm}
+says that these rules are read coinductively: a derivation may be infinite,
+as it must be for a session with a loop. \textsc{T-End} is an axiom.\gend\
 \textsc{T-Act} checks the protocol and world state together with
 \textsc{World-Act}. The type $a@\mathsf p.G$ is checked before the action in
 $W$, and the remaining type $G$ is checked after the action in $W'$ --- the
@@ -1908,9 +1959,10 @@ the session follows the rest of the protocol from $W'$}. The rest of the
 session is $\mathsf p[P]\ppar\MM$: the role $\mathsf p$ has used the tool and
 continues as $P$. The rest of the protocol is $G$. In short:
 \emph{whatever the tool produces, what remains is still correct}.
-\item $\bmr \prt {a@.G}\emr \cup\{\mathsf p\}=\prt\MM\cup\{\mathsf p\}$. The roles that the
-rest of the protocol still mentions are the same as the roles that are still
-running. \bmr commented sentence \emr
+\item \gstart $\prt{a@\mathsf p.\,G}=\prt\MM\cup\{\mathsf p\}$. The roles that
+the protocol mentions are exactly the roles that are still running: the
+session is $\mathsf p[a.P]\ppar\MM$, and its roles are those of $\MM$ together
+with $\mathsf p$.\gend\ \bmr commented sentence \emr
 %The role $\mathsf p$ is added on both sides, because $\mathsf p$ may
 %or may not have more to do.
 \end{enumerate}
@@ -1957,7 +2009,7 @@ itself with no merge to compute (Theorem~\ref{thm:sr}). Each rule additionally
 carries a \emph{participant-matching} side condition tying the protocol's
 participants to the session's: $\prt{\mathsf p{\to}\mathsf q:\{\ell_i.G_i\}}
 =\prt\MM\cup\set{\mathsf p,\mathsf q}$ in \textsc{T-Comm},
-$\prt G\cup\set{\mathsf p}=\prt\MM\cup\set{\mathsf p}$ in \textsc{T-Act}, and
+\gstart$\prt{a@\mathsf p.\,G}=\prt\MM\cup\set{\mathsf p}$\gend\ in \textsc{T-Act}, and
 $\prt G=\prt\MM$ in \textsc{T-Goal}. These make the invariant ``the roles the
 protocol still mentions are exactly the roles still running'' hold at every node,
 ruling out a session that carries a stray participant the protocol has forgotten
@@ -1978,22 +2030,26 @@ capabilities die, with \textsc{T-Miss} as the diagnostic.
 \bmr I never understood this rule \emr
 
 \begin{mathpar}
-\inferrule[Ach]{\caps(G)\subseteq\dom(\Gamma) \\ \exists W_0\vDash\mathit{init}.\ \
-  G\vdash(\mathsf p_1[S_{\mathsf p_1}]\ppar\cdots\ppar\mathsf p_n[S_{\mathsf p_n}];W_0)
+\gstart\inferrule[Ach]{\caps(G)\subseteq\dom(\Gamma) \\ \exists W_0\vDash\mathit{init}.\ \
+  G\vdash(\MM;W_0)
   \ \wedge\ \Gamma;(G,W_0)\achbox\gphi}
-  {\Gamma\vdash\{S_{\mathsf p}\}_{\mathsf p}\ :\ G\ \triangleright\ \Diamond\gphi}
+  {\Gamma\vdash\MM\ :\ G\ \triangleright\ \Diamond\gphi}\gend
 \end{mathpar}
-% \bmc who is ${\mathsf p}$? \emr
-\bgc where $\set{\mathsf p_1,\dots,\mathsf p_n}=\prt G$: the judgment takes one
-declared skill $S_{\mathsf p}$ per role of the protocol.\egc\
+% Rule before 2026-12-11: premise G |- (p_1[S_{p_1}] || ... || p_n[S_{p_n}]; W_0),
+% conclusion Gamma |- {S_p}_p : G |> <>goal, "where {p_1,...,p_n} = prt(G)".
+\gstart Here $\MM$ is the session that the pack declares, with one process for
+each role (Section~\ref{sec:processes}). The rule needs no separate condition
+on the roles: by Lemma~\ref{lem:parts}, the premise $G\vdash(\MM;W_0)$ gives
+$\prt G=\prt\MM$, so the roles of the protocol and the roles of the session
+are the same.\gend\
 Read top-to-bottom: no hallucinated tools; some plausible initial world exists
-from which the declared skills directly conform to the protocol (deadlock-free,
+from which the declared \gstart session directly conforms\gend\ to the protocol (deadlock-free,
 every capability call guarded) \emph{and} that same world reaches the goal. The
 reachability half is unchanged from Section~\ref{sec:semantics} and decided on
 $\Gamma,G$ alone, before
-any $S_{\mathsf p}$ is known --- exactly what lets the checker run on the
+\gstart the session $\MM$\gend\ is known --- exactly what lets the checker run on the
 LLM-compacted pack the moment it exists; conformance is the additional,
-\bgc separately checked\egc\ premise once the skills are declared, and needs no transport
+\bgc separately checked\egc\ premise once \gstart the processes of the roles\gend\ are declared, and needs no transport
 lemma: the receiver-side subtyping slack is already inside \textsc{T-Comm}.
 
 \subsection{Reachability rules}
@@ -2304,10 +2360,10 @@ are axiom-free, witnessing non-vacuity of Theorem~\ref{thm:ref}.
 
 \bnew
 \subsection{From a checker verdict to Theorem~\ref{thm:ref}}\label{sec:chain}
-The reviews \bmr better not declare that the paper was rejected \emr asked which exact path leads from an \textsc{Impossible} answer of
+\gstart A reader may ask\gend\ which exact path leads from an \textsc{Impossible} answer of
 the Python checker to Theorem~\ref{thm:ref}, and whether it covers every
-reason the checker gives. Here is the chain, step by step. We re-checked the
-Coq part for this revision with Coq~8.18: every theorem named below prints
+reason the checker gives. Here is the chain, step by step. We \gstart checked\gend\ the
+Coq part with Coq~8.18: every theorem named below prints
 \emph{Closed under the global context}, that is, it uses no axiom.
 \begin{enumerate}\setlength{\itemsep}{2pt}
 \item \emph{The verdict comes from the search.} The checker answers
@@ -2387,8 +2443,13 @@ If $(G,W)\reach_{\!\Lambda}(G',W')$, then $\Lambda\in\cp G$.
 \begin{lemma}[Participant agreement]\label{lem:parts}
 If $G\vdash(\MM;W)$, then $\prt G=\prt\MM$.
 \end{lemma}
-Both follow by induction on the transition or typing derivation, respectively;
-they are the capability-membership and participant invariants used in the
+\gstart Neither proof uses induction, so both lemmas hold also for infinite
+derivations. Lemma~\ref{lem:res-cap} is by cases on the last rule of the
+transition: for a head rule, $\Lambda\in\cp G$ holds by the definition of
+$\cp G$; for an interleaving rule, it follows from the premise
+$\Lambda\in\cp{G_i}$ (or $\Lambda\in\cp G$). Lemma~\ref{lem:parts} is by cases
+on the last typing rule: in each case the conclusion follows from the
+participant side condition of that rule alone. The two lemmas\gend\ are the capability-membership and participant invariants used in the
 interleaving cases below.
 \noindent Lemma~\ref{lem:res-cap} says: \emph{a protocol only makes steps
 that it contains}. $\cp G$ is the set of all steps that are written
@@ -2438,14 +2499,18 @@ afterwards it still follows the protocol. So a session that follows a
 protocol does not get stuck while the protocol still has a step to make. This
 excludes the deadlock of Section~\ref{sec:introduction}, where the planner
 and the worker each wait for a message from the other.
-We prove both by induction on the typing derivation $G\vdash(\MM;W)$, with a
-case analysis on the transition; the one auxiliary fact used throughout is that
+\gstart Typing derivations can be infinite, so induction on them is not
+available. We prove both theorems by coinduction, with a case analysis on the
+last rule of the derivation of $G\vdash(\MM;W)$ and on the transition. In the
+interleaving cases, the coinductive hypothesis is used only below an
+application of \textsc{G-Comm-I} or \textsc{G-Act-I} and of the typing rule,
+so the derivations that we build are well defined;\gend the one auxiliary fact used throughout is that
 typing respects pointwise-equal sessions (\id{ctypes\_ext}), which lets the
 interleaving cases reassociate independent updates.
 % without functional extensionality.
 
 \begin{proof}[Proof of Theorem~\ref{thm:sr} (subject reduction)]
-By induction on $G\vdash(\MM;W)$.
+\gstart By coinduction and cases on the last rule of $G\vdash(\MM;W)$.\gend
 
 \bgc\emph{Case \textsc{T-End}} ($G=\End$, every role idle). Then $\MM$ has no
 output or pending action, so no session transition exists and the claim holds
@@ -2453,8 +2518,10 @@ vacuously.
 
 \emph{Case \textsc{T-Goal}} ($G=\checkmark\varphi.G_0$, with $W\vDash\varphi$ and
 $G_0\vdash(\MM;W)$, $\prt{G_0}=\prt\MM$). A marker is not a session construct,
-so the step $(\MM,W)\to_\Lambda(\MM',W')$ is a step of $G_0$'s session; the
-induction hypothesis gives $(G_0,W)\reach_\Lambda(G',W')$ with
+so the step $(\MM,W)\to_\Lambda(\MM',W')$ is a step of $G_0$'s session;
+\gstart $G_0$ is not a marker (Section~\ref{sec:types-syntax}), so
+$G_0\vdash(\MM;W)$ ends with \textsc{T-Comm} or \textsc{T-Act}, and that case
+of this proof\gend\ gives $(G_0,W)\reach_\Lambda(G',W')$ with
 $G'\vdash(\MM';W')$. 
 %Since $W\vDash\varphi$, rule \textsc{G-Goal-F} discharges
 %the marker and performs the same step,
@@ -2482,14 +2549,14 @@ while $\mathsf t=\mathsf q$ would force $\mathsf r=\mathsf p$. Since $\mathsf
 r,\mathsf t$ lie in the bystanders $\MM_0$, the \emph{same} communication is
 enabled in each branch's configuration $\mathsf p[P_i]\ppar\mathsf
 q[Q_i]\ppar\MM_0$ (the head updates do not touch $\mathsf r,\mathsf t$). The
-induction hypothesis at each $i$ yields $G_i'$ with
+\gstart coinductive\gend\ hypothesis at each $i$ yields $G_i'$ with
 $(G_i,W)\reach_\Lambda(G_i',W)$ and $G_i'\vdash(\mathsf p[P_i]\ppar\mathsf
 q[Q_i]\ppar\MM_0';W)$, where $\MM_0'$ is $\MM_0$ after the bystander step. As
 $\prt\Lambda=\{\mathsf r,\mathsf t\}$ is disjoint from $\{\mathsf
 p,\mathsf q\}$, rule \textsc{G-Comm-I} assembles
 $(G,W)\reach_\Lambda(\mathsf p{\to}\mathsf q{:}\{\ell_i.G_i'\},W)$, and
 re-applying \textsc{T-Comm} (the sender/receiver at $\mathsf p,\mathsf q$ are
-untouched, and each branch is retyped by the induction hypothesis, reassociating
+untouched, and each branch is retyped by the \gstart coinductive\gend\ hypothesis, reassociating
 the independent updates via \id{ctypes\_ext}) gives the residual typing.
 \end{itemize}
 Communications leave the world fixed, so no independence hypothesis is needed. For
@@ -2504,18 +2571,18 @@ identically.
 \end{proof}
 
 \begin{proof}[Proof of Theorem~\ref{thm:sf} (session fidelity)]
-By induction on $G\vdash(\MM;W)$, inverting the global step
+\gstart By coinduction and cases on the last rule of $G\vdash(\MM;W)$\gend, inverting the global step
 $(G,W)\reach_\Lambda(G',W')$. \bgc\textsc{T-End} admits no global step in the
 correspondence, so the claim holds vacuously.
 \bmr the following sentence needs to be rephrased using structural equivalence \emr
 For \textsc{T-Goal}, the step is \textsc{G-Goal-F}; its premise
-$(G_0,W)\reach_\Lambda(G',W')$ is realised by the induction hypothesis as a
+$(G_0,W)\reach_\Lambda(G',W')$ is realised by the \gstart coinductive\gend\ hypothesis as a
 session step, which is the required one --- the marker exists only on the type
 side and is discharged by the same transition.\egc\ For
 \textsc{T-Comm}, the global step is either \textsc{G-Comm-E} --- and the
 prescribed head communication $\mathsf p\,\ell_k\,\mathsf q$ is enabled by
 \textsc{S-Comm}, landing in the $k$-th premise --- or \textsc{G-Comm-I} with
-$\prt\Lambda\cap\{\mathsf p,\mathsf q\}=\emptyset$; then the induction
+$\prt\Lambda\cap\{\mathsf p,\mathsf q\}=\emptyset$; then the \gstart coinductive\gend\
 hypothesis on any branch produces a bystander communication, whose endpoints lie
 outside $\{\mathsf p,\mathsf q\}$, so \textsc{S-Comm} fires it on $\MM$ and
 \textsc{T-Comm} retypes the result. The action cases mirror those of
