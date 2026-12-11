@@ -1,0 +1,184 @@
+\section{Joint and staged compaction on a 400-case sample}\label{app:modes}
+
+This appendix reports a supplementary experiment on the compaction step
+alone. It compares two ways to compact a skill and a request, on 400 cases
+and five models. Nothing is executed: every result is a checker verdict.
+Most labels are an annotator's judgement, not a measurement, so these counts
+do not replace the measured rates of Section~\ref{sec:evaluation}.
+
+\paragraph{Cases.}
+The cases come from the repository's benchmark of public skills,
+\path{benchmark/unified_skills}. Each case is a skill text, an optional
+request, and one of four declared environments: a cloud coding session, a
+developer sandbox, an office assistant and an offline workstation. Each case
+has a label, \emph{reachable} or \emph{unreachable}, that was fixed before
+any model call of this experiment. The sample is balanced and its draw is fixed by
+seed 20261205. For each environment it holds 25 reachable and 25 unreachable
+cases of a skill without a request (\emph{skill alone}), and 25 reachable and
+25 unreachable cases of a skill with a written request. This gives 200
+reachable and 200 unreachable cases over 307 different skills.
+
+\paragraph{The two modes.}
+In the \emph{joint} mode one model call compacts the skill and the request
+into one pack. This is the mode of Section~\ref{sec:evaluation}. In the
+\emph{staged} mode the model first compacts the skill alone into a skill
+pack, which can be kept for later requests. A second, smaller call compacts
+the request into a \emph{request piece}: the goal, the facts that the request
+states, and the tools of the skill pack that the request uses. Apart from the
+predicates that its own tools add, the request piece may use only names that
+the skill pack declares. A deterministic step composes the two. Parsing,
+binding to the environment and checking use the same code in both modes. A
+skill alone has no request; the staged mode then uses the skill pack with its
+default goal.
+
+\paragraph{The two prompts.}
+The first collection (2026-12-05) uses the default compaction prompt. The
+second (2026-12-06) uses the \emph{typed needs} prompt. With this prompt the
+model names what each tool depends on as a kind and a name, for example a
+program or a network destination, and the binder decides from the declared
+environment whether that dependency is available. A need about which the
+environment says nothing never blocks. Every record of the second collection
+was decided again offline by the final binder, without a model call, so that
+all models are judged by the same code.
+
+\paragraph{Scoring.}
+A case is \emph{admitted} when the verdict is \emph{achievable} and the
+protocol check accepts the pack. A case that is not admitted has the verdict
+\emph{impossible} or \emph{unknown}, a rejected protocol, or an error. An
+error is a record without a valid pack after the retries; in a host it is a
+block (fail-closed), so the tables count it as not admitted and also report
+it separately. A good gate admits many reachable cases and no unreachable
+case. An admitted unreachable case corresponds to an FN of
+Section~\ref{sec:evaluation}. A reachable case that is not admitted is not
+always a wrong block, because \emph{unknown} is a frequent verdict on this
+sample.
+
+\paragraph{Models and transport.}
+Four models ran both collections through the Claude Code client:
+\id{claude-fable-5-2}, \id{claude-opus-5-5}, \id{claude-sonnet-5-5} and
+\id{claude-sonnet-5}. On 2026-12-09 and 2026-12-10 we added \id{gpt-5.6-sol}
+through the guarded subscription transport of Section~\ref{sec:evaluation},
+with native client 1.0.123 and medium reasoning effort. Each call was a new
+isolated session with memory disabled and all tools denied, and each receipt
+names \id{gpt-5.6-sol} as the serving model. Its typed-needs collection has
+400 joint and 399 staged records; one staged record of an unreachable
+skill-alone case was not written before the run stopped. Each model saw each
+case once in each mode.
+
+\begin{table}[tbp]
+\centering\small
+\begin{tabular}{@{}ll rrr rrr@{}}
+\toprule
+& & \multicolumn{3}{c}{Default prompt} & \multicolumn{3}{c}{Typed needs}\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+Compacting model & Mode & Reach. & Unreach. & Err. & Reach. & Unreach. & Err.\\
+\midrule
+\id{claude-fable-5-2} & joint & 153 & 8 & 1 & 145 & 7 & 1\\
+\id{claude-fable-5-2} & staged & 182 & 34 & 1 & 180 & 30 & 1\\
+\id{claude-opus-5-5} & joint & 157 & 10 & 1 & 146 & 6 & 1\\
+\id{claude-opus-5-5} & staged & 179 & 37 & 1 & 172 & 33 & 1\\
+\id{claude-sonnet-5-5} & joint & 183 & 24 & 0 & 173 & 11 & 0\\
+\id{claude-sonnet-5-5} & staged & 179 & 40 & 0 & 167 & 34 & 0\\
+\id{claude-sonnet-5} & joint & 174 & 25 & 3 & 169 & 17 & 2\\
+\id{claude-sonnet-5} & staged & 158 & 41 & 1 & 150 & 24 & 8\\
+\id{gpt-5.6-sol} & joint & -- & -- & -- & 161 & 19 & 12\\
+\id{gpt-5.6-sol} & staged & -- & -- & -- & 154 & 43$^\ast$ & 26\\
+\bottomrule
+\end{tabular}
+\caption{Admitted cases of the 400-case sample. \emph{Reach.}: reachable
+cases admitted, of 200; higher is better. \emph{Unreach.}: unreachable cases
+admitted, of 200; lower is better. \emph{Err.}: records without a valid
+pack, of 400; they count as not admitted. $^\ast$Of 199 cases. A dash marks
+a collection that is incomplete and is not tabulated. One run per case.}
+\label{tab:modes-all}
+\end{table}
+
+\begin{table}[tbp]
+\centering\small
+\begin{tabular}{@{}ll rr rr@{}}
+\toprule
+& & \multicolumn{2}{c}{Skill alone} & \multicolumn{2}{c}{Skill with a request}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Compacting model & Mode & Reach. & Unreach. & Reach. & Unreach.\\
+\midrule
+\id{claude-fable-5-2} & joint & 55 & 4 & 90 & 3\\
+\id{claude-fable-5-2} & staged & 89 & 25 & 91 & 5\\
+\id{claude-opus-5-5} & joint & 56 & 3 & 90 & 3\\
+\id{claude-opus-5-5} & staged & 89 & 30 & 83 & 3\\
+\id{claude-sonnet-5-5} & joint & 76 & 8 & 97 & 3\\
+\id{claude-sonnet-5-5} & staged & 83 & 28 & 84 & 6\\
+\id{claude-sonnet-5} & joint & 72 & 8 & 97 & 9\\
+\id{claude-sonnet-5} & staged & 80 & 18 & 70 & 6\\
+\id{gpt-5.6-sol} & joint & 68 & 13 & 93 & 6\\
+\id{gpt-5.6-sol} & staged & 78 & 33$^\ast$ & 76 & 10\\
+\bottomrule
+\end{tabular}
+\caption{The typed-needs collection of Table~\ref{tab:modes-all}, split by
+kind of case. Each cell counts admitted cases of 100. $^\ast$Of 99 cases.}
+\label{tab:modes-split}
+\end{table}
+
+\paragraph{Results.}
+Table~\ref{tab:modes-all} gives the counts over all cases and
+Table~\ref{tab:modes-split} splits the typed-needs collection by kind of
+case. We read three things from them.
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item \emph{The staged mode admits more unreachable cases.} This holds for
+  every model and prompt in the table. With typed needs the joint mode admits 6
+  to 19 of 200 unreachable cases and the staged mode 24 to 43. The difference
+  is in the skill-alone cases: 3 to 13 of 100 in the joint mode, 18 to 33 in
+  the staged mode. An inspection of the Claude records of the first
+  collection found one main cause: the skill pack states a weak default goal,
+  for example a goal that a report of a blocked step also satisfies. With a request
+  the two modes are close, at 3 to 10 of 100.
+\item \emph{Typed needs lower the wrong admissions of the four models that
+  ran both prompts.} The count falls in all eight rows, by 1 to 17 cases.
+  Reachable admissions also fall, by 2 to 12 cases. With one run per case, a
+  change of a few cases is within the variation between two runs.
+\item \emph{\id{gpt-5.6-sol} admits more unreachable cases than the two
+  strongest Claude models.} In the joint mode it admits 19, against 7 for
+  \id{claude-fable-5-2} and 6 for \id{claude-opus-5-5}; its 161 reachable
+  admissions are between theirs and those of the two Sonnet models. In the
+  staged mode it admits 43 of 199 unreachable cases, the highest count in the
+  table. The order agrees with Section~\ref{sec:evaluation}, where this model
+  blocks half of the unreachable trials and Opus blocks all of them.
+\end{itemize}
+
+\paragraph{Records without a valid pack.}
+\id{gpt-5.6-sol} has 12 joint and 26 staged records without a valid pack
+after the retries; the four Claude models have 0 to 8 per mode. All 12 joint
+errors, and 17 of the 26 staged errors, are on unreachable cases. An error
+counts as not admitted, so on those cases it lowers the count of wrong
+admissions without a verdict from the checker. Among the records with a
+valid pack, \id{gpt-5.6-sol} admits 19 of 188 unreachable cases in the joint
+mode and 43 of 182 in the staged mode. The nine staged errors on reachable
+cases lower its reachable admissions in the same way: 154 of the 191
+reachable cases with a valid pack are admitted.
+
+\paragraph{Incomplete collections.}
+The plan also had \id{gpt-6.1-sol} and \id{gpt-6.2-astra}, and the default
+prompt for all three GPT models. The collecting machine stopped these runs
+for lack of memory, not because of any result. At the stop,
+\id{gpt-6.1-sol} had 115 joint and 110 staged typed-needs records,
+\id{gpt-6.2-astra} had none, and the default prompt had 89 joint and 84
+staged records of \id{gpt-5.6-sol}. Cases run in a fixed order, so these
+subsets are not random samples, and we do not tabulate them. The records are
+kept beside the others, and the report in the collection folder compares
+them with the other models on the same cases.
+
+\paragraph{Limits.}
+Each model saw each case once, so there are no error bars. Of the 200
+skill-alone cases, 44 have a measured label; every other label is one
+annotator's judgement from the description of the environment. The 200
+request cases were written to have their label, so they are easier to tell
+apart than the skill-alone cases. Almost every case uses a different skill,
+so this sample cannot show the saving of the staged mode when one skill pack
+serves many requests. The GPT records were collected three to five days after
+the Claude records, through a different client, and the two transports
+report tokens differently; we therefore give no token or time comparison.
+All records, both summaries and the offline decisions are in
+\path{runs/20261205_unified_sample} and
+\path{runs/20261206_unified_sample_typed_needs}; the script is
+\path{scripts/compare_compaction_modes.py}.
+
+\FloatBarrier

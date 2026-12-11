@@ -4,6 +4,21 @@
 Goal-Achievability Type Discipline for LLM-Synthesized Agent Skills*,
 with `skillachievability.pdf` built from it.
 
+## Joint and staged compaction appendix (2026-12-11)
+
+The rebuilt PDF has 63 pages. The main text still ends on page 10. The new
+Appendix J, "Joint and staged compaction on a 400-case sample"
+(`compaction_modes_details.tex`, pages 43 to 45), reports the supplementary
+compaction experiment of `runs\20261205_unified_sample` and
+`runs\20261206_unified_sample_typed_needs`: four Claude models with both
+prompts, and `gpt-5.6-sol` with the typed-needs prompt. It gives verdicts
+only; nothing is executed, and most labels are an annotator's judgement. The
+runs of `gpt-6.1-sol`, `gpt-6.2-astra` and the default prompt for the GPT
+models are incomplete and are not tabulated in the paper;
+`runs\20261206_unified_sample_typed_needs\REPORT_GPT_MODELS.md` holds their
+partial counts. The main-text numbers and the earlier appendices are
+unchanged. The build had no unresolved references and no overfull boxes.
+
 ## Main-result extension (2026-12-10)
 
 The rebuilt PDF has 60 pages. The main text still ends on page 10;

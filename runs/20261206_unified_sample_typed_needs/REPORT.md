@@ -10,6 +10,7 @@
 6. What the numbers say
 7. Limits
 8. Files
+9. GPT models
 
 ## 1. What was run
 
@@ -89,7 +90,16 @@ unreachable case it is wrong.
 - A few labels in the sample are doubtful (listed in the analysis of the first run).
 
 ## 8. Files
+9. GPT models
 
 - `<model>/<case>/joint.json`, `staged.json`: one record per case and mode.
 - `redecided.json`: verdict, blocked needs and typed needs per record from the final binder.
 - `cases.json`, `summary.json`: the sample and the run's own summary (written before the re-decide).
+
+## 9. GPT models (added 2026-12-11)
+
+The GPT models were added to this folder on 2026-12-09 and 2026-12-10, through the local Copilot CLI
+subscription. `gpt-5.6-sol` is complete except one staged record; `gpt-6.1-sol` is incomplete and
+`gpt-6.2-astra` has not started. Their results, next to the four models above, are in
+`REPORT_GPT_MODELS.md`. `redecided.json` and `summary.json` now include them; the entries of the
+four models above are unchanged.

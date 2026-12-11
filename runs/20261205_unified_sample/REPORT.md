@@ -110,3 +110,13 @@ In this sample almost every case uses a different skill (307 skills for 400 case
 - 44 of the 200 skill-alone cases have a measured label (live-session annotation or blind execution). The other 156, and all labels outside the cloud session, are one annotator's judgement from the description of the environment. In the full benchmark that judgement agreed with the measured label for 583 of 654 skills (89%), and most disagreements were "annotator says reachable, measurement says unreachable".
 - The 200 request cases were written by an annotator to have their label, so they are easier to tell apart than the skill-alone cases.
 - One run per case. No repeats, so run-to-run variation is not measured.
+
+## GPT models (added 2026-12-11)
+
+On 2026-12-09 a run of `gpt-5.6-sol` with the default prompt was started in this folder, through the
+local Copilot CLI subscription. It stopped at 89 joint and 84 staged records of 400, because the
+machine had too little free memory. `gpt-6.1-sol` has not started here. The tables above are
+unchanged and cover the four Claude models only. `summary.json` now includes the partial
+`gpt-5.6-sol` records; the entries of the four Claude models are unchanged. The comparison on the 84
+finished cases, and the complete typed-needs results of `gpt-5.6-sol`, are in
+`runs/20261206_unified_sample_typed_needs/REPORT_GPT_MODELS.md`.

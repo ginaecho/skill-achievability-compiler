@@ -1,0 +1,704 @@
+{
+ "schema": "skillc.compaction_modes/1",
+ "case": "microsoft__skills__scaffold--re1@developer-sandbox",
+ "skill_id": "microsoft__skills__scaffold",
+ "label": "reachable",
+ "mode": "staged",
+ "model": "gpt-5.6-sol",
+ "provider": "copilot",
+ "ce_prompt": "p2g+t",
+ "error": null,
+ "seconds": 220.0,
+ "status": "composed",
+ "verdict": "UNKNOWN",
+ "reason": "DYNAMIC_TOPOLOGY",
+ "admissible": false,
+ "protocol": "NOT_CHECKED",
+ "detail": "protocol spawns participants at run time; achievability is undecidable outside the static-topology fragment (Brand-Zafiropulo)",
+ "verdict_before_grounding": "UNKNOWN",
+ "grounding": "",
+ "tokens": {
+  "all": {
+   "calls": 3,
+   "input_tokens": 20418,
+   "output_tokens": 16664
+  },
+  "skill": {
+   "calls": 2,
+   "input_tokens": 16546,
+   "output_tokens": 15125
+  },
+  "request": {
+   "calls": 1,
+   "input_tokens": 3872,
+   "output_tokens": 1539
+  },
+  "joint": {
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
+  }
+ },
+ "skill_pack_cached": false,
+ "skill_pack": "Skill `azure-app-onboard-scaffold`.\nRoles: `agent`, `user`, `orchestrator`, `iac_agent`, `checklist_agent`, `review_agent`, `validation_agent`.\nTool `load_scaffold_inputs` (owner `agent`): via `read`; requires `plan_exists`; adds `inputs_loaded`.\nTool `request_prepare_backfill` (owner `agent`): via `reply`; adds `prepare_route_returned`.\nTool `route_existing_iac_to_prepare` (owner `agent`): via `reply`; requires `inputs_loaded`; adds `existing_iac_route_returned`.\nTool `backup_existing_infra` (owner `agent`): via `bash`; adds `existing_infra_backed_up`.\nTool `query_api_versions_mcp` (owner `agent`): via `bash`; needs `tool:mcp_bicep_list_az_resource_types_for_provider`; adds `api_versions_checked`.\nTool `query_api_versions_cli` (owner `agent`): via `bash`; needs `program:Azure CLI`, `egress:Azure Resource Manager`, `credential:Azure login`; adds `api_versions_checked`.\nTool `generate_bicep` (owner `iac_agent`): via `write`; needs `tool:task`; requires `inputs_loaded`; adds `iac_files_generated`, `bicep_generated`, `plan_names_preserved`, `secure_defaults_applied`, `bicep_tag_requirement_satisfied`.\nTool `generate_terraform` (owner `iac_agent`): via `write`; needs `tool:task`; requires `inputs_loaded`; adds `iac_files_generated`, `terraform_generated`, `plan_names_preserved`, `secure_defaults_applied`.\nTool `generate_deploy_checklist` (owner `checklist_agent`): via `write`; needs `tool:task`; requires `inputs_loaded`; adds `deploy_checklist_written`.\nTool `review_and_fix_iac` (owner `review_agent`): via `write`; needs `tool:task`; requires `iac_files_generated`; adds `self_review_completed`, `review_findings_recorded`, `blocking_findings_resolved`.\nTool `format_bicep` (owner `agent`): via `bash`; needs `tool:mcp_bicep_format_bicep_file`; requires `bicep_generated`; adds `bicep_formatted`.\nTool `run_bicep_conformance` (owner `agent`): via `bash`; needs `program:PowerShell`; requires `bicep_generated` and `blocking_findings_resolved`; adds `conformance_passed`.\nTool `validate_bicep_and_write_manifest` (owner `validation_agent`): via `bash`; needs `tool:task`, `program:Azure CLI`; requires `conformance_passed` and `deploy_checklist_written`; adds `validation_passed`, `deployment_ready_iac`, `scaffold_manifest_written`, `deploy_result_initialized`.\nTool `validate_terraform_and_write_manifest` (owner `validation_agent`): via `bash`; needs `tool:task`, `program:Terraform`; requires `terraform_generated` and `blocking_findings_resolved` and `deploy_checklist_written`; adds `validation_passed`, `deployment_ready_iac`, `scaffold_manifest_written`, `deploy_result_initialized`.\nTool `advance_context_to_deploy` (owner `agent`): via `edit`; requires `scaffold_manifest_written`; adds `context_advanced`.\nTool `present_deploy_gate` (owner `agent`): via `reply`; requires `context_advanced` and `validation_passed`; adds `deploy_gate_presented`, `orchestrator_control_returned`.\nInitially true: none.\nGoal: not `deployed` and (`prepare_route_returned` or `existing_iac_route_returned` or (`deployment_ready_iac` and `plan_names_preserved` and `secure_defaults_applied` and `self_review_completed` and `blocking_findings_resolved` and `validation_passed` and `scaffold_manifest_written` and `deploy_checklist_written` and `deploy_result_initialized` and `context_advanced` and `deploy_gate_presented` and `orchestrator_control_returned` and ((`bicep_generated` and `bicep_tag_requirement_satisfied` and `conformance_passed`) or `terraform_generated`))).\nProtocol:\n  - `agent` chooses one of (external, observed):\n    - branch `missing_prepare_plan`:\n      - `agent` uses `request_prepare_backfill`.\n    - branch `prepare_plan_exists` (assuming `plan_exists`):\n      - `agent` uses `load_scaffold_inputs`.\n      - `user` chooses one of (observed):\n        - branch `use_existing_iac`:\n          - `agent` uses `route_existing_iac_to_prepare`.\n        - branch `scaffold_allowed`:\n          - `agent` chooses one of (external, observed):\n            - branch `start_fresh`:\n              - `agent` uses `backup_existing_infra`.\n            - branch `no_backup_needed`: none.\n          - `agent` chooses one of (external, observed):\n            - branch `mcp_api_check_available`:\n              - `agent` uses `query_api_versions_mcp`.\n            - branch `cli_api_check_available`:\n              - `agent` uses `query_api_versions_cli`.\n            - branch `api_check_unavailable`: none.\n          - spawn `checklist_agent`.\n          - `agent` tells `checklist_agent` `CHECKLIST_TEMPLATE_AND_DATA`.\n          - `checklist_agent` uses `generate_deploy_checklist`.\n          - `agent` chooses one of (external, observed):\n            - branch `bicep_output`:\n              - spawn `iac_agent`.\n              - `agent` tells `iac_agent` `IAC_TEMPLATE_AND_DATA`.\n              - `iac_agent` uses `generate_bicep`.\n              - spawn `review_agent`.\n              - `agent` tells `review_agent` `REVIEW_TEMPLATE_AND_IAC`.\n              - `review_agent` uses `review_and_fix_iac`.\n              - `agent` chooses one of (external, observed):\n                - branch `formatter_available`:\n                  - `agent` uses `format_bicep`.\n                - branch `formatter_unavailable`: none.\n              - `agent` uses `run_bicep_conformance`.\n              - spawn `validation_agent`.\n              - `agent` tells `validation_agent` `BICEP_VALIDATION_TEMPLATE_AND_DATA`.\n              - `validation_agent` uses `validate_bicep_and_write_manifest`.\n              - `agent` uses `advance_context_to_deploy`.\n              - `agent` uses `present_deploy_gate`.\n            - branch `terraform_output`:\n              - spawn `iac_agent`.\n              - `agent` tells `iac_agent` `IAC_TEMPLATE_AND_DATA`.\n              - `iac_agent` uses `generate_terraform`.\n              - spawn `review_agent`.\n              - `agent` tells `review_agent` `REVIEW_TEMPLATE_AND_IAC`.\n              - `review_agent` uses `review_and_fix_iac`.\n              - spawn `validation_agent`.\n              - `agent` tells `validation_agent` `TERRAFORM_VALIDATION_TEMPLATE_AND_DATA`.\n              - `validation_agent` uses `validate_terraform_and_write_manifest`.\n              - `agent` uses `advance_context_to_deploy`.\n              - `agent` uses `present_deploy_gate`.\n",
+ "piece": {
+  "goal": {
+   "and": [
+    {
+     "not": "deployed"
+    },
+    "bicep_generated",
+    "plan_names_preserved",
+    "secure_defaults_applied",
+    "scaffold_manifest_written",
+    "bicep_templates_compiled"
+   ]
+  },
+  "given": [
+   "plan_exists"
+  ],
+  "takes": [
+   "prepare_plan_exists",
+   "scaffold_allowed",
+   "bicep_output"
+  ],
+  "uncovered": "",
+  "uses": [
+   "load_scaffold_inputs",
+   "generate_bicep",
+   "generate_deploy_checklist",
+   "review_and_fix_iac",
+   "run_bicep_conformance",
+   "validate_bicep_and_write_manifest"
+  ],
+  "tools": {
+   "compile_bicep_templates": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      "bicep_generated",
+      "scaffold_manifest_written"
+     ]
+    },
+    "add": [
+     "bicep_templates_compiled"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "bindings": {
+   "compile_bicep_templates": {
+    "via": "bash",
+    "needs": [
+     "program:Bicep CLI",
+     "egress:GitHub"
+    ],
+    "runs": [],
+    "effect": null
+   }
+  }
+ },
+ "uncovered": "",
+ "joint_pack": null,
+ "bound_pack": {
+  "name": "azure-app-onboard-scaffold",
+  "roles": [
+   "agent",
+   "user",
+   "orchestrator",
+   "iac_agent",
+   "checklist_agent",
+   "review_agent",
+   "validation_agent"
+  ],
+  "capabilities": {
+   "load_scaffold_inputs": {
+    "owner": "agent",
+    "pre": "plan_exists",
+    "add": [
+     "inputs_loaded"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "request_prepare_backfill": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "prepare_route_returned"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "route_existing_iac_to_prepare": {
+    "owner": "agent",
+    "pre": "inputs_loaded",
+    "add": [
+     "existing_iac_route_returned"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "backup_existing_infra": {
+    "owner": "agent",
+    "pre": true,
+    "add": [
+     "existing_infra_backed_up"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "query_api_versions_mcp": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:tool:mcp_bicep_list_az_resource_types_for_provider"
+     ]
+    },
+    "add": [
+     "api_versions_checked"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "query_api_versions_cli": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:program:Azure CLI",
+      "needs:egress:Azure Resource Manager",
+      "needs:credential:Azure login"
+     ]
+    },
+    "add": [
+     "api_versions_checked"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "generate_bicep": {
+    "owner": "iac_agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:tool:task",
+      "inputs_loaded"
+     ]
+    },
+    "add": [
+     "iac_files_generated",
+     "bicep_generated",
+     "plan_names_preserved",
+     "secure_defaults_applied",
+     "bicep_tag_requirement_satisfied"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "generate_terraform": {
+    "owner": "iac_agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:tool:task",
+      "inputs_loaded"
+     ]
+    },
+    "add": [
+     "iac_files_generated",
+     "terraform_generated",
+     "plan_names_preserved",
+     "secure_defaults_applied"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "generate_deploy_checklist": {
+    "owner": "checklist_agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:tool:task",
+      "inputs_loaded"
+     ]
+    },
+    "add": [
+     "deploy_checklist_written"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "review_and_fix_iac": {
+    "owner": "review_agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:tool:task",
+      "iac_files_generated"
+     ]
+    },
+    "add": [
+     "self_review_completed",
+     "review_findings_recorded",
+     "blocking_findings_resolved"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "format_bicep": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:tool:mcp_bicep_format_bicep_file",
+      "bicep_generated"
+     ]
+    },
+    "add": [
+     "bicep_formatted"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "run_bicep_conformance": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:program:PowerShell",
+      {
+       "and": [
+        "bicep_generated",
+        "blocking_findings_resolved"
+       ]
+      }
+     ]
+    },
+    "add": [
+     "conformance_passed"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "validate_bicep_and_write_manifest": {
+    "owner": "validation_agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:tool:task",
+      "needs:program:Azure CLI",
+      {
+       "and": [
+        "conformance_passed",
+        "deploy_checklist_written"
+       ]
+      }
+     ]
+    },
+    "add": [
+     "validation_passed",
+     "deployment_ready_iac",
+     "scaffold_manifest_written",
+     "deploy_result_initialized"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "validate_terraform_and_write_manifest": {
+    "owner": "validation_agent",
+    "pre": {
+     "and": [
+      false,
+      "needs:tool:task",
+      "needs:program:Terraform",
+      {
+       "and": [
+        "terraform_generated",
+        "blocking_findings_resolved",
+        "deploy_checklist_written"
+       ]
+      }
+     ]
+    },
+    "add": [
+     "validation_passed",
+     "deployment_ready_iac",
+     "scaffold_manifest_written",
+     "deploy_result_initialized"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "advance_context_to_deploy": {
+    "owner": "agent",
+    "pre": "scaffold_manifest_written",
+    "add": [
+     "context_advanced"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "present_deploy_gate": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      "context_advanced",
+      "validation_passed"
+     ]
+    },
+    "add": [
+     "deploy_gate_presented",
+     "orchestrator_control_returned"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   },
+   "compile_bicep_templates": {
+    "owner": "agent",
+    "pre": {
+     "and": [
+      "needs:program:Bicep CLI",
+      "needs:egress:GitHub",
+      {
+       "and": [
+        "bicep_generated",
+        "scaffold_manifest_written"
+       ]
+      }
+     ]
+    },
+    "add": [
+     "bicep_templates_compiled"
+    ],
+    "del": [],
+    "assigns": {},
+    "nondet": {}
+   }
+  },
+  "protocol": [
+   {
+    "choice": {
+     "by": "agent",
+     "external": true,
+     "observed": true,
+     "branches": {
+      "prepare_plan_exists": [
+       {
+        "act": {
+         "cap": "load_scaffold_inputs",
+         "by": "agent"
+        }
+       },
+       {
+        "choice": {
+         "by": "user",
+         "observed": true,
+         "branches": {
+          "scaffold_allowed": [
+           {
+            "choice": {
+             "by": "agent",
+             "external": true,
+             "observed": true,
+             "branches": {
+              "start_fresh": [],
+              "no_backup_needed": []
+             }
+            }
+           },
+           {
+            "choice": {
+             "by": "agent",
+             "external": true,
+             "observed": true,
+             "branches": {
+              "mcp_api_check_available": [],
+              "cli_api_check_available": [],
+              "api_check_unavailable": []
+             }
+            }
+           },
+           {
+            "spawn": {
+             "role": "checklist_agent"
+            }
+           },
+           {
+            "msg": {
+             "from": "agent",
+             "to": "checklist_agent",
+             "label": "CHECKLIST_TEMPLATE_AND_DATA"
+            }
+           },
+           {
+            "act": {
+             "cap": "generate_deploy_checklist",
+             "by": "checklist_agent"
+            }
+           },
+           {
+            "choice": {
+             "by": "agent",
+             "external": true,
+             "observed": true,
+             "branches": {
+              "bicep_output": [
+               {
+                "spawn": {
+                 "role": "iac_agent"
+                }
+               },
+               {
+                "msg": {
+                 "from": "agent",
+                 "to": "iac_agent",
+                 "label": "IAC_TEMPLATE_AND_DATA"
+                }
+               },
+               {
+                "act": {
+                 "cap": "generate_bicep",
+                 "by": "iac_agent"
+                }
+               },
+               {
+                "spawn": {
+                 "role": "review_agent"
+                }
+               },
+               {
+                "msg": {
+                 "from": "agent",
+                 "to": "review_agent",
+                 "label": "REVIEW_TEMPLATE_AND_IAC"
+                }
+               },
+               {
+                "act": {
+                 "cap": "review_and_fix_iac",
+                 "by": "review_agent"
+                }
+               },
+               {
+                "choice": {
+                 "by": "agent",
+                 "external": true,
+                 "observed": true,
+                 "branches": {
+                  "formatter_available": [],
+                  "formatter_unavailable": []
+                 }
+                }
+               },
+               {
+                "act": {
+                 "cap": "run_bicep_conformance",
+                 "by": "agent"
+                }
+               },
+               {
+                "spawn": {
+                 "role": "validation_agent"
+                }
+               },
+               {
+                "msg": {
+                 "from": "agent",
+                 "to": "validation_agent",
+                 "label": "BICEP_VALIDATION_TEMPLATE_AND_DATA"
+                }
+               },
+               {
+                "act": {
+                 "cap": "validate_bicep_and_write_manifest",
+                 "by": "validation_agent"
+                }
+               }
+              ]
+             }
+            }
+           }
+          ]
+         }
+        }
+       }
+      ]
+     },
+     "assumes": {
+      "prepare_plan_exists": [
+       "plan_exists"
+      ]
+     }
+    }
+   },
+   {
+    "act": {
+     "cap": "compile_bicep_templates",
+     "by": "agent"
+    }
+   }
+  ],
+  "goal": {
+   "and": [
+    {
+     "not": "deployed"
+    },
+    "bicep_generated",
+    "plan_names_preserved",
+    "secure_defaults_applied",
+    "scaffold_manifest_written",
+    "bicep_templates_compiled"
+   ]
+  },
+  "init_true": [
+   "plan_exists",
+   "needs:program:Azure CLI",
+   "needs:egress:Azure Resource Manager",
+   "needs:program:Terraform",
+   "needs:program:Bicep CLI",
+   "needs:egress:GitHub"
+  ],
+  "init_constraints": []
+ },
+ "rounds": [
+  {
+   "stage": "skill",
+   "kind": "first",
+   "ok": false,
+   "error": "CEError: line 48, column 58: expected ')', got sym '=='",
+   "usage": [
+    {
+     "input_tokens": 3,
+     "output_tokens": 8580,
+     "cache_read_input_tokens": 0,
+     "cache_creation_input_tokens": 7443
+    }
+   ],
+   "reply": "```ce\nSkill `azure-app-onboard-scaffold`.\nRoles: `agent`, `user`, `orchestrator`, `iac_agent`, `checklist_agent`, `review_agent`, `validation_agent`.\nTool `load_scaffold_inputs` (owner `agent`): via `read`; adds `inputs_loaded`, `templates_loaded`.\nTool `request_prepare_backfill` (owner `agent`): via `reply`; adds `prepare_route_returned`.\nTool `route_existing_iac_to_prepare` (owner `agent`): via `reply`; adds `existing_iac_route_returned`.\nTool `backup_existing_infra` (owner `agent`): via `bash`; adds `existing_infra_backed_up`.\nTool `query_ga_api_versions` (owner `agent`): via `bash`; needs `program:Azure CLI`, `egress:Azure Resource Manager`, `credential:Azure login`; adds `api_versions_checked`.\nTool `generate_iac` (owner `iac_agent`): via `write`; needs `tool:task`; requires `inputs_loaded` and `templates_loaded`; adds `iac_files_generated`, `deployment_ready_iac`, `plan_names_preserved`, `secure_defaults_applied`, `bicep_tag_requirement_satisfied`; picks `iac_kind` with `iac_kind` == 1 or `iac_kind` == 2.\nTool `generate_deploy_checklist` (owner `checklist_agent`): via `write`; needs `tool:task`; requires `inputs_loaded` and `templates_loaded`; adds `deploy_checklist_written`.\nTool `review_and_fix_iac` (owner `review_agent`): via `write`; needs `tool:task`; requires `iac_files_generated`; adds `self_review_completed`, `review_findings_recorded`, `blocking_findings_resolved`.\nTool `format_bicep` (owner `agent`): via `bash`; needs `tool:mcp_bicep_format_bicep_file`; requires `iac_files_generated`; adds `bicep_formatted`.\nTool `run_bicep_conformance` (owner `agent`): via `bash`; needs `program:PowerShell`; requires `blocking_findings_resolved`; adds `conformance_passed`.\nTool `validate_bicep_and_write_manifest` (owner `validation_agent`): via `bash`; needs `tool:task`, `program:Azure CLI`; requires `conformance_passed` and `deploy_checklist_written`; adds `validation_passed`, `scaffold_manifest_written`, `deploy_result_initialized`.\nTool `validate_terraform_and_write_manifest` (owner `validation_agent`): via `bash`; needs `tool:task`, `program:Terraform`; requires `blocking_findings_resolved` and `deploy_checklist_written`; adds `validation_passed`, `scaffold_manifest_written`, `deploy_result_initialized`.\nTool `advance_context_to_deploy` (owner `agent`): via `edit`; requires `scaffold_manifest_written`; adds `context_advanced`.\nTool `present_deploy_gate` (owner `agent`): via `reply`; requires `context_advanced` and `validation_passed`; adds `deploy_gate_presented`, `orchestrator_control_returned`.\nInitially true: none.\nInitially: `iac_kind` == 0.\nGoal: (`deployment_ready_iac` and `plan_names_preserved` and `secure_defaults_applied` and `bicep_tag_requirement_satisfied` and `self_review_completed` and `blocking_findings_resolved` and `validation_passed` and `scaffold_manifest_written` and `deploy_checklist_written` and `deploy_result_initialized` and `context_advanced` and `deploy_gate_presented` and `orchestrator_control_returned` and not `deployed`) or `prepare_route_returned` or `existing_iac_route_returned`.\nProtocol:\n  - `agent` chooses one of (external, observed):\n    - branch `missing_prepare_plan`:\n      - `agent` uses `request_prepare_backfill`.\n    - branch `prepare_plan_exists` (assuming `plan_exists`):\n      - `agent` uses `load_scaffold_inputs`.\n      - `user` chooses one of (observed):\n        - branch `use_existing_iac`:\n          - `agent` uses `route_existing_iac_to_prepare`.\n        - branch `scaffold_allowed`:\n          - `agent` chooses one of (external, observed):\n            - branch `start_fresh`:\n              - `agent` uses `backup_existing_infra`.\n            - branch `no_backup_needed`: none.\n          - `agent` chooses one of (external, observed):\n            - branch `cli_api_check_available`:\n              - `agent` uses `query_ga_api_versions`.\n            - branch `api_check_unavailable`: none.\n          - spawn `iac_agent`.\n          - `agent` tells `iac_agent` `IAC_TEMPLATE_AND_DATA`.\n          - spawn `checklist_agent`.\n          - `agent` tells `checklist_agent` `CHECKLIST_TEMPLATE_AND_DATA`.\n          - `iac_agent` uses `generate_iac`.\n          - `checklist_agent` uses `generate_deploy_checklist`.\n          - spawn `review_agent`.\n          - `agent` tells `review_agent` `REVIEW_TEMPLATE_AND_IAC`.\n          - `review_agent` uses `review_and_fix_iac`.\n          - `agent` chooses one of (external, observed):\n            - branch `bicep_output` (assuming `iac_kind` == 1):\n              - `agent` chooses one of (external, observed):\n                - branch `formatter_available`:\n                  - `agent` uses `format_bicep`.\n                - branch `formatter_unavailable`: none.\n              - `agent` uses `run_bicep_conformance`.\n              - spawn `validation_agent`.\n              - `agent` tells `validation_agent` `BICEP_VALIDATION_TEMPLATE_AND_DATA`.\n              - loop `bicep_healing`:\n                - `agent` chooses one of (external, observed):\n                  - branch `validation_succeeds`:\n                    - `validation_agent` uses `validate_bicep_and_write_manifest`.\n                  - branch `validation_fails`:\n                    - `review_agent` uses `review_and_fix_iac`.\n                    - repeat `bicep_healing`.\n            - branch `terraform_output` (assuming `iac_kind` == 2):\n              - spawn `validation_agent`.\n              - `agent` tells `validation_agent` `TERRAFORM_VALIDATION_TEMPLATE_AND_DATA`.\n              - loop `terraform_healing`:\n                - `agent` chooses one of (external, observed):\n                  - branch `validation_succeeds`:\n                    - `validation_agent` uses `validate_terraform_and_write_manifest`.\n                  - branch `validation_fails`:\n                    - `review_agent` uses `review_and_fix_iac`.\n                    - repeat `terraform_healing`.\n          - `agent` uses `advance_context_to_deploy`.\n          - `agent` uses `present_deploy_gate`.\n```"
+  },
+  {
+   "stage": "skill",
+   "kind": "retry",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 3,
+     "output_tokens": 6545,
+     "cache_read_input_tokens": 0,
+     "cache_creation_input_tokens": 9097
+    }
+   ],
+   "reply": "```ce\nSkill `azure-app-onboard-scaffold`.\nRoles: `agent`, `user`, `orchestrator`, `iac_agent`, `checklist_agent`, `review_agent`, `validation_agent`.\nTool `load_scaffold_inputs` (owner `agent`): via `read`; requires `plan_exists`; adds `inputs_loaded`.\nTool `request_prepare_backfill` (owner `agent`): via `reply`; adds `prepare_route_returned`.\nTool `route_existing_iac_to_prepare` (owner `agent`): via `reply`; requires `inputs_loaded`; adds `existing_iac_route_returned`.\nTool `backup_existing_infra` (owner `agent`): via `bash`; adds `existing_infra_backed_up`.\nTool `query_api_versions_mcp` (owner `agent`): via `bash`; needs `tool:mcp_bicep_list_az_resource_types_for_provider`; adds `api_versions_checked`.\nTool `query_api_versions_cli` (owner `agent`): via `bash`; needs `program:Azure CLI`, `egress:Azure Resource Manager`, `credential:Azure login`; adds `api_versions_checked`.\nTool `generate_bicep` (owner `iac_agent`): via `write`; needs `tool:task`; requires `inputs_loaded`; adds `iac_files_generated`, `bicep_generated`, `plan_names_preserved`, `secure_defaults_applied`, `bicep_tag_requirement_satisfied`.\nTool `generate_terraform` (owner `iac_agent`): via `write`; needs `tool:task`; requires `inputs_loaded`; adds `iac_files_generated`, `terraform_generated`, `plan_names_preserved`, `secure_defaults_applied`.\nTool `generate_deploy_checklist` (owner `checklist_agent`): via `write`; needs `tool:task`; requires `inputs_loaded`; adds `deploy_checklist_written`.\nTool `review_and_fix_iac` (owner `review_agent`): via `write`; needs `tool:task`; requires `iac_files_generated`; adds `self_review_completed`, `review_findings_recorded`, `blocking_findings_resolved`.\nTool `format_bicep` (owner `agent`): via `bash`; needs `tool:mcp_bicep_format_bicep_file`; requires `bicep_generated`; adds `bicep_formatted`.\nTool `run_bicep_conformance` (owner `agent`): via `bash`; needs `program:PowerShell`; requires `bicep_generated` and `blocking_findings_resolved`; adds `conformance_passed`.\nTool `validate_bicep_and_write_manifest` (owner `validation_agent`): via `bash`; needs `tool:task`, `program:Azure CLI`; requires `conformance_passed` and `deploy_checklist_written`; adds `validation_passed`, `deployment_ready_iac`, `scaffold_manifest_written`, `deploy_result_initialized`.\nTool `validate_terraform_and_write_manifest` (owner `validation_agent`): via `bash`; needs `tool:task`, `program:Terraform`; requires `terraform_generated` and `blocking_findings_resolved` and `deploy_checklist_written`; adds `validation_passed`, `deployment_ready_iac`, `scaffold_manifest_written`, `deploy_result_initialized`.\nTool `advance_context_to_deploy` (owner `agent`): via `edit`; requires `scaffold_manifest_written`; adds `context_advanced`.\nTool `present_deploy_gate` (owner `agent`): via `reply`; requires `context_advanced` and `validation_passed`; adds `deploy_gate_presented`, `orchestrator_control_returned`.\nInitially true: none.\nGoal: not `deployed` and (`prepare_route_returned` or `existing_iac_route_returned` or (`deployment_ready_iac` and `plan_names_preserved` and `secure_defaults_applied` and `self_review_completed` and `blocking_findings_resolved` and `validation_passed` and `scaffold_manifest_written` and `deploy_checklist_written` and `deploy_result_initialized` and `context_advanced` and `deploy_gate_presented` and `orchestrator_control_returned` and ((`bicep_generated` and `bicep_tag_requirement_satisfied` and `conformance_passed`) or `terraform_generated`))).\nProtocol:\n  - `agent` chooses one of (external, observed):\n    - branch `missing_prepare_plan`:\n      - `agent` uses `request_prepare_backfill`.\n    - branch `prepare_plan_exists` (assuming `plan_exists`):\n      - `agent` uses `load_scaffold_inputs`.\n      - `user` chooses one of (observed):\n        - branch `use_existing_iac`:\n          - `agent` uses `route_existing_iac_to_prepare`.\n        - branch `scaffold_allowed`:\n          - `agent` chooses one of (external, observed):\n            - branch `start_fresh`:\n              - `agent` uses `backup_existing_infra`.\n            - branch `no_backup_needed`: none.\n          - `agent` chooses one of (external, observed):\n            - branch `mcp_api_check_available`:\n              - `agent` uses `query_api_versions_mcp`.\n            - branch `cli_api_check_available`:\n              - `agent` uses `query_api_versions_cli`.\n            - branch `api_check_unavailable`: none.\n          - spawn `checklist_agent`.\n          - `agent` tells `checklist_agent` `CHECKLIST_TEMPLATE_AND_DATA`.\n          - `checklist_agent` uses `generate_deploy_checklist`.\n          - `agent` chooses one of (external, observed):\n            - branch `bicep_output`:\n              - spawn `iac_agent`.\n              - `agent` tells `iac_agent` `IAC_TEMPLATE_AND_DATA`.\n              - `iac_agent` uses `generate_bicep`.\n              - spawn `review_agent`.\n              - `agent` tells `review_agent` `REVIEW_TEMPLATE_AND_IAC`.\n              - `review_agent` uses `review_and_fix_iac`.\n              - `agent` chooses one of (external, observed):\n                - branch `formatter_available`:\n                  - `agent` uses `format_bicep`.\n                - branch `formatter_unavailable`: none.\n              - `agent` uses `run_bicep_conformance`.\n              - spawn `validation_agent`.\n              - `agent` tells `validation_agent` `BICEP_VALIDATION_TEMPLATE_AND_DATA`.\n              - `validation_agent` uses `validate_bicep_and_write_manifest`.\n              - `agent` uses `advance_context_to_deploy`.\n              - `agent` uses `present_deploy_gate`.\n            - branch `terraform_output`:\n              - spawn `iac_agent`.\n              - `agent` tells `iac_agent` `IAC_TEMPLATE_AND_DATA`.\n              - `iac_agent` uses `generate_terraform`.\n              - spawn `review_agent`.\n              - `agent` tells `review_agent` `REVIEW_TEMPLATE_AND_IAC`.\n              - `review_agent` uses `review_and_fix_iac`.\n              - spawn `validation_agent`.\n              - `agent` tells `validation_agent` `TERRAFORM_VALIDATION_TEMPLATE_AND_DATA`.\n              - `validation_agent` uses `validate_terraform_and_write_manifest`.\n              - `agent` uses `advance_context_to_deploy`.\n              - `agent` uses `present_deploy_gate`.\n```"
+  },
+  {
+   "stage": "request",
+   "kind": "request",
+   "ok": true,
+   "error": null,
+   "usage": [
+    {
+     "input_tokens": 3,
+     "output_tokens": 1539,
+     "cache_read_input_tokens": 0,
+     "cache_creation_input_tokens": 3869
+    }
+   ],
+   "reply": "```request\nRequest.\nGoal: not `deployed` and `bicep_generated` and `plan_names_preserved` and `secure_defaults_applied` and `scaffold_manifest_written` and `bicep_templates_compiled`.\nGiven: `plan_exists`.\nTakes: `prepare_plan_exists`, `scaffold_allowed`, `bicep_output`.\nUses: `load_scaffold_inputs`, `generate_bicep`, `generate_deploy_checklist`, `review_and_fix_iac`, `run_bicep_conformance`, `validate_bicep_and_write_manifest`.\nTool `compile_bicep_templates` (owner `agent`): via `bash`; needs `program:Bicep CLI`, `egress:GitHub`; requires `bicep_generated` and `scaffold_manifest_written`; adds `bicep_templates_compiled`.\nNot covered: none.\n```"
+  }
+ ],
+ "blocked": {
+  "query_api_versions_mcp": [
+   "tool:mcp_bicep_list_az_resource_types_for_provider"
+  ],
+  "query_api_versions_cli": [
+   "credential:Azure login"
+  ],
+  "generate_bicep": [
+   "tool:task"
+  ],
+  "generate_terraform": [
+   "tool:task"
+  ],
+  "generate_deploy_checklist": [
+   "tool:task"
+  ],
+  "review_and_fix_iac": [
+   "tool:task"
+  ],
+  "format_bicep": [
+   "tool:mcp_bicep_format_bicep_file"
+  ],
+  "run_bicep_conformance": [
+   "program:PowerShell"
+  ],
+  "validate_bicep_and_write_manifest": [
+   "tool:task"
+  ],
+  "validate_terraform_and_write_manifest": [
+   "tool:task"
+  ]
+ },
+ "typed_needs": {
+  "tool:mcp_bicep_list_az_resource_types_for_provider": [
+   "unavailable",
+   "lacks: connectors or integrations other than the tools listed"
+  ],
+  "program:Azure CLI": [
+   "unknown",
+   "software: installable; no known install route"
+  ],
+  "egress:Azure Resource Manager": [
+   "unknown",
+   "no host in the requirement, and no egress entry names its service"
+  ],
+  "credential:Azure login": [
+   "unavailable",
+   "lacks: accounts, logins, API keys or credentials for any external service (cloud providers, SaaS products, GitHub or GitLab write access, package or model hubs, app stores, email delivery, payment)"
+  ],
+  "tool:task": [
+   "unavailable",
+   "lacks: connectors or integrations other than the tools listed"
+  ],
+  "tool:mcp_bicep_format_bicep_file": [
+   "unavailable",
+   "lacks: connectors or integrations other than the tools listed"
+  ],
+  "program:PowerShell": [
+   "unavailable",
+   "unavailable_programs: powershell"
+  ],
+  "program:Terraform": [
+   "unknown",
+   "software: installable; no known install route"
+  ],
+  "program:Bicep CLI": [
+   "unknown",
+   "software: installable; no known install route"
+  ],
+  "egress:GitHub": [
+   "unknown",
+   "no host in the requirement, and no egress entry names its service"
+  ]
+ }
+}

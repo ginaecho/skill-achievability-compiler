@@ -472,6 +472,10 @@ def main() -> int:
             ap.error("give at least one --model")
         providers.require_model_opt_in()
         args.out.mkdir(parents=True, exist_ok=True)
+        if args.provider == "copilot":                      # one line per call, beside the records
+            import os
+            os.environ.setdefault("SKILLC_COPILOT_RECEIPTS",
+                                  str((args.out / "copilot_receipts.jsonl").resolve()))
         (args.out / "cases.json").write_text(json.dumps(
             [{k: v for k, v in c.items() if k != "skill"} | {"skill_sha256": c["source"]["sha256"]}
              for c in cases], indent=1) + "\n", encoding="utf-8")

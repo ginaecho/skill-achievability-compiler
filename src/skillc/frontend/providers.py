@@ -27,7 +27,7 @@ from .urlguard import guarded_body, restore
 DEFAULT_PROVIDER = "anthropic"
 DEFAULT_MODEL = "claude-sonnet-5"
 ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages"
-PROVIDERS = ("anthropic", "azure-openai", "claude-code")
+PROVIDERS = ("anthropic", "azure-openai", "claude-code", "copilot")
 
 
 class ModelCallsDisabled(RuntimeError):
@@ -110,6 +110,12 @@ def complete(provider: str, system: str, user: str, model: str | None,
         if image is not None:
             raise ValueError("the claude-code provider sends text only")
         return claude_code_complete(system, user, model or DEFAULT_MODEL, timeout)
+    if provider == "copilot":
+        if image is not None:
+            raise ValueError("the copilot provider sends text only")
+        if not model:
+            raise ValueError("the copilot provider needs an exact model name")
+        return copilot_complete(system, user, model, timeout)
     if provider == "anthropic":
         if image is None:
             return anthropic_complete(system, user, model or DEFAULT_MODEL, timeout)
@@ -167,6 +173,13 @@ def _copilot_native_metadata(rows: list[dict]) -> dict:
     usage = [row["data"] for row in rows if row.get("type") == "assistant.usage"]
     served = {row["data"].get("responseChunk", {}).get("model") for row in rows
               if row.get("type") == "model.model_call_success"}
+    # CLI 1.0.123 names the serving model in `model.call_final_result` and in the usage
+    # row's `responseModel` instead; every model named by either must be the one asked for.
+    served |= {row["data"].get("model") for row in rows
+               if row.get("type") == "model.call_final_result"
+               and row.get("data", {}).get("result") == "success"}
+    if not any(row.get("type") == "model.model_call_success" for row in rows):
+        served |= {u["responseModel"] for u in usage if u.get("responseModel")}
     return {"usage_native": usage, "served_models": sorted(str(m) for m in served)}
 
 
@@ -371,6 +384,75 @@ def _copilot_session(system: str, user: str, model: str, timeout: int, *,
     receipt["status"] = "completed"
     receipt_path.write_text(json.dumps(receipt, indent=2), encoding="utf-8")
     return restore(replies[-1], json.loads(replacement_path.read_text(encoding="utf-8"))), receipt
+
+
+_COPILOT_TOKEN: str | None = None
+_RECEIPT_LOCK = threading.Lock()
+
+
+def _copilot_token() -> str:
+    """The subscription token: COPILOT_GITHUB_TOKEN, else the GitHub CLI sign-in of
+    SKILLC_COPILOT_GH_USER (or the active sign-in).  Read once per process; never
+    printed or written to a file."""
+    global _COPILOT_TOKEN
+    if _COPILOT_TOKEN is None:
+        token = os.environ.get("COPILOT_GITHUB_TOKEN", "").strip()
+        if not token:
+            who = os.environ.get("SKILLC_COPILOT_GH_USER", "").strip()
+            done = subprocess.run(["gh", "auth", "token", *(["--user", who] if who else [])],
+                                  capture_output=True, text=True, timeout=30, check=False)
+            token = done.stdout.strip()
+            if done.returncode or not token:
+                raise RuntimeError("no GitHub sign-in for the copilot provider; set "
+                                   "COPILOT_GITHUB_TOKEN or run `gh auth login`")
+        _COPILOT_TOKEN = token
+    return _COPILOT_TOKEN
+
+
+def copilot_complete(system: str, user: str, model: str, timeout: int) -> str:
+    """One completion through the GitHub Copilot CLI, under its subscription.
+
+    Each call is a new `copilot_text_session`: an empty home with memory off, no
+    tools, the request scrubbed of URLs and the reply required to come from exactly
+    `model`.  Calls share nothing.  The session folder is deleted after a completed
+    call and kept after a failed one.  When SKILLC_COPILOT_RECEIPTS names a file, one
+    JSON line per completed call is appended to it (model served, tokens, AI credits).
+    The usage block is the CLI's own, in the API metering shape."""
+    require_model_opt_in()
+    root = Path(tempfile.mkdtemp(prefix="skillc-copilot-"))
+    text, receipt = copilot_text_session(system, user, model, timeout,
+                                         directory=root / "call", token=_copilot_token())
+    rows = receipt.get("usage_native") or []
+    if any(u.get("isByok") is not False for u in rows):
+        raise RuntimeError(f"the Copilot session did not report subscription inference; "
+                           f"artifacts: {root}")
+
+    def total(key: str) -> int:
+        return sum(int(u.get(key) or 0) for u in rows)
+    read, written = total("cacheReadTokens"), total("cacheWriteTokens")
+    usage = {"input_tokens": max(0, total("inputTokens") - read - written),
+             "output_tokens": total("outputTokens"),
+             "cache_read_input_tokens": read, "cache_creation_input_tokens": written}
+    _record_usage(usage)
+    log = os.environ.get("SKILLC_COPILOT_RECEIPTS")
+    if log:
+        line = json.dumps({
+            "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "requested_model": model, "served_models": receipt.get("served_models"),
+            "session": receipt.get("session"), "seconds": round(receipt.get("seconds", 0), 1),
+            "model_requests": len(rows), **usage,
+            "reasoning_tokens": total("reasoningTokens"),
+            "nano_aiu": sum(int((u.get("copilotUsage") or {}).get("totalNanoAiu") or 0)
+                            for u in rows),
+            "reasoning_effort": sorted({str(u.get("reasoningEffort")) for u in rows}),
+            "url_placeholders": receipt.get("url_placeholders"),
+            "envelope_guard": receipt.get("envelope_guard"),
+            "memory_disabled": receipt.get("memory_disabled"),
+            "tools_denied": receipt.get("tools_denied")})
+        with _RECEIPT_LOCK, open(log, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    shutil.rmtree(root, ignore_errors=True)
+    return text.strip()
 
 
 def anthropic_complete(system: str, user: str, model: str,

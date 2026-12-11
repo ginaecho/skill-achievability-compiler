@@ -237,3 +237,30 @@ def test_tool_transport_rejects_non_subscription_text_proof_before_start(tmp_pat
             server={"command": "trusted-server"}, text_receipt=proof)
     assert calls == []
     assert not (tmp_path / "call").exists()
+
+def test_copilot_provider_meters_one_isolated_session_per_call(tmp_path, monkeypatch):
+    monkeypatch.setenv("SKILLC_ALLOW_MODEL_CALLS", "1")
+    monkeypatch.setenv("COPILOT_GITHUB_TOKEN", "test-token")
+    monkeypatch.setenv("SKILLC_COPILOT_RECEIPTS", str(tmp_path / "receipts.jsonl"))
+    monkeypatch.setattr(providers, "_COPILOT_TOKEN", None)
+    seen = []
+
+    def session(system, user, model, timeout, *, directory, token):
+        seen.append((directory, token))
+        row = {"isByok": False, "inputTokens": 120, "outputTokens": 7, "cacheReadTokens": 20,
+               "cacheWriteTokens": 0, "copilotUsage": {"totalNanoAiu": 5}}
+        return " reply ", {"usage_native": [row], "served_models": [model], "seconds": 1.0}
+
+    monkeypatch.setattr(providers, "copilot_text_session", session)
+    with providers.metered() as usage:
+        first = providers.complete("copilot", "s", "u", "gpt-test", 30)
+        providers.complete("copilot", "s", "u", "gpt-test", 30)
+    assert first == "reply"
+    assert seen[0][0] != seen[1][0] and seen[0][1] == "test-token"
+    assert usage[0] == {"input_tokens": 100, "output_tokens": 7,
+                        "cache_read_input_tokens": 20, "cache_creation_input_tokens": 0}
+    lines = (tmp_path / "receipts.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2 and json.loads(lines[0])["served_models"] == ["gpt-test"]
+    assert "test-token" not in "".join(lines)
+    with pytest.raises(ValueError):
+        providers.complete("copilot", "s", "u", None, 30)
