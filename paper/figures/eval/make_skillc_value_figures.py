@@ -389,9 +389,9 @@ def token_figure(rows, stats):
     left.set_ylabel(f"execution tokens of the {stats['n_failed']}\n"
                     "unreachable-task executions (thousands)", fontsize=8.5)
     left.set_title("(a) Unreachable tasks: tokens avoided", fontsize=10, loc="left")
-    net = (stats["tp_exec"] - stats["tp_gate"]) / k
-    left.text(.5, -.22, f"avoided {saved:,.1f}k $-$ compaction of the {stats['n_tp']} "
-              f"blocked trials {stats['tp_gate'] / k:,.1f}k\n= net saving {net:,.1f}k tokens",
+    net = (stats["tp_exec"] - stats["hard_gate"]) / k
+    left.text(.5, -.22, f"avoided {saved:,.1f}k $-$ gate of all {stats['n_failed']} "
+              f"unreachable trials {stats['hard_gate'] / k:,.1f}k\n= net {net:+,.1f}k tokens",
               transform=left.transAxes,
               ha="center", va="top", fontsize=8, color="#444444")
     left.spines[["top", "right"]].set_visible(False)
@@ -669,6 +669,7 @@ def main():
         "fn_exec": sum(r["execute_tokens"] for r in by["FN"]),
         "gate": gate, "trials": trials, "n_failed": len(failed),
         "tp_gate": sum(r["compile_tokens"] or 0 for r in by["TP"]), "n_tp": len(by["TP"]),
+        "hard_gate": sum(r["compile_tokens"] or 0 for r in failed),
         "recall": c["TP"] / (c["TP"] + c["FN"]), "p_fail": len(failed) / judged,
         "ratio": sum(r["execute_tokens"] for r in failed) / len(failed) / mean_gate,
         "success_ratio": median(r["execute_tokens"] for r in by["TN"]) / mean_gate,
@@ -725,6 +726,9 @@ def main():
         "ValueTPGateK": kilo(tp_gate),
         "ValueTPNetK": kilo(stats["tp_exec"] - tp_gate),
         "ValueTPNetShare": pct((stats["tp_exec"] - tp_gate) / stats["tp_exec"]),
+        # Gate cost on every unreachable trial, blocked or missed: the honest net.
+        "ValueHardGateK": kilo(stats["hard_gate"]),
+        "ValueHardNetK": f"{(stats['tp_exec'] - stats['hard_gate']) / 1000:+,.1f}",
     }
     macros.update(extension_costs(rows))
     for model in ORDER:

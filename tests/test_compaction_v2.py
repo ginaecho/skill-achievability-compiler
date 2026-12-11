@@ -437,6 +437,15 @@ def test_compact_ce_rounds_accepts_a_guarded_repair(monkeypatch):
     assert len(res["rounds"]) == 2
 
 
+def test_compact_ce_rounds_skips_repair_when_the_runtime_blocks_a_tool(monkeypatch):
+    blocked = REFUTED.replace("via `windows_desktop`;", "via `bash`; needs `cloud_account`;")
+    calls = _fake(monkeypatch, [blocked, GOOD])
+    res = llm.compact_ce_rounds("SYS", "USER", RT, provider="anthropic")
+    assert res["bound"].blocked == {"t": ["cloud_account"]}
+    assert res["verdict"].label == "IMPOSSIBLE" and not res["repaired"]
+    assert len(calls) == 1 and [r["kind"] for r in res["rounds"]] == ["first"]
+
+
 def test_compact_ce_rounds_gives_up_after_two_retries(monkeypatch):
     calls = _fake(monkeypatch, [BAD] * 5)
     res = llm.compact_ce_rounds("SYS", "USER", RT, provider="anthropic")

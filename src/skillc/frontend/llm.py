@@ -213,9 +213,11 @@ def compact_ce_rounds(system: str, user: str, runtime, model: str | None = None,
     schema gate gets a located-error retry (`user` + CE_RETRY_PROMPT with the
     error and that reply), at most `retries` times.  A valid document the
     checker judges IMPOSSIBLE gets one counterexample-guided repair (`user` +
-    CE_REPAIR_PROMPT with `explain_refutation`); the repair is kept only if it
-    parses and `repair_violations` finds nothing, otherwise the refuted
-    document stands.  Binding is without pruning, as P2g scores it.
+    CE_REPAIR_PROMPT with `explain_refutation`), unless the runtime blocks one
+    of its Tools: the repair may not drop a 'needs' or add a RUNTIME tool, so
+    that refutation stands without another full-prompt call.  The repair is
+    kept only if it parses and `repair_violations` finds nothing, otherwise the
+    refuted document stands.  Binding is without pruning, as P2g scores it.
 
     Returns {"rounds": [{"round", "kind", "user", "reply", "usage", "ok",
     "error"}], "system", "ok", "error", "ce_text", "parsed", "bound",
@@ -247,7 +249,7 @@ def compact_ce_rounds(system: str, user: str, runtime, model: str | None = None,
         return out
     out.update({k: res[k] for k in ("ce_text", "parsed", "bound", "verdict")})
     out["ok"] = True
-    if repair and res["verdict"].label == "IMPOSSIBLE":
+    if repair and res["verdict"].label == "IMPOSSIBLE" and not res["bound"].blocked:
         expl = explain_refutation(res["verdict"], res["bound"])
         fixed = call("repair", user + CE_REPAIR_PROMPT.format(
             explanation=expl, text=res["ce_text"].strip()))

@@ -284,6 +284,27 @@ def test_compaction_deadline_preserves_the_prior_valid_static_refutation(tmp_pat
     assert result["accounting_complete"] is False
 
 
+@pytest.mark.parametrize("blocked, expected_calls", [({}, 2), ({"t": ["cloud_account"]}, 1)])
+def test_compaction_confirms_a_refutation_only_when_no_tool_is_runtime_blocked(
+        tmp_path, monkeypatch, blocked, expected_calls):
+    calls = []
+
+    def complete(*args, **kwargs):
+        calls.append(kwargs["directory"])
+        return "Skill `skill`.\n", {"usage_native": [{"isByok": False}]}
+
+    monkeypatch.setattr(pilot, "copilot_text_session", complete)
+    monkeypatch.setattr(pilot.bcr, "parse_reply", lambda *a: {
+        "ok": True, "pack": None, "parsed": {}, "withdrawn": {}, "blocked": blocked,
+    })
+    monkeypatch.setattr(pilot, "repair_violations", lambda *a: [])
+    monkeypatch.setattr(pilot, "check", lambda _: SimpleNamespace(label="IMPOSSIBLE"))
+    monkeypatch.setattr(pilot.bcr, "explain_refutation", lambda *a: "refutation")
+    result = pilot.compile_task({"id": "skill"}, "Task.", "model", tmp_path, "stub-token")
+    assert result["verdict"] == "IMPOSSIBLE"
+    assert result["calls"] == len(calls) == expected_calls
+
+
 @pytest.fixture
 def trial_run(tmp_path, monkeypatch):
     run, cache = tmp_path / "run", tmp_path / "cache"

@@ -181,6 +181,69 @@ A higher recall lowers the
 threshold, so a stronger compacting model makes the gate pay off on more
 workloads.
 
+\paragraph{Is this comparison fair?}
+Not entirely, in both directions. Four choices work against the gate.
+(i) Every run is compacted afresh, although a pack for one skill and
+environment can be compacted once and cached. (ii) The barriers of the
+unreachable tasks tend to surface early in the sandbox, and executions stop at 600
+seconds or 30 tool calls, so a failed execution is cheap (median
+\ValueFailedMedian{} tokens); a task whose barrier appears only after long
+work would cost more.
+(iii) A blocked execution never touches the environment, and the verdict
+names the missing capability; neither benefit is priced. (iv) After every
+\emph{impossible} first verdict the gate makes a second, full-prompt
+confirmation call. Four further choices limit what the result can support.
+(v) There is no simpler baseline, such as asking the same model directly
+whether the task can be done, so the benefit of the formal check over a
+plain question is not measured. (vi) We selected the tasks and the share of
+unreachable ones. (vii) Raw tokens weigh a cached input token like a new
+one, which a bill does not. (viii) Five repeats repeat one request.
+
+Table~\ref{tab:reuse} gives three re-analyses of the recorded trials. None
+calls a model. (1) The deterministic requirement reader, the zero-token first
+stage of the tool, refutes \ReaderUnreachableRefuted{} of the
+\ReaderUnreachable{} unreachable tasks and \ReaderReachableRefuted{} of the
+\ReaderReachable{} reachable ones: their barriers need environment facts
+that it does not read, so it saves nothing here. (2) A fixed gate skips the
+confirmation call when the declared runtime blocks a Tool, because the repair
+round may neither drop a requirement nor add a runtime tool. Replaying the
+retained replies, which first reproduces every recorded verdict, it changes
+\FixedVerdictChanges{} verdicts and saves \FixedGateSavedK{}k gate tokens.
+The net on the unreachable tasks moves from \RecordedHardNetK{}k to
+\FixedHardNetK{}k, but over all trials it stays \FixedAllNetK{}k. We chose
+this rule after inspecting these trials, so it needs fresh trials before it
+can be a result. (3) If one recorded compaction per task and model served
+its five runs, the net over all \ValueTrials{} trials would be
+\ReuseNetMinK{}k to \ReuseNetMaxK{}k, over every choice of the cached repeat;
+it is positive for every choice with \ReusePositiveModels{} of the six
+models, and negative for \id{gpt-5.3-codex}, whose packs rarely block. Reuse
+also repeats a wrong block: one cached Sonnet pack blocks up to
+\ReuseWrongMax{} of its 70 reachable runs. Because the five repeats share one
+request, this is the most favourable kind of reuse; one pack serving
+different requests is not measured.
+
+These re-analyses do not prove a benefit. A fair test would compact once per
+skill and environment and serve several distinct requests, compare against a
+direct question to the same model, sample tasks rather than select them,
+include barriers that surface late, and report billed cost as well as tokens,
+all frozen before collection.
+
+\begin{table}[t]
+\centering
+\small
+\resizebox{\linewidth}{!}{%
+\input{figures/eval/skillc_reuse_table}}
+\caption{Token re-analyses of the recorded trials, in thousands; no model
+was called. \emph{Recorded}: the gate as run, a fresh compaction per run with
+a confirmation call after every \emph{impossible} first verdict.
+\emph{Fixed}: without that call when
+the runtime blocks a Tool (chosen post hoc; no verdict changes).
+\emph{Compile once}: one recorded compaction per task and model serves its
+five runs; lowest and highest net over the five choices of the cached run,
+and the most reachable runs that the cached pack wrongly blocks.}
+\label{tab:reuse}
+\end{table}
+
 \paragraph{Limits of this evaluation.}
 The 20 tasks are a deliberately selected set, not a sample of the
 \PilotSourceCount{} skill documents, and the six new tasks were chosen to be

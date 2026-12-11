@@ -465,7 +465,8 @@ def compile_task(case: dict, nl: str, model: str, output: Path, token: str) -> d
         parsed = candidate
         verdict = check(parsed["pack"])
         validation_seconds += time.monotonic() - tick
-        if verdict.label != "IMPOSSIBLE" or previous is not None:
+        # A runtime-blocked Tool cannot be legitimately repaired; skip the full-prompt confirmation.
+        if verdict.label != "IMPOSSIBLE" or previous is not None or parsed["blocked"]:
             break
         previous = parsed["parsed"]
         explanation = bcr.explain_refutation(verdict, bcr._B(parsed["withdrawn"], parsed["blocked"]))
