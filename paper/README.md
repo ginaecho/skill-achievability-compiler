@@ -6,9 +6,9 @@ with `skillachievability.pdf` built from it.
 
 ## Joint and staged compaction appendix (2026-12-11)
 
-The rebuilt PDF has 63 pages. The main text still ends on page 10. The new
+The rebuilt PDF has 62 pages. The main text still ends on page 10. The new
 Appendix J, "Joint and staged compaction on a 400-case sample"
-(`compaction_modes_details.tex`, pages 43 to 45), reports the supplementary
+(`compaction_modes_details.tex`, pages 43 to 44), reports the supplementary
 compaction experiment of `runs\20261205_unified_sample` and
 `runs\20261206_unified_sample_typed_needs`: four Claude models with both
 prompts, and `gpt-5.6-sol` with the typed-needs prompt. It gives verdicts
