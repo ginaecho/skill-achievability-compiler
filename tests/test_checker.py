@@ -727,3 +727,55 @@ def test_adversarial_refutation_is_paper_only():
             "good": [act("f")], "bad": []}}}],
         goal="done"), semantics="adversarial")
     assert v.refuted and v.coverage == "paper-only:adversarial"
+
+
+def _sequential_choices(n, last):
+    """n choices in sequence whose two branches meet in the same world."""
+    steps = [{"choice": {"by": "agent", "branches": {
+        "a": [act("note")], "b": [act("note")]}}} for _ in range(n)]
+    return pack(
+        capabilities={"note": {"add": ["noted"]},
+                      "finish": {"pre": last, "add": ["done"]}},
+        protocol=steps + [act("finish")],
+        goal="done")
+
+
+def test_sequential_choices_do_not_unfold_the_continuation_per_branch(monkeypatch):
+    # Branches that meet in the same world share one typing formula and one
+    # search result.  Unshared, 12 choices need 2**12 unfoldings.  (Projection
+    # still copies the continuation per branch, which is why n stays small.)
+    from skillc.checker import Checker
+    calls = {"typing": 0, "reach": 0}
+    typing, reach = Checker._typing_condition_step, Checker._reach_steps
+
+    def count_typing(self, *args):
+        calls["typing"] += 1
+        return typing(self, *args)
+
+    def count_reach(self, *args):
+        calls["reach"] += 1
+        return reach(self, *args)
+
+    monkeypatch.setattr(Checker, "_typing_condition_step", count_typing)
+    monkeypatch.setattr(Checker, "_reach_steps", count_reach)
+    good = check(_sequential_choices(12, "noted"))
+    assert good.achievable and good.protocol == "WELL_TYPED"
+    assert calls["typing"] < 200
+    calls["reach"] = 0
+    # every one of the 2**12 paths ends at the same blocked action
+    bad = check(_sequential_choices(12, "never"))
+    assert bad.refuted
+    assert calls["reach"] < 200
+
+
+def test_sharing_keeps_branch_worlds_apart():
+    # The two branches end in different worlds, so the continuation is typed
+    # once per world: the branch that lacks the guard still rejects.
+    v = check(pack(
+        capabilities={"prepare": {"add": ["ready"]},
+                      "skip": {"add": ["skipped"]},
+                      "ship": {"pre": "ready", "add": ["done"]}},
+        protocol=[{"choice": {"by": "agent", "branches": {
+            "a": [act("prepare")], "b": [act("skip")]}}}, act("ship")],
+        goal="done"))
+    assert v.achievable and v.protocol == "REJECTED"

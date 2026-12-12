@@ -416,6 +416,13 @@ class Checker:
         self.solver_unknown = False      # >=1 query hit the solver budget
         self.typing_fresh = 0            # branch-local post-state variables
         self.typing_condition: z3.BoolRef | None = None
+        # Sharing for the two recursive procedures (see _typing_condition and
+        # _reach).  Both are keyed on the identity of the remaining steps, so
+        # they are only valid while self.p is alive, which is the lifetime of
+        # this Checker.  The stored states keep the z3 terms alive, so a term
+        # id in a key cannot be reused by another term.
+        self._typing_memo: dict = {}     # sub-derivation -> (formula, state)
+        self._dead: dict = {}            # search configuration -> state
         # prt(G) roles the pack declares no behaviour for: the residue of the
         # participant-agreement side condition (see session.ConformanceReport)
         self.assumed_conformant: tuple = ()
@@ -640,6 +647,7 @@ class Checker:
                 # of the first search.
                 self.typing_condition = typing_condition
                 self.loop_seen.clear()
+                self._dead.clear()
                 self.blocked.clear()
                 self.defeated.clear()
                 typed, typed_state = self._reach(
@@ -748,8 +756,32 @@ class Checker:
     def _typing_condition(self, steps: list[dict], st: TypingState,
                           recenv: dict[str, list[dict]],
                           seen: frozenset) -> z3.BoolRef:
+        """The T-Comm/T-Act/T-Goal premises of `steps` from world `st`.
+
+        The condition is a function of the remaining steps, the world and the
+        coinductive hypotheses `seen`; `recenv` is fixed by the steps (a
+        `continue` is lexically bound).  Branches of a choice that reach the
+        same continuation in the same world therefore share one formula
+        instead of each unfolding its own copy, which keeps the formula a
+        DAG: without sharing its size is exponential in the number of
+        sequential choices.  A shared sub-formula reuses the fresh
+        post-state variables of its first construction.  Those variables
+        occur nowhere else, so the conjunction is equisatisfiable with the
+        tree unfolding that would have named them apart."""
         if not steps:
             return z3.BoolVal(True)
+        key = (tuple(map(id, steps)), st.true_preds,
+               tuple((var, value.get_id()) for var, value in st.values), seen)
+        shared = self._typing_memo.get(key)
+        if shared is not None:
+            return shared[0]
+        condition = self._typing_condition_step(steps, st, recenv, seen)
+        self._typing_memo[key] = (condition, st)
+        return condition
+
+    def _typing_condition_step(self, steps: list[dict], st: TypingState,
+                               recenv: dict[str, list[dict]],
+                               seen: frozenset) -> z3.BoolRef:
         step, rest = steps[0], steps[1:]
         if "goal" in step:
             return z3.And(
@@ -871,7 +903,30 @@ class Checker:
 
     def _reach(self, steps: list[dict], st: State,
                recenv: dict) -> tuple[bool, State]:
-        """(reached_goal, witnessing/end state).  Existential over branches."""
+        """(reached_goal, witnessing/end state).  Existential over branches.
+
+        A configuration (remaining steps, predicates, numeric versions, path
+        condition) whose search failed is remembered and not searched again.
+        This is exact, not an approximation: the only other input of the
+        search is `loop_seen`, which only grows during one search, and a
+        larger `loop_seen` only cuts more paths, so a configuration that
+        failed once fails again.  The frontier is unchanged as well, because
+        a repeated search would only repeat messages that are deduplicated.
+        `_decide` clears the memory together with `loop_seen`.  The path of
+        a state is the witness and is not part of the configuration."""
+        if not steps:
+            return self._reach_steps(steps, st, recenv)
+        key = (tuple(map(id, steps)), st.true_preds, st.version,
+               tuple(c.get_id() for c in st.arith))
+        if key in self._dead:
+            return False, st
+        ok, end = self._reach_steps(steps, st, recenv)
+        if not ok:
+            self._dead[key] = st
+        return ok, end
+
+    def _reach_steps(self, steps: list[dict], st: State,
+                     recenv: dict) -> tuple[bool, State]:
         cur = st
         for i, s in enumerate(steps):
             if "goal" in s:                        # explicit goal marker
