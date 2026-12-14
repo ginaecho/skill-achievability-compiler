@@ -150,7 +150,7 @@ build both.
 
 **A. Hosted on Azure (recommended for a URL other people open).** The pattern exists:
 `demo/skillc-a365-demo/deploy/` (Dockerfile, `build_context.py`, README with the resource names)
-runs that demo on Azure Container Apps with `SKILLC_DEMO_HOSTED=1`. The model must then be the
+ran that demo on Azure Container Apps with `SKILLC_DEMO_HOSTED=1` (deleted on 2026-12-14; the README recreates it). The model must then be the
 Azure AI Foundry deployment, called by the server. The Copilot subscription cannot serve a hosted
 app: it is a personal sign-in, and the guarded transport needs the Windows install of Copilot CLI.
 
