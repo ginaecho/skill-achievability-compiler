@@ -15,7 +15,7 @@ only on purpose.
 | Container Apps environment | `cae-skillc-demo` |
 | Container app | `skillc-check-and-monitor` (deleted): 0.5 CPU, 1 GiB, **exactly one replica** (0 to 1) |
 | Azure AI Foundry resource and deployment | `foundary-tzuc06` (`rg-tzuc06`), `gpt-5.4`; the app's system identity had "Cognitive Services OpenAI User" on the resource |
-| Entra app | `skillc-a365-demo`, app id `7556ea51-0424-415b-8c53-df1ab2b5238e`, shared with the other demo; the secret named `check-and-monitor` ends 2026-12-30 |
+| Entra app | `skillc-a365-demo` (app id `7556ea51-0424-415b-8c53-df1ab2b5238e`), deleted on 2026-12-14; a recreated app needs a new registration (see "Sign-in" below) |
 
 A recreated app has real agent runs off until they are switched on (see "Real agent runs"
 below); the deleted one had them on, with the default limits.

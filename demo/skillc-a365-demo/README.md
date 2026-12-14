@@ -12,8 +12,8 @@ python demo/skillc-a365-demo/app.py            # opens 127.0.0.1:8765
 python demo/skillc-a365-demo/app.py run replit-production-db-deletion --guard   # the same log in a terminal
 ```
 
-Standard library only; offline: no model calls, no network, no tenant. A hosted copy runs on Azure
-Container Apps ([`deploy/README.md`](deploy/README.md)).
+Standard library only; offline: no model calls, no network, no tenant. The hosted copy on Azure
+Container Apps was deleted on 2026-12-14 ([`deploy/README.md`](deploy/README.md) recreates it).
 
 ## Present it
 

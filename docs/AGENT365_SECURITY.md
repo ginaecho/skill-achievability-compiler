@@ -11,6 +11,7 @@ production Agent 365 integration.
 
 - [Threat model and findings](#threat-model-and-findings)
 - [New reusable module: `skillc.security`](#new-reusable-module-skillcsecurity)
+- [Identity and authentication with Agent 365](#identity-and-authentication-with-agent-365)
 - [Strict Agent Framework middleware](#strict-agent-framework-middleware)
 - [Group receive bridge: intentional compatibility change](#group-receive-bridge-intentional-compatibility-change)
 - [Reproduce without accounts, models or network](#reproduce-without-accounts-models-or-network)
@@ -104,6 +105,36 @@ SharePoint update. For mutable sources, use version-specific reads and condition
 operations/host coordination to address changes between validation and delivery.
 The supplied Microsoft client still enforces effective permissions and resource
 policy. A local allowlist is not a replacement for Entra, Purview/DLP or Conditional Access.
+
+## Identity and authentication with Agent 365
+
+SkillC ships no Entra app registration and needs none. Neither way of attaching it to an
+agent opens a network endpoint:
+
+| How SkillC attaches | Where it runs | Whose identity |
+|---|---|---|
+| Agent Framework middleware (`skillc.integrations.agent_framework`) | Inside the customer's agent process | The customer's agent (its Entra Agent ID or app registration). SkillC receives no token. |
+| `skillc monitor mcp` | A local child process of the host, MCP over stdio | The host that starts it. There is no HTTP listener. |
+
+Calls the agent makes to Microsoft 365 or other APIs keep using the agent's own
+credentials; SkillC only allows or refuses them before they run.
+
+If SkillC is ever offered as a **hosted** service (a remote MCP server or HTTP API that
+Agent 365 agents call over the network), that service needs its own design before it is
+exposed:
+
+1. Its own Entra app registration, owned by the team that runs the service. Do not reuse
+   a demo registration (the demos' `skillc-a365-demo` registration was deleted on
+   2026-12-14).
+2. Microsoft Entra SSO for the plugin (the "Configure Microsoft Entra SSO authentication"
+   page in the Microsoft plugin docs): the API is secured by that registration and
+   validates the audience, issuer and tenant of every token.
+3. For a service in the Microsoft tenant: token validation through a supported MISE
+   version, so that the MISE compliance KPI reports the service as compliant.
+4. Per-tenant and per-principal isolation of monitor state (see the next section).
+
+None of this exists in the repository today; the hosted demos are offline replays with no
+SkillC API.
 
 ## Strict Agent Framework middleware
 

@@ -200,9 +200,9 @@ start the same way as the applications.
 | [Real skills, end to end](demo/real-skill-cases/README.md) | A recording of five public skills compiled and decided | play the [`.mp4`](demo/real-skill-cases/skillc-real-skills-demo.mp4) | |
 
 "With skillc. Without skillc." defaults to port 8765, the same as Execution Atlas, so the command
-above moves it to 8766 and both can run at once. It also has a
-[hosted copy](demo/skillc-a365-demo/deploy/README.md) on Azure Container Apps. It has no model
-mode.
+above moves it to 8766 and both can run at once. Its hosted copy on Azure Container Apps was
+deleted on 2026-12-14; [deploy/README.md](demo/skillc-a365-demo/deploy/README.md) recreates it. It
+has no model mode.
 
 "Check and monitor" can run real agents in place of the recorded ones. Both commands need
 `SKILLC_ALLOW_MODEL_CALLS=1`, as above:
