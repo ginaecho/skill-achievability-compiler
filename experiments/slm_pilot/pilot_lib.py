@@ -198,26 +198,45 @@ def evaluate(model, tok, examples: list, envs: dict, prompt: str = "short",
 # QLoRA training with a time budget
 # --------------------------------------------------------------------------
 
-def add_adapter(model, r: int = 16, alpha: int = 32, dropout: float = 0.05):
+def add_adapter(model, r: int = 16, alpha: int = 32, dropout: float = 0.05,
+                gradient_checkpointing: bool = True):
+    """Add a LoRA adapter. Gradient checkpointing saves memory and costs speed;
+    switch it off on a large GPU."""
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
     if getattr(model, "is_loaded_in_4bit", False):
-        model = prepare_model_for_kbit_training(model)
-    try:
-        model.gradient_checkpointing_enable()
-    except Exception:
-        pass
+        model = prepare_model_for_kbit_training(
+            model, use_gradient_checkpointing=gradient_checkpointing)
+    if gradient_checkpointing:
+        try:
+            model.gradient_checkpointing_enable()
+        except Exception:
+            pass
     cfg = LoraConfig(r=r, lora_alpha=alpha, lora_dropout=dropout, bias="none",
                      target_modules="all-linear", task_type="CAUSAL_LM")
     model = get_peft_model(model, cfg)
     return model
 
 
-def train(model, tok, examples: list, minutes: float = 30.0, lr: float = 2e-4,
+def _adapter_state(model) -> dict:
+    return {k: v.detach().cpu() for k, v in model.state_dict().items() if "lora_" in k}
+
+
+def train(model, tok, examples: list, minutes: float | None = 30.0, lr: float = 2e-4,
           accumulate: int = 8, max_tokens: int = 6_000, seed: int = 0,
-          log_every: int = 20) -> dict:
-    """Train the adapter on (short prompt -> target pack) until `minutes` pass or
-    one pass over the data ends. Only the target tokens carry loss. Returns the
-    measured speed, which sizes the full training run."""
+          log_every: int = 20, epochs: int = 1, schedule: bool = False,
+          warmup: float = 0.03, checkpoint_dir=None, checkpoint_every: int = 25,
+          on_epoch_end=None) -> dict:
+    """Train the adapter on (short prompt -> target pack). Only the target tokens
+    carry loss. Stops after `epochs` passes, or when `minutes` pass (None: no
+    time limit). Returns the measured speed.
+
+    schedule=True warms the learning rate up over the first `warmup` share of the
+    steps and then lowers it along a cosine to a tenth of `lr`.
+
+    With `checkpoint_dir`, the adapter, the optimizer and the position are saved
+    every `checkpoint_every` optimizer steps and at each end of a pass, and a
+    run started again with the same arguments continues from the last save.
+    `on_epoch_end(epoch)` is called after each pass (for example to evaluate)."""
     import random
     import torch
 
@@ -226,15 +245,65 @@ def train(model, tok, examples: list, minutes: float = 30.0, lr: float = 2e-4,
     opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.0)
     use_amp = device.type == "cuda"
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
-    order = list(range(len(examples)))
-    random.Random(seed).shuffle(order)
+    total_steps = max(1, epochs * len(examples) // accumulate)
+    state_path = Path(checkpoint_dir) / "state.pt" if checkpoint_dir else None
+
+    def set_lr(step: int) -> float:
+        if not schedule:
+            return lr
+        w = max(1, int(warmup * total_steps))
+        if step < w:
+            f = (step + 1) / w
+        else:
+            p = min(1.0, (step - w) / max(1, total_steps - w))
+            f = 0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * p))
+        for g in opt.param_groups:
+            g["lr"] = lr * f
+        return lr * f
+
+    epoch0 = pos0 = steps = done = skipped = tokens = 0
+    losses, window = [], []
+    if state_path and state_path.exists():
+        st = torch.load(state_path, map_location="cpu")
+        model.load_state_dict(st["adapter"], strict=False)
+        opt.load_state_dict(st["optimizer"])
+        scaler.load_state_dict(st["scaler"])
+        epoch0, pos0, steps, done = st["epoch"], st["pos"], st["steps"], st["done"]
+        skipped, tokens, losses = st["skipped"], st["tokens"], st["losses"]
+        print(f"  resumed at pass {epoch0 + 1}, position {pos0}, step {steps}", flush=True)
+
+    def checkpoint(epoch: int, pos: int) -> None:
+        if not state_path:
+            return
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = state_path.with_suffix(".tmp")
+        torch.save({"adapter": _adapter_state(model), "optimizer": opt.state_dict(),
+                    "scaler": scaler.state_dict(), "epoch": epoch, "pos": pos, "steps": steps,
+                    "done": done, "skipped": skipped, "tokens": tokens, "losses": losses}, tmp)
+        tmp.replace(state_path)
+
     model.train()
     started = time.monotonic()
-    done = skipped = tokens = 0
-    losses, window = [], []
+    tokens_at_start = tokens
+    out_of_time = False
     opt.zero_grad(set_to_none=True)
-    for i in order:
-        if time.monotonic() - started > minutes * 60:
+    plan = []
+    for epoch in range(epoch0, epochs):
+        order = list(range(len(examples)))
+        random.Random(seed + epoch).shuffle(order)
+        plan += [(epoch, pos, i) for pos, i in enumerate(order)
+                 if not (epoch == epoch0 and pos < pos0)]
+        plan.append((epoch, len(order), None))          # end of the pass
+    for epoch, pos, i in plan:
+        if i is None:
+            checkpoint(epoch + 1, 0)
+            if on_epoch_end is not None:
+                model.eval()
+                on_epoch_end(epoch + 1)
+                model.train()
+            continue
+        if minutes is not None and time.monotonic() - started > minutes * 60:
+            out_of_time = True
             break
         ex = examples[i]
         p_ids = prompt_ids(tok, ex["short_system"], ex["user"])
@@ -257,20 +326,26 @@ def train(model, tok, examples: list, minutes: float = 30.0, lr: float = 2e-4,
         tokens += x.shape[1]
         window.append(loss.detach().item())
         if done % accumulate == 0:
+            set_lr(steps)
             scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(params, 1.0)
             scaler.step(opt)
             scaler.update()
             opt.zero_grad(set_to_none=True)
+            steps += 1
+            if steps % checkpoint_every == 0:
+                checkpoint(epoch, pos + 1)
         if done % log_every == 0:
             losses.append(round(sum(window) / len(window), 4))
             window = []
             print(f"  {done} examples, loss {losses[-1]}, "
-                  f"{tokens / (time.monotonic() - started):.0f} tokens/s", flush=True)
+                  f"{(tokens - tokens_at_start) / (time.monotonic() - started):.0f} tokens/s",
+                  flush=True)
     seconds = time.monotonic() - started
     model.eval()
     return {"examples_trained": done, "examples_skipped_too_long_or_memory": skipped,
             "examples_available": len(examples), "tokens": tokens,
-            "seconds": round(seconds), "tokens_per_second": round(tokens / max(seconds, 1e-9)),
-            "loss_curve": losses,
-            "full_pass_finished": done + skipped == len(examples)}
+            "seconds": round(seconds),
+            "tokens_per_second": round((tokens - tokens_at_start) / max(seconds, 1e-9)),
+            "loss_curve": losses, "optimizer_steps": steps,
+            "full_pass_finished": not out_of_time and done + skipped >= len(examples)}

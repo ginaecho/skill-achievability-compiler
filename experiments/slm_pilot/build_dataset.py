@@ -148,4 +148,5 @@ def main() -> None:
     print(json.dumps(meta, indent=1))
 
 
-main()
+if __name__ == "__main__":
+    main()
