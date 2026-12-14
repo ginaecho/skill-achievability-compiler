@@ -157,6 +157,85 @@ def generate(model, tok, system: str, user: str, max_new_tokens: int = 900) -> d
             "tokens_out": int(len(new)), "seconds": time.monotonic() - started}
 
 
+def generate_batch(model, tok, prompts: list, max_new_tokens: int = 900,
+                   temperature: float = 0.0, samples: int = 1) -> list:
+    """Generate for several prompts (lists of token ids) in one call. Shorter
+    prompts are padded on the left. temperature 0 is greedy; above 0 it samples
+    and returns `samples` replies per prompt. Returns one list of
+    {"reply", "tokens_in", "tokens_out", "seconds"} per prompt. `seconds` is the
+    time of the whole call divided by the number of replies."""
+    import torch
+    device = next(model.parameters()).device
+    width = max(len(p) for p in prompts)
+    x = torch.full((len(prompts), width), tok.pad_token_id, dtype=torch.long, device=device)
+    mask = torch.zeros_like(x)
+    for i, p in enumerate(prompts):
+        x[i, width - len(p):] = torch.tensor(p, device=device)
+        mask[i, width - len(p):] = 1
+    kwargs = {"max_new_tokens": max_new_tokens, "pad_token_id": tok.pad_token_id}
+    if temperature > 0:
+        kwargs.update(do_sample=True, temperature=temperature, top_p=0.95,
+                      num_return_sequences=samples)
+    else:
+        kwargs.update(do_sample=False)
+        samples = 1
+    started = time.monotonic()
+    with torch.no_grad():
+        out = model.generate(input_ids=x, attention_mask=mask, **kwargs)
+    seconds = (time.monotonic() - started) / len(out)
+    result = []
+    for i, p in enumerate(prompts):
+        replies = []
+        for j in range(samples):
+            new = out[i * samples + j][width:]
+            n = int((new != tok.pad_token_id).sum())
+            replies.append({"reply": tok.decode(new, skip_special_tokens=True),
+                            "tokens_in": len(p), "tokens_out": n, "seconds": seconds})
+        result.append(replies)
+    return result
+
+
+def evaluate_batched(model, tok, examples: list, envs: dict, prompt: str = "short",
+                     batch_tokens: int = 60_000, max_batch: int = 16,
+                     max_input_tokens: int = 12_000, out_path=None) -> list:
+    """`evaluate` with greedy batched generation: cases of similar length share a
+    call. Check on the model in use that a batched reply equals the single one
+    before trusting it; a model may not ignore the padding."""
+    import torch
+    todo = []
+    for k, ex in enumerate(examples):
+        system = ex["full_system"] if prompt == "full" else ex["short_system"]
+        todo.append((k, ex, prompt_ids(tok, system, ex["user"])))
+    todo.sort(key=lambda t: len(t[2]))
+    rows, started, i = {}, time.monotonic(), 0
+    while i < len(todo):
+        batch = [todo[i]]
+        while (i + len(batch) < len(todo) and len(batch) < max_batch
+               and (len(batch) + 1) * len(todo[i + len(batch)][2]) <= batch_tokens):
+            batch.append(todo[i + len(batch)])
+        i += len(batch)
+        if len(batch[0][2]) > max_input_tokens:
+            outs = [[{"reply": "", "tokens_in": len(p), "tokens_out": 0, "seconds": 0.0}]
+                    for _, _, p in batch]
+        else:
+            try:
+                outs = generate_batch(model, tok, [p for _, _, p in batch])
+            except torch.cuda.OutOfMemoryError:
+                torch.cuda.empty_cache()
+                outs = [generate_batch(model, tok, [p])[0] for _, _, p in batch]
+        for (k, ex, p), g in zip(batch, outs):
+            g = g[0]
+            s = (score_reply(ex, g["reply"], envs) if g["tokens_out"] else
+                 {"parsed": False, "admitted": False, "verdict": "TOO_LONG",
+                  "error": "input too long"})
+            rows[k] = {"id": ex["id"], "label": ex["label"], "has_request": ex["has_request"],
+                       "env": ex["env"], "prompt": prompt, **g, **s}
+        print(f"  {len(rows)} cases, {time.monotonic() - started:.0f}s", flush=True)
+        if out_path:
+            Path(out_path).write_text("".join(json.dumps(rows[k]) + "\n" for k in sorted(rows)))
+    return [rows[k] for k in sorted(rows)]
+
+
 def evaluate(model, tok, examples: list, envs: dict, prompt: str = "short",
              limit: int | None = None, minutes: float | None = None,
              max_input_tokens: int = 12_000, out_path=None, log_every: int = 10) -> list:

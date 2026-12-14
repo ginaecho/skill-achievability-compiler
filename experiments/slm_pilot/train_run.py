@@ -29,6 +29,8 @@ p.add_argument("--max-train-tokens", type=int, default=12000)
 p.add_argument("--gradient-checkpointing", action="store_true")
 p.add_argument("--dev-cases", type=int, default=200)
 p.add_argument("--seed", type=int, default=0)
+p.add_argument("--extra", nargs="*", default=[],
+               help="more training files, for example the output of selftrain_gen.py")
 a = p.parse_args()
 
 sys.path.insert(0, a.data)
@@ -50,7 +52,9 @@ def save() -> None:
 
 envs = json.load(open(os.path.join(a.data, "envs.json"), encoding="utf-8"))
 train = L.load_jsonl(os.path.join(a.data, "train.jsonl"))
-dev = L.load_jsonl(os.path.join(a.data, "dev.jsonl"))
+for extra in a.extra:
+    train += L.load_jsonl(extra)
+dev =L.load_jsonl(os.path.join(a.data, "dev.jsonl"))
 random.Random(a.seed).shuffle(dev)
 dev = dev[:a.dev_cases]
 print(len(train), "training examples,", len(dev), "development cases", flush=True)
@@ -64,8 +68,8 @@ model.print_trainable_parameters()
 
 def after_pass(epoch: int) -> None:
     model.save_pretrained(os.path.join(a.out, f"adapter_pass{epoch}"))
-    rows = L.evaluate(model, tok, dev, envs, prompt="short", log_every=20,
-                      out_path=os.path.join(a.out, f"dev_pass{epoch}.jsonl"))
+    rows = L.evaluate_batched(model, tok, dev, envs, prompt="short",
+                              out_path=os.path.join(a.out, f"dev_pass{epoch}.jsonl"))
     s = L.summarize(rows)
     s["replies_with_thinking"] = sum("<think" in r["reply"] for r in rows)
     s["gpu_peak_gb"] = round(torch.cuda.max_memory_allocated() / 2**30, 1)
