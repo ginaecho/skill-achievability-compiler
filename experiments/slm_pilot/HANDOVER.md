@@ -1,5 +1,8 @@
 # Handover: train a small model for skillc compaction, on Azure
 
+> **Out of date in part (2026-12-15).** The model is trained and tested. Read `TRAINING.md` first: it
+> replaces sections 1, 5, 6, 7, 8 and 10 of this file. Section 3 (rules) still applies in full.
+
 Written 2026-12-14 for the agent who takes this over. Owner: Gina (GitHub user `ginaecho`).
 Repository: `ginaecho/skill-achievability-compiler`. Working branch with the pilot code:
 `claude/project-thread-jdec3x`, folder `experiments/slm_pilot/`.

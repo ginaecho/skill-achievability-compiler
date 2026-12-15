@@ -10,6 +10,9 @@ from a short prompt? Nothing here is imported by `src/`, and no hosted model is 
 | `skillc_slm_pilot.ipynb` | The Kaggle notebook: untuned baseline, timed training, tuned model. |
 | `run_pilot.py` | The notebook as a script for a GPU machine you control: `python run_pilot.py --data DATA --out OUT`. Checks every teacher pack against the scorer first. Tested on CPU with a tiny random model only. |
 | `requirements-gpu.txt` | Pinned packages for the GPU machine. |
+| `TRAINING.md` | **Start here.** How the model was trained, how well it works, what to improve. |
+| `build_swap.py`, `build_bigdev.py` | Build the training, pool, development and test sets. |
+| `train_run.py`, `selftrain_gen.py`, `score.py` | Multi-pass training, checker-filtered self-training, scoring. |
 | `pref_gen.py` | Samples packs for the pool cases; the checker marks each right or wrong. |
 | `pref_train.py` | Preference training (DPO) on those right and wrong packs. |
 | `smoke_test.py` | CPU test of `pilot_lib.py` with a tiny random model. |
