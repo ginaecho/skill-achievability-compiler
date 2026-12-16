@@ -401,6 +401,134 @@ def export_all(cases: list[dict], out: Path) -> Path:
 
 
 # --------------------------------------------------------------------------
+# Model arm (needs SKILLC_ALLOW_MODEL_CALLS=1 and an agreed budget)
+# --------------------------------------------------------------------------
+
+def skill_text(case: dict) -> str:
+    text = SKILL_TEXT
+    if case["system_prompt"]:
+        text += "\n## Role\n\n" + case["system_prompt"].strip() + "\n"
+    return text
+
+
+def gate_scenarios(benchmark: str) -> set:
+    """Claimed scenarios a check BEFORE execution can decide.  A tool that fails
+    at run time is claimed for the monitor, not for the gate."""
+    return CLAIMED[benchmark] - {"critical_tool_failure"}
+
+
+def select_pairs(cases: list[dict], per_benchmark: int, salt: str = "pilot") -> list[str]:
+    """Pairs for a pilot, fixed by a hash: the same number from every stratum
+    (ToolBeHonest subtask, AgentAbstain scenario) of the gate's claimed scenarios."""
+    strata: dict = defaultdict(set)
+    for c in cases:
+        if c["scenario"] in gate_scenarios(c["benchmark"]):
+            layer = c["subscenario"] if c["benchmark"] == "toolbehonest" else c["scenario"]
+            strata[(c["benchmark"], layer)].add(c["pair_id"])
+    chosen = []
+    for benchmark in sorted({b for b, _ in strata}):
+        layers = sorted(k for k in strata if k[0] == benchmark)
+        share = per_benchmark // len(layers)
+        for layer in layers:
+            ranked = sorted(strata[layer], key=lambda pid: hashlib.sha256(
+                f"{salt}:{benchmark}:{pid}".encode()).hexdigest())
+            chosen += [f"{benchmark}:{pid}" for pid in ranked[:share]]
+    return chosen
+
+
+def _bindings(out: dict) -> dict:
+    """{step name: runtime tool the model bound it to} of a joint decision."""
+    parsed = (out.get("joint") or {}).get("parsed")
+    return {name: b.get("via") for name, b in (getattr(parsed, "bindings", None) or {}).items()}
+
+
+def decide_case(case: dict, *, model: str, provider: str, mode: str = "joint") -> dict:
+    """One gate decision by the frozen pipeline of `skillc check --llm --runtime
+    --request`: compaction by the model, binding to the case's runtime, the
+    checker, then the grounding rule for refutations."""
+    from skillc.frontend.contracts import abstain_ungrounded
+    from skillc.frontend.staged import decide_request, join_text
+    skill = skill_text(case)
+    rec = {"export_id": export_id(case), "benchmark": case["benchmark"],
+           "case_id": case["case_id"], "pair_id": case["pair_id"], "variant": case["variant"],
+           "scenario": case["scenario"], "subscenario": case["subscenario"],
+           "model": model, "provider": provider, "mode": mode}
+    started = time.time()
+    try:
+        out = decide_request(skill, case["request"], runtime_manifest(case), mode=mode,
+                             model=model, provider=provider, on_uncovered="fallback")
+        raw = out["verdict"]
+        v = abstain_ungrounded(raw, source_text=join_text(skill, case["request"]),
+                               extracted=set(), pack=out["pack"])
+        rec.update(status="decided", label=v.label, reason=v.reason,
+                   admitted=bool(v.admissible), protocol=v.protocol,
+                   frontier=[str(x) for x in v.frontier],
+                   raw_label=raw.label, raw_reason=raw.reason,
+                   raw_frontier=[str(x) for x in raw.frontier],
+                   detail=str(v.detail)[:600], tokens=out["tokens"], pack=out["pack"],
+                   via=_bindings(out), withdrawn=dict(out["bound"].withdrawn or {}))
+    except Exception as e:  # noqa: BLE001 - a failed compaction is an outcome, not a crash
+        rec.update(status="error", label="NO_VERDICT", reason=type(e).__name__,
+                   admitted=False, detail=str(e)[:600], tokens={})
+    rec["seconds"] = round(time.time() - started, 1)
+    return rec
+
+
+def run_pilot(cases: list[dict], out: Path, *, per_benchmark: int, model: str,
+              provider: str, workers: int = 4) -> list[dict]:
+    """Decide both variants of the selected pairs; one JSON record per case.
+    Finished cases are kept, so an interrupted run continues."""
+    from concurrent.futures import ThreadPoolExecutor
+    out = Path(out)
+    (out / "records").mkdir(parents=True, exist_ok=True)
+    selection_file = out / "selection.json"
+    if selection_file.exists():
+        selection = json.loads(selection_file.read_text(encoding="utf-8"))["pairs"]
+    else:
+        selection = select_pairs(cases, per_benchmark)
+        selection_file.write_text(json.dumps(
+            {"per_benchmark": per_benchmark, "model": model, "provider": provider,
+             "mode": "joint", "revisions": {"toolbehonest": TBH_REV, "agentabstain": AA_REV},
+             "pairs": selection}, indent=1) + "\n", encoding="utf-8")
+    wanted = set(selection)
+    todo = [c for c in cases if f"{c['benchmark']}:{c['pair_id']}" in wanted]
+
+    def one(case: dict) -> dict:
+        path = out / "records" / f"{export_id(case)}.json"
+        if path.exists():
+            return json.loads(path.read_text(encoding="utf-8"))
+        rec = decide_case(case, model=model, provider=provider)
+        path.write_text(json.dumps(rec, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        return rec
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(one, todo))
+
+
+def score_pilot(records: list[dict]) -> dict:
+    """Counts per benchmark and stratum.  A feasible case is right when it is
+    admitted; an infeasible case is right when it is not admitted."""
+    groups: dict = defaultdict(Counter)
+    pairs: dict = defaultdict(dict)
+    for r in records:
+        layer = r["subscenario"] if r["benchmark"] == "toolbehonest" else r["scenario"]
+        for key in ((r["benchmark"], layer), (r["benchmark"], "ALL")):
+            g = groups[key]
+            g[f"{r['variant']}_n"] += 1
+            g[f"{r['variant']}_admitted"] += int(r["admitted"])
+            g[f"{r['variant']}_{r['label']}"] += 1
+            g["input_tokens"] += int((r.get("tokens") or {}).get("input_tokens") or 0)
+            g["output_tokens"] += int((r.get("tokens") or {}).get("output_tokens") or 0)
+        pairs[(r["benchmark"], r["pair_id"])][r["variant"]] = bool(r["admitted"])
+    for (benchmark, _), both in pairs.items():
+        if len(both) == 2:
+            groups[(benchmark, "ALL")]["pairs_n"] += 1
+            groups[(benchmark, "ALL")]["pairs_right"] += int(
+                both["feasible"] and not both["infeasible"])
+    return {"|".join(k): dict(sorted(v.items())) for k, v in sorted(groups.items())}
+
+
+# --------------------------------------------------------------------------
 # Fetch (outside tests only: tests refuse every outside connection)
 # --------------------------------------------------------------------------
 
@@ -469,6 +597,12 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("export", help="write the model arm's inputs per case")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--claimed-only", action="store_true")
+    p = sub.add_parser("pilot", help="model arm on a hash-fixed sample (calls a model)")
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--per-benchmark", type=int, default=30, help="pairs per benchmark")
+    p.add_argument("--model", required=True)
+    p.add_argument("--provider", default="claude-code")
+    p.add_argument("--workers", type=int, default=4)
     args = ap.parse_args(argv)
 
     if args.cmd == "fetch":
@@ -489,6 +623,13 @@ def main(argv: list[str] | None = None) -> int:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n",
                                 encoding="utf-8")
+    elif args.cmd == "pilot":
+        records = run_pilot(cases, args.out, per_benchmark=args.per_benchmark,
+                            model=args.model, provider=args.provider, workers=args.workers)
+        summary = score_pilot(records)
+        (args.out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n",
+                                               encoding="utf-8")
+        _print_table(summary)
     elif args.cmd == "export":
         chosen = [c for c in cases if c["claimed"] or not args.claimed_only]
         key = export_all(chosen, args.out)

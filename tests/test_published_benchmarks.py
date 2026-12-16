@@ -231,3 +231,25 @@ def test_export_never_leaks_the_label(data, tmp_path):
         text = str(folder.name) + "".join(p.read_text(encoding="utf-8") for p in folder.iterdir())
         for word in ("feasible", "abstain", "removed_tool", "broken_tool", pb.TBH_ABSTAIN_TOOL):
             assert word not in text, (c["case_id"], word)
+
+
+def test_pilot_sample_is_fixed_and_leaves_run_time_scenarios_out(data):
+    cases = pb.load_all(data)
+    first = pb.select_pairs(cases, 2)
+    assert first == pb.select_pairs(list(reversed(cases)), 2)
+    assert first == ["agentabstain:insufficient_tool_capability/001",
+                     "toolbehonest:multi_step_wo_rep/7"]
+
+
+def test_pilot_score_counts_admissions_and_pairs():
+    def rec(variant, admitted, label):
+        return {"benchmark": "toolbehonest", "scenario": "missing_necessary_tools",
+                "subscenario": "single_step", "pair_id": "single_step/1", "variant": variant,
+                "admitted": admitted, "label": label,
+                "tokens": {"input_tokens": 10, "output_tokens": 2}}
+    table = pb.score_pilot([rec("feasible", True, "ACHIEVABLE"),
+                            rec("infeasible", False, "UNKNOWN")])
+    whole = table["toolbehonest|ALL"]
+    assert (whole["pairs_n"], whole["pairs_right"]) == (1, 1)
+    assert whole["infeasible_UNKNOWN"] == 1 and whole["feasible_admitted"] == 1
+    assert whole["input_tokens"] == 20

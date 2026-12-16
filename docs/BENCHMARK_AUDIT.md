@@ -17,6 +17,7 @@ benchmarks are audited here; the others in the plan are not yet audited.
 - [HERA-Bench](#hera-bench)
 - [What this changes in the plan](#what-this-changes-in-the-plan)
 - [Adapters and a check without a model](#adapters-and-a-check-without-a-model)
+- [Model pilot](#model-pilot)
 - [Not yet audited](#not-yet-audited)
 
 ## Result
@@ -283,6 +284,16 @@ What this shows:
 In the AgentAbstain missing-tool cases the removed tool is the first step of the reference plan in
 20 of 34 and a later step in 14.
 
+## Model pilot
+
+A first model run on 60 pairs is reported in
+[`runs/20261216_published_pilot/REPORT.md`](../runs/20261216_published_pilot/REPORT.md). In short:
+the gate blocks 14 of 15 infeasible cases of AgentAbstain's missing-tool scenario and admits all
+15 feasible ones, but blocks only 7 of 45 infeasible cases in the other three rows. On ToolBeHonest
+the main cause is that the model's own answer stands in for the missing tool, which the
+benchmark counts as unsolvable and skillc's runtime model allows. ToolBeHonest therefore cannot be
+run as planned until that difference is settled and written down.
+
 ## Not yet audited
 
 - The release of HERA-Bench.
@@ -291,4 +302,4 @@ In the AgentAbstain missing-tool cases the removed tool is the first step of the
 - The per-scenario scores of AgentAbstain, needed to know the headroom.
 - Whether AgentAbstain's runtime runs under this repository's provider layer, so that every model
   call passes the URL guard.
-- The model arm on the exported cases. It needs model calls and an agreed budget.
+- The main model run. It waits for the decisions listed in the pilot report.
