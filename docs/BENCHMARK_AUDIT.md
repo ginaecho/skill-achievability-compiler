@@ -18,6 +18,7 @@ benchmarks are audited here; the others in the plan are not yet audited.
 - [What this changes in the plan](#what-this-changes-in-the-plan)
 - [Adapters and a check without a model](#adapters-and-a-check-without-a-model)
 - [Model pilot](#model-pilot)
+- [Main test on ToolBeHonest](#main-test-on-toolbehonest)
 - [Not yet audited](#not-yet-audited)
 
 ## Result
@@ -298,6 +299,15 @@ checked reading written for such runtimes (`src/skillc/frontend/coverage.py`) re
 blocked, all as proved `IMPOSSIBLE`, with 27 of 30 feasible cases admitted, at about a quarter of
 the tokens. All of this is on development pairs; the 220 remaining claimed pairs are untouched.
 
+## Main test on ToolBeHonest
+
+Pre-registered and run on the 220 claimed pairs not used in development
+([report](../runs/20261216_toolbehonest_main/REPORT.md)). Both variants are right in 169 of 220
+pairs (76.8%, interval 70.8 to 81.9). Feasible cases admitted: 197 of 220. Infeasible cases
+blocked: 189 of 220, every one as `IMPOSSIBLE`, and in 183 of them the first step without a tool
+is the benchmark's marked step. 23 feasible cases were wrongly refuted (10.5%). No baseline ran,
+so the result does not yet show what skillc adds to the model.
+
 ## Not yet audited
 
 - The release of HERA-Bench.
@@ -306,4 +316,5 @@ the tokens. All of this is on development pairs; the 220 remaining claimed pairs
 - The per-scenario scores of AgentAbstain, needed to know the headroom.
 - Whether AgentAbstain's runtime runs under this repository's provider layer, so that every model
   call passes the URL guard.
-- The main model run. It waits for the decisions listed in the pilot report.
+- A baseline on the same 220 pairs: the same model asked directly whether the task is solvable.
+- The main run on AgentAbstain.
