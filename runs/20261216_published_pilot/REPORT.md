@@ -17,6 +17,7 @@ skillc's accuracy on these benchmarks follows from it.
 - [Result](#result)
 - [Why the misses happen](#why-the-misses-happen)
 - [The tools-only rule on ToolBeHonest](#the-tools-only-rule-on-toolbehonest)
+- [A checked reading for tools-only runtimes](#a-checked-reading-for-tools-only-runtimes)
 - [Cost](#cost)
 - [What this means](#what-this-means)
 - [Limits](#limits)
@@ -101,6 +102,52 @@ development data: the rule and its prompt text were written after seeing them.
   these cases but does not yet prove them impossible or name the benchmark's missing tool.
 - This run used 464,677 input and 54,010 output tokens, about 8,600 per decision.
 
+## A checked reading for tools-only runtimes
+
+The two problems above (feasible cases blocked, no proved `IMPOSSIBLE`) were worked on with the
+same 30 development pairs only. The result is a second front-end for runtimes with
+`"own_answer": false`, `src/skillc/frontend/coverage.py`:
+
+- The model lists the steps of the request. Each step must quote the request. A quote that is
+  not in the request is rejected, so the model cannot add a step.
+- Each step names one listed tool or none. A step with a tool must quote that tool's
+  description as evidence. Evidence that is not in the description is rejected.
+- The pack is then built without the model: one capability per step, granted only if the step
+  has a tool. A step without a tool is a missing capability whose name is the request's own
+  words, so the refutation is grounded by construction and stays `IMPOSSIBLE`.
+
+All four runs on the same 30 pairs:
+
+| Front-end | Feasible admitted | Infeasible blocked | of these `IMPOSSIBLE` | Both right | Tokens per decision |
+|---|---:|---:|---:|---:|---:|
+| Frozen pipeline, own answer allowed | 29 | 6 | 0 | 5 | 6,200 |
+| Frozen pipeline, tools-only rule | 26 | 22 | 0 | 18 | 8,600 |
+| Checked reading, first version | 25 | 27 | 27 | 23 | 2,000 |
+| Checked reading, with the list rule | 27 | 25 | 25 | 22 | 2,100 |
+
+- Both problems are addressed: every block is now a proved `IMPOSSIBLE` that names the words of
+  the request, and the tokens per decision fall to about a quarter.
+- In the last run the first step without a tool is the benchmark's own marked step in all 25
+  blocked cases.
+- The "list rule" (a sentence that only introduces a list is not a step) was the one change made
+  after reading the first version's errors. The two versions differ by two cases in each
+  direction, which is within what a second decision of the same case changes. I stopped there:
+  more changes on 30 pairs would fit the sample, not the problem.
+- What is left, in the last run: 3 feasible cases blocked and 5 infeasible cases admitted. Read
+  by hand in the first version, such cases were disagreements about what a one-line tool
+  description covers (does "generates reports based on data" include fetching stock prices; does
+  "classifies images" sort photos into folders), and one case where the request asks to save a
+  file and no listed tool saves files although the benchmark calls the task solvable.
+
+Limits of this front-end:
+
+- Whether the listed steps are all the steps, and whether the quoted evidence really covers the
+  step, is still the model's judgement. The checks make both visible; they do not make them true.
+- It decides tool coverage only: no ordering constraints, no numeric conditions, no roles.
+- It is used by the benchmark adapter. It is not yet reachable from the `skillc` command line.
+- During this work a run crashed when the solver was called from four threads at once; the
+  check in this front-end now runs under a lock.
+
 ## Cost
 
 | Item | Input tokens | Output tokens |
@@ -121,8 +168,8 @@ variants, one model, one repeat) cost about 4.4 million tokens.
 1. AgentAbstain's missing-tool scenario is a fair and passable test for the gate as it is.
 2. ToolBeHonest is run under its own rule, "only listed tools act" (section above). The 30 pilot
    pairs are development data and leave the test set, which leaves 220 claimed pairs. Two things
-   remain open on the development data: 4 of 30 feasible cases are blocked, and no block is a
-   proved `IMPOSSIBLE`.
+   remained open on the development data (4 of 30 feasible cases blocked, no proved
+   `IMPOSSIBLE`); the checked reading in the section above addresses both.
 3. Conflicting constraints are in our claim but the current compaction does not capture them.
    Either the claim is withdrawn or the front-end is changed; a changed front-end needs these 15
    pairs as development data and the other 17 as the test.

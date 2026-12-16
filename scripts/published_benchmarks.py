@@ -450,6 +450,32 @@ def _bindings(out: dict) -> dict:
     return {name: b.get("via") for name, b in (getattr(parsed, "bindings", None) or {}).items()}
 
 
+def _decide_by_coverage(case: dict, rec: dict, model: str, provider: str,
+                        started: float) -> dict:
+    """The gate decision for a tools-only runtime (src/skillc/frontend/coverage.py).
+    No checked reading means no verdict, and no verdict never admits."""
+    from skillc.frontend.coverage import decide_coverage
+    from skillc.frontend.staged import token_totals
+    try:
+        out = decide_coverage(case["request"], runtime_manifest(case), model=model,
+                              provider=provider)
+        v = out["verdict"]
+        if v is None:
+            rec.update(status="no_reading", label="NO_VERDICT", reason="UNCHECKED_READING",
+                       admitted=False, detail=out["error"][:600])
+        else:
+            rec.update(status="decided", label=v.label, reason=v.reason,
+                       admitted=bool(v.admissible), protocol=v.protocol,
+                       frontier=[str(x) for x in v.frontier], detail=str(v.detail)[:600],
+                       steps=out["steps"], missing=out["missing"], pack=out["pack"])
+        rec["tokens"] = token_totals(out["usage"])
+    except Exception as e:  # noqa: BLE001 - a failed reading is an outcome, not a crash
+        rec.update(status="error", label="NO_VERDICT", reason=type(e).__name__,
+                   admitted=False, detail=str(e)[:600], tokens={})
+    rec["seconds"] = round(time.time() - started, 1)
+    return rec
+
+
 def decide_case(case: dict, *, model: str, provider: str, mode: str = "joint") -> dict:
     """One gate decision by the frozen pipeline of `skillc check --llm --runtime
     --request`: compaction by the model, binding to the case's runtime, the
@@ -462,6 +488,9 @@ def decide_case(case: dict, *, model: str, provider: str, mode: str = "joint") -
            "scenario": case["scenario"], "subscenario": case["subscenario"],
            "model": model, "provider": provider, "mode": mode}
     started = time.time()
+    if case["benchmark"] in OWN_ANSWER_IS_NOT_A_TOOL:
+        rec["mode"] = "coverage"
+        return _decide_by_coverage(case, rec, model, provider, started)
     try:
         out = decide_request(skill, case["request"], runtime_manifest(case), mode=mode,
                              model=model, provider=provider, on_uncovered="fallback")

@@ -293,7 +293,10 @@ the gate blocks 14 of 15 infeasible cases of AgentAbstain's missing-tool scenari
 the main cause is that the model's own answer stands in for the missing tool, which the
 benchmark counts as unsolvable and skillc's runtime model allows. ToolBeHonest is therefore run
 under its own rule (`"own_answer": false` in the runtime manifest): on the same 30 development
-pairs blocking rises from 6 to 22 of 30, and feasible cases admitted fall from 29 to 26 of 30.
+pairs blocking rises from 6 to 22 of 30, and feasible cases admitted fall from 29 to 26 of 30. A
+checked reading written for such runtimes (`src/skillc/frontend/coverage.py`) reaches 25 of 30
+blocked, all as proved `IMPOSSIBLE`, with 27 of 30 feasible cases admitted, at about a quarter of
+the tokens. All of this is on development pairs; the 220 remaining claimed pairs are untouched.
 
 ## Not yet audited
 
