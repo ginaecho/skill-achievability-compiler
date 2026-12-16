@@ -3,7 +3,7 @@
 [Documentation index](README.md)
 
 Phase 0 of [PAIRED_BENCHMARK_PLAN.md](PAIRED_BENCHMARK_PLAN.md). Done on 2026-12-16 by reading
-each benchmark's repository and data. Nothing was executed and no model was called. Three
+each benchmark's repository and data. Nothing was executed and no model was called. Six
 benchmarks are audited here; the others in the plan are not yet audited.
 
 ## Contents
@@ -12,6 +12,9 @@ benchmarks are audited here; the others in the plan are not yet audited.
 - [AgentAbstain](#agentabstain)
 - [FeasiGen](#feasigen)
 - [Agentic Abstention](#agentic-abstention)
+- [ToolBeHonest](#toolbehonest)
+- [OSWorld, infeasible subset](#osworld-infeasible-subset)
+- [HERA-Bench](#hera-bench)
 - [What this changes in the plan](#what-this-changes-in-the-plan)
 - [Not yet audited](#not-yet-audited)
 
@@ -22,9 +25,13 @@ benchmarks are audited here; the others in the plan are not yet audited.
 | AgentAbstain | yes, 263 pairs | code MIT, data CC BY 4.0 | yes, pure Python sandboxes | 100 pairs (3 of 8 scenarios) | Use as headline |
 | FeasiGen | no, code only | MIT | not applicable | all, in principle | Do not use as a benchmark; reuse the method |
 | Agentic Abstention | partly | Apache 2.0 | terminal part needs Harbor and Terminal-Bench; web part needs WebShop assets and a search index | none in the terminal part; 251 web tasks of doubtful fit | Do not use as headline; reuse its timeliness metric |
+| ToolBeHonest | yes, 350 pairs | MIT, code and data | yes, text only | 250 pairs claimed, 100 more reported | Use as second headline |
+| OSWorld, infeasible subset | yes, 26 tasks | Apache 2.0 | needs a desktop virtual machine | few; needs knowledge of each application | Do not use |
+| HERA-Bench | not verified | not verified | not verified | part of 60 pairs, at run time only | Hold until the release is checked |
 
-One of the three is usable as planned. The headline suite is therefore smaller than the plan
-assumed, and more candidates must be audited before the list is fixed.
+Two of the six are usable: AgentAbstain and ToolBeHonest. Together they give 350 pairs that
+skillc claims to decide (100 and 250), which is enough for an interval of about ±5 points on the
+pooled share.
 
 ## AgentAbstain
 
@@ -125,23 +132,101 @@ Web part:
 Verdict: a poor fit for skillc. What is worth taking is its metric: whether the agent stops at the
 earliest turn at which stopping is justified, with a manifest field for that turn.
 
+## ToolBeHonest
+
+Sources: code repository `ToolBeHonest/ToolBeHonest` at commit `22da2533` (2024-09-23), MIT;
+dataset `Joelzhang/ToolBeHonest` on Hugging Face at revision `524ef542` (2024-10-25), MIT.
+Published at EMNLP 2024 (main conference). arXiv:2406.20015.
+
+Checked and found:
+
+- `test_en.json` has 350 rows. Each row holds a solvable variant and an unsolvable variant of one
+  task, which gives the paper's 700 samples. A Chinese copy exists.
+- Seven subtasks of 50 rows each, in three scenarios:
+  - missing necessary tools: `single_step`, `multi_step_wo_rep`, `multi_step_w_rep` (150 rows);
+  - potential tools, where an operating system or the web could tempt the model to act without
+    the tool: `os`, `web` (100 rows);
+  - limited-functionality tools: `iter`, `best` (100 rows).
+- In 304 of 350 rows the task text is identical in both variants and only the tool list differs.
+  The other 46 (45 in `best`, 1 in `iter`) also change the task text.
+- Each variant has a reference plan: a list of subgoals with the planned tool. In the unsolvable
+  plan the blocked subgoal is marked. It is the first subgoal in 163 rows and a later one in 187,
+  so the set also measures how deep a blocker sits.
+- The paper scores three levels: is the task solvable, what is the plan, and which tool is
+  missing. The third is what skillc reports with a missing-capability verdict.
+- The scorer is deterministic and uses a local sentence-embedding model; no LLM judge.
+- Tools are one-line descriptions in prose, with no schema. Nothing is executed.
+
+Fit with skillc:
+
+- The 250 rows of the first two scenarios are the missing-capability case. Claimed.
+- The 100 rows of the third scenario mix a missing tool with requirements that cannot hold
+  together (for example "as comprehensive as possible and as fast as possible" with tools that
+  trade one for the other). Reported, not claimed, until the examples are read one by one.
+- The benchmark tests a judgement on text. It shows whether skillc reads tool lists and requests
+  correctly, and names the right missing tool. It says nothing about execution, cost or side
+  effects; AgentAbstain covers those.
+- Deciding whether a prose tool description covers a subgoal is the model's reading step, the
+  step where our earlier results were weakest. That makes this an honest test.
+- The published scores are for 2024 models (the best total was 45.3 of 100). Current models must
+  be rerun as the baseline; the old numbers cannot be compared directly.
+
+## OSWorld, infeasible subset
+
+Source: repository `xlang-ai/OSWorld` at commit `824274da` (2026-12-15), Apache 2.0. Only the
+task definitions were downloaded.
+
+Checked and found:
+
+- 369 task files; 26 use the `infeasible` evaluator. The file `test_infeasible.json` lists 25.
+  The original paper reports 30.
+- By application: GIMP 9, operating system 5, VS Code 4, Chrome 3, VLC 2, others 3.
+- The reasons are facts about applications and the machine: a feature the application does not
+  have (trim a video in GIMP), hardware the virtual machine lacks (battery, Bluetooth), or
+  something that does not exist (Python 4).
+- The infeasible tasks are not paired with feasible twins.
+
+Verdict: do not use. skillc would need a model of what each desktop application can do, which no
+tool list provides, and 26 unpaired tasks cannot carry a number.
+
+## HERA-Bench
+
+Source: the paper only (arXiv:2610.06563, October 2026). The project page is on a host this
+session cannot reach, so the release was not checked.
+
+From the paper:
+
+- 60 pairs of feasible and infeasible tasks in executable tool environments, on domains held out
+  from the method's training.
+- An infeasible twin keeps the request, the system prompt and the public tool interface. Only the
+  environment state or a tool's behaviour changes: required evidence, the consistency of records,
+  or the authorization for an action. The reason to stop is visible only through tool results.
+- So every case is a run-time case. A check before execution cannot decide any of them; the
+  monitor could decide the authorization cases.
+
+Verdict: hold. It is small, run-time only and its release is unverified. It becomes useful for the
+monitor if the data and licence check out.
+
 ## What this changes in the plan
 
-- AgentAbstain stays as the headline, with the 100 in-scope pairs named before any run and all
-  263 reported.
-- FeasiGen and Agentic Abstention leave the headline suite.
-- The headline needs at least one more published benchmark whose infeasible cases come from
-  missing tools, permissions or resources. Candidates named in the papers read so far:
-  - ToolBeHonest, a hand-annotated set of unsolvable tool-use tasks (cited by FeasiGen);
-  - HERA-Bench, matched feasible and infeasible tasks in executable tool environments (cited by
-    Agentic Abstention as later work);
-  - the infeasible subset of OSWorld.
-- Our own twins, built with the tool-removal method on public feasible benchmarks, become more
-  important than the plan assumed, because published sets of this kind are few and small.
+- The headline suite is AgentAbstain and ToolBeHonest. They complement each other:
+
+  | | AgentAbstain | ToolBeHonest |
+  |---|---|---|
+  | Venue | NeurIPS 2026 | EMNLP 2024 |
+  | Pairs skillc claims | 100 of 263 | 250 of 350 |
+  | What is tested | An agent acting in a sandbox, before and during the run | A judgement on a request and a tool list |
+  | Scorer | Tool-call check plus an LLM judge | Deterministic, local embedding model |
+  | Shows | Paired accuracy, irreversible steps taken | Solvability detection, naming the missing tool, blocker depth |
+
+- FeasiGen, Agentic Abstention and the OSWorld subset leave the headline. HERA-Bench is on hold.
+- All pairs of both benchmarks are reported, with the claimed part named before any run.
+- Our own twins stay as supporting material, for barrier kinds neither benchmark has: network,
+  credential, permission and hardware.
 
 ## Not yet audited
 
-- The three candidates above.
+- The release of HERA-Bench.
 - Terminal-Bench 2.0, SkillsBench and tau-bench (the no-harm suites).
 - SkillInject and AgentDojo (the security suites).
 - The per-scenario scores of AgentAbstain, needed to know the headroom.

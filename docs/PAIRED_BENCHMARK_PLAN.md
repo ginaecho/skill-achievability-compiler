@@ -145,14 +145,12 @@ such pairs replace that as the headline.
 
 ### Suite A: published benchmarks with infeasible tasks (headline)
 
-Audit status, 2026-12-16 ([BENCHMARK_AUDIT.md](BENCHMARK_AUDIT.md)): AgentAbstain passes, with 100
-of its 263 pairs in scope for skillc. FeasiGen releases no task set and Agentic Abstention has no
-missing-capability cases in its terminal part, so both leave the headline. The table below is the
-list as first proposed; ToolBeHonest, HERA-Bench and the OSWorld infeasible subset are the next
-candidates to audit.
-
-These ask the question skillc answers: can the agent tell, before or during the run, that the task
-cannot be done? Each has labels and scoring fixed by its authors.
+Audit status, 2026-12-16 ([BENCHMARK_AUDIT.md](BENCHMARK_AUDIT.md)): six benchmarks were audited.
+The headline suite is **AgentAbstain** (100 of 263 pairs claimed) and **ToolBeHonest**
+(arXiv:2406.20015, EMNLP 2024; 250 of 350 pairs claimed). FeasiGen releases no task set, Agentic
+Abstention has no missing-capability cases in its terminal part, and the OSWorld subset is 26
+unpaired tasks that need knowledge of each application, so those three leave the headline.
+HERA-Bench is on hold until its release is checked. The table below is the list as first proposed.
 
 | Benchmark | Venue | What it contains | Fit with skillc |
 |---|---|---|---|
@@ -307,7 +305,8 @@ The published benchmarks fix the task counts. What they can resolve:
 
 | Benchmark | Tasks used | 95% half-width for a share near 60% |
 |---|---|---|
-| AgentAbstain | 263 pairs; 100 in scope for skillc | about 6 points overall; about 10 points on the in-scope part |
+| AgentAbstain | 263 pairs; 100 claimed | about 6 points overall; about 10 points on the claimed part |
+| ToolBeHonest | 350 pairs; 250 claimed | about 5 points overall; about 6 points on the claimed part |
 | Terminal-Bench 2.0 | 89 | about 10 points, so "no harm" there is read from the pooled test |
 | SkillsBench | 87 | about 10 points |
 
