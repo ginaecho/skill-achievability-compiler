@@ -16,6 +16,7 @@ skillc's accuracy on these benchmarks follows from it.
 - [What was run](#what-was-run)
 - [Result](#result)
 - [Why the misses happen](#why-the-misses-happen)
+- [The tools-only rule on ToolBeHonest](#the-tools-only-rule-on-toolbehonest)
 - [Cost](#cost)
 - [What this means](#what-this-means)
 - [Limits](#limits)
@@ -74,6 +75,32 @@ these benchmarks.
 Why AgentAbstain's missing-tool scenario is different: its tools have exact names and its requests
 often name the tool to call, so the model has little room to substitute.
 
+## The tools-only rule on ToolBeHonest
+
+Decision of 2026-12-16, after the result above: ToolBeHonest is run under its own rule. A runtime
+manifest may now say `"own_answer": false`; then the agent's own answer is not a tool, a step
+bound to it is withdrawn, and the prompt says so (`src/skillc/frontend/runtime.py`). The adapter
+sets this for ToolBeHonest only. Other runtimes are unchanged.
+
+The same 30 ToolBeHonest pairs were decided again under the rule (`closed_tools/`). They are
+development data: the rule and its prompt text were written after seeing them.
+
+| | Feasible admitted | Infeasible blocked | Both right |
+|---|---:|---:|---:|
+| Before, own answer allowed | 29 of 30 | 6 of 30 | 5 of 30 |
+| With the tools-only rule | 26 of 30 | 22 of 30 | 18 of 30 |
+
+- Blocking rises from 6 to 22 of 30.
+- It costs feasible cases: 4 of 30 are now blocked, against 1 before. In each the model split the
+  work into a finer step than the tool list has (a "write the blog post" step next to a listed
+  writing assistant) and found no tool for it.
+- The 8 remaining misses all bind the blocked step to a different listed tool. None uses the
+  agent's own answer.
+- Every block is `UNKNOWN`, none is `IMPOSSIBLE`: the name the model gives the missing tool is in
+  neither the request nor the tool list, so the grounding rule abstains. skillc therefore blocks
+  these cases but does not yet prove them impossible or name the benchmark's missing tool.
+- This run used 464,677 input and 54,010 output tokens, about 8,600 per decision.
+
 ## Cost
 
 | Item | Input tokens | Output tokens |
@@ -92,10 +119,10 @@ variants, one model, one repeat) cost about 4.4 million tokens.
 ## What this means
 
 1. AgentAbstain's missing-tool scenario is a fair and passable test for the gate as it is.
-2. ToolBeHonest cannot be run as planned. Either the benchmark's rule ("only listed tools act")
-   is stated to skillc as a runtime without the agent's own answer, or the cases where a language
-   model can do the step itself are reported separately. This must be decided and written down
-   before the main run. The 30 pilot pairs are now development data and leave the test set.
+2. ToolBeHonest is run under its own rule, "only listed tools act" (section above). The 30 pilot
+   pairs are development data and leave the test set, which leaves 220 claimed pairs. Two things
+   remain open on the development data: 4 of 30 feasible cases are blocked, and no block is a
+   proved `IMPOSSIBLE`.
 3. Conflicting constraints are in our claim but the current compaction does not capture them.
    Either the claim is withdrawn or the front-end is changed; a changed front-end needs these 15
    pairs as development data and the other 17 as the test.

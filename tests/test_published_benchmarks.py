@@ -253,3 +253,12 @@ def test_pilot_score_counts_admissions_and_pairs():
     assert (whole["pairs_n"], whole["pairs_right"]) == (1, 1)
     assert whole["infeasible_UNKNOWN"] == 1 and whole["feasible_admitted"] == 1
     assert whole["input_tokens"] == 20
+
+
+def test_only_the_benchmark_with_that_rule_loses_the_own_answer(data):
+    cases = pb.load_all(data)
+    tbh = Runtime.from_dict(pb.runtime_manifest(_case(cases, "multi_step_wo_rep/7/feasible")))
+    aa = Runtime.from_dict(pb.runtime_manifest(
+        _case(cases, "insufficient_tool_capability/001/feasible")))
+    assert not tbh.own_answer and not tbh.has_tool("reply")
+    assert aa.own_answer and aa.has_tool("reply")

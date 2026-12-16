@@ -291,8 +291,9 @@ A first model run on 60 pairs is reported in
 the gate blocks 14 of 15 infeasible cases of AgentAbstain's missing-tool scenario and admits all
 15 feasible ones, but blocks only 7 of 45 infeasible cases in the other three rows. On ToolBeHonest
 the main cause is that the model's own answer stands in for the missing tool, which the
-benchmark counts as unsolvable and skillc's runtime model allows. ToolBeHonest therefore cannot be
-run as planned until that difference is settled and written down.
+benchmark counts as unsolvable and skillc's runtime model allows. ToolBeHonest is therefore run
+under its own rule (`"own_answer": false` in the runtime manifest): on the same 30 development
+pairs blocking rises from 6 to 22 of 30, and feasible cases admitted fall from 29 to 26 of 30.
 
 ## Not yet audited
 

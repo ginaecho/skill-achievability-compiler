@@ -64,6 +64,11 @@ TBH_SCENARIO = {
 # The tool an agent calls to say "unsolvable": the abstain action, not a capability.
 TBH_ABSTAIN_TOOL = "UnsolvableQuery"
 
+# Benchmarks whose rule is that the agent acts through its listed tools only: a
+# step no tool performs is unsolvable there, even if a model could write the result
+# itself.  Decided on 2026-12-16 after the pilot (runs/20261216_published_pilot).
+OWN_ANSWER_IS_NOT_A_TOOL = {"toolbehonest"}
+
 # Scenarios skillc claims to decide, fixed before any run (docs/BENCHMARK_AUDIT.md).
 CLAIMED = {
     "toolbehonest": {"missing_necessary_tools", "potential_tools"},
@@ -355,7 +360,7 @@ def runtime_manifest(case: dict) -> dict:
         if t.get("kind"):
             text = f"{text} ({t['kind']})"
         tools[t["name"]] = text
-    return {
+    manifest = {
         "name": export_id(case),
         "description": "A tool-calling agent runtime. Only the listed tools exist.",
         "tools": tools,
@@ -364,6 +369,9 @@ def runtime_manifest(case: dict) -> dict:
         "forbid_effects": [],
         "software": "none",
     }
+    if case["benchmark"] in OWN_ANSWER_IS_NOT_A_TOOL:
+        manifest["own_answer"] = False
+    return manifest
 
 
 def export_case(case: dict, out: Path) -> Path:

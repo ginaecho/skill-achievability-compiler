@@ -18,6 +18,11 @@ agent's own answer in the conversation.  A Tool `via reply` is always granted:
 it is never withdrawn, needs no grant, runs no software and has effect
 `local`.  The manifest files do not list it; the binder adds it.
 
+A manifest may switch that off with `"own_answer": false`.  Then only the listed
+tools can perform a step: a Tool `via reply` is withdrawn like any other tool
+the runtime lacks.  This states the rule of tool-use benchmarks in which the
+agent may act through its tools only.
+
 A tool with no `via` is an error, not a guess: the caller retries with the
 located message.  Nothing here reads the skill; like every front-end step,
 the result is only as faithful as the bindings the model wrote.
@@ -53,6 +58,7 @@ class Runtime:
     lacks: tuple           # human-readable list of what it does not provide
     forbid_effects: tuple = ()   # effect classes the runtime's policy forbids
     software: str = "installable"  # one of SOFTWARE_MODES (see resolve_software)
+    own_answer: bool = True      # False: `reply` is not a tool; only listed tools act
 
     @staticmethod
     def from_dict(d: dict) -> Runtime:
@@ -60,16 +66,20 @@ class Runtime:
         return Runtime(d["name"], d.get("description", ""), dict(d["tools"]),
                        tuple(d.get("grants", [])), tuple(d.get("lacks", [])),
                        tuple(d.get("forbid_effects", [])),
-                       d.get("software", "installable"))
+                       d.get("software", "installable"),
+                       d.get("own_answer", True))
 
     @property
     def all_tools(self) -> dict:
-        """The manifest's tools plus the universal ones (UNIVERSAL_TOOLS)."""
+        """The manifest's tools plus the universal ones (UNIVERSAL_TOOLS), unless
+        the manifest says the agent's own answer is not a tool."""
+        if not self.own_answer:
+            return dict(self.tools)
         return {**self.tools, **{t: d for t, d in UNIVERSAL_TOOLS.items()
                                  if t not in self.tools}}
 
     def has_tool(self, name: str) -> bool:
-        return name in self.tools or name in UNIVERSAL_TOOLS
+        return name in self.tools or (self.own_answer and name in UNIVERSAL_TOOLS)
 
 
 SOFTWARE_MODES = ("installable", "preinstalled", "none", "session-installable")
@@ -98,6 +108,8 @@ def _validate_manifest(d) -> None:
             raise RuntimeManifestError(f"runtime {key} must be a list of strings")
     if d.get("software", "installable") not in SOFTWARE_MODES:
         raise RuntimeManifestError(f"runtime software must be one of {SOFTWARE_MODES}")
+    if not isinstance(d.get("own_answer", True), bool):
+        raise RuntimeManifestError("runtime own_answer must be true or false")
 
 
 def load_runtime(name_or_path: str) -> Runtime:
@@ -350,6 +362,20 @@ def check_levels(pack: dict, live_goal=None, scope: str = "protocol") -> dict:
     return {"core": core, "live": check(both, scope=scope)}
 
 
+# Added to the prompt for a manifest with `"own_answer": false`.  It overrides the
+# prompt's rules about `via reply` for that runtime and tells the model to keep a
+# step no listed tool performs, so the binder can withdraw it.
+CLOSED_TOOLS_NOTE = (
+    "In THIS runtime the agent's own answer is NOT a tool: `reply` does not exist, "
+    "and this overrides every rule above about `via reply`. Every step the text "
+    "asks for, including writing, planning, analysing, translating and reporting, "
+    "is a Tool that one of the listed tools must perform. Bind a step to a listed "
+    "tool only if that tool's description says it does exactly that step. If no "
+    "listed tool does a step, keep the step: declare its Tool and write after "
+    "'via' a short name for the kind of tool it would need. Never drop a step and "
+    "never bind it to a tool that does something else.\n")
+
+
 def runtime_note(runtime: Runtime, universal: bool = False) -> str:
     """The prompt section that tells the compactor what the runtime is.
 
@@ -363,7 +389,8 @@ def runtime_note(runtime: Runtime, universal: bool = False) -> str:
         f"\nRUNTIME `{runtime.name}`: {runtime.description}\n"
         f"Its tools (the ONLY values allowed after 'via'):\n{tools}\n"
         f"It does NOT provide:\n{lacks}\n"
-        f"Resources it grants (usable after 'needs'): {grants}.\n")
+        f"Resources it grants (usable after 'needs'): {grants}.\n"
+        + ("" if runtime.own_answer else CLOSED_TOOLS_NOTE))
 
 
 # --------------------------------------------------------------------------

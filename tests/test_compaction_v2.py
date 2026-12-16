@@ -631,3 +631,31 @@ def test_round_trip_is_unchanged_by_clause_merging():
     assert parse_ce(render_ce(pack)) == canonical_pack(pack)
     assert again.bindings["t"]["needs"] == ["shell", "linux"]
     assert check(compile_ce(doc)).achievable
+
+
+# --- a runtime where the agent's own answer is not a tool ----------------------
+
+def test_own_answer_can_be_switched_off_in_a_manifest():
+    from skillc.frontend.runtime import (CLOSED_TOOLS_NOTE, Runtime, RuntimeManifestError,
+                                         bind_runtime, runtime_note)
+    base = {"name": "closed", "description": "", "tools": {"Writer": "writes reports"}}
+    open_rt = Runtime.from_dict(base)
+    closed = Runtime.from_dict({**base, "own_answer": False})
+    assert open_rt.has_tool("reply") and "reply" in open_rt.all_tools
+    assert not closed.has_tool("reply") and "reply" not in closed.all_tools
+    assert CLOSED_TOOLS_NOTE not in runtime_note(open_rt, universal=True)
+    assert CLOSED_TOOLS_NOTE in runtime_note(closed, universal=True)
+    assert "`reply`:" not in runtime_note(closed, universal=True)
+    with pytest.raises(RuntimeManifestError):
+        Runtime.from_dict({**base, "own_answer": "no"})
+
+    pack = {"name": "p", "roles": ["agent"],
+            "capabilities": {"write": {"owner": "agent", "add": ["written"]},
+                             "plan": {"owner": "agent", "add": ["planned"]}},
+            "protocol": [{"act": {"cap": "write", "by": "agent"}},
+                         {"act": {"cap": "plan", "by": "agent"}}],
+            "goal": {"and": ["written", "planned"]}}
+    bindings = {"write": {"via": "Writer", "needs": [], "runs": [], "effect": None},
+                "plan": {"via": "reply", "needs": [], "runs": [], "effect": None}}
+    assert bind_runtime(pack, bindings, open_rt).withdrawn == {}
+    assert bind_runtime(pack, bindings, closed).withdrawn == {"plan": "reply"}
