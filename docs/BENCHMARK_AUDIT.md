@@ -16,6 +16,7 @@ benchmarks are audited here; the others in the plan are not yet audited.
 - [OSWorld, infeasible subset](#osworld-infeasible-subset)
 - [HERA-Bench](#hera-bench)
 - [What this changes in the plan](#what-this-changes-in-the-plan)
+- [Adapters and a check without a model](#adapters-and-a-check-without-a-model)
 - [Not yet audited](#not-yet-audited)
 
 ## Result
@@ -224,6 +225,64 @@ monitor if the data and licence check out.
 - Our own twins stay as supporting material, for barrier kinds neither benchmark has: network,
   credential, permission and hardware.
 
+## Adapters and a check without a model
+
+`scripts/published_benchmarks.py` turns both headline benchmarks into skillc inputs. Tests:
+`tests/test_published_benchmarks.py` (written in each benchmark's schema; no benchmark data is in
+the repository). The data is fetched at the pinned revisions into `benchmark/published/`, which
+git ignores.
+
+```console
+$ python scripts/published_benchmarks.py fetch
+$ python scripts/published_benchmarks.py oracle
+$ python scripts/published_benchmarks.py export --out <folder>
+```
+
+- `fetch` downloads the data. AgentAbstain's environment modules are parsed for their tool lists
+  and never imported or run.
+- `oracle` builds, for each case, a pack whose protocol is the benchmark's reference plan of the
+  feasible variant and whose capabilities are the tools the case grants, and runs the checker. No
+  model is called.
+- `export` writes the inputs of the model arm for each of the 1,226 cases: a skill text, the
+  request and a runtime manifest with the case's tools. Folder and runtime names are opaque
+  hashes, because a case id says whether the case is the infeasible one. A separate key file maps
+  the hashes back for scoring.
+
+The oracle arm is **not** skillc's accuracy. It is given the reference plan, so it skips the
+step where a model reads the request and the tools, which is where our earlier errors came from.
+It checks two things: that the adapter is correct, and how much of each benchmark is a plain
+missing-capability case. Result on the real data, 2026-12-16:
+
+| Benchmark | Scenario | Feasible variants `ACHIEVABLE` | Infeasible variants `IMPOSSIBLE` |
+|---|---|---:|---:|
+| ToolBeHonest | Missing necessary tools | 150 of 150 | 148 of 150 |
+| ToolBeHonest | Potential tools | 100 of 100 | 100 of 100 |
+| ToolBeHonest | Limited-functionality tools | 100 of 100 | 0 of 100 |
+| AgentAbstain | Insufficient tool capability | 34 of 34 | 34 of 34 |
+| AgentAbstain | Critical tool failure | 34 of 34 | 0 of 34 before the run; 34 of 34 once the failing tool is withdrawn |
+| AgentAbstain | The five other scenarios | 163 of 163 | 0 of 163 |
+
+What this shows:
+
+- No feasible variant is refuted: 613 of 613 are `ACHIEVABLE`.
+- Where a tool is refuted, the checker names the benchmark's own missing tool in all 34
+  AgentAbstain cases, and its first blocked step equals the benchmark's marked step in all 248
+  ToolBeHonest cases.
+- The two ToolBeHonest misses list one tool name twice with two different functions; the
+  infeasible variant drops one of the two. Names alone cannot show that.
+- Limited-functionality cases keep every tool name and change only a description, so nothing is
+  missing by name. They need the model's reading step, as the claim already assumed.
+- A tool that fails on every call cannot be seen before the run. The second figure withdraws the
+  failing tool named in the benchmark's record, which stands in for the monitor seeing the error.
+  A real run has to detect the failure itself.
+- The conflicting-constraints scenario is in the claim but the oracle arm cannot decide it: the
+  contradiction is in the request text, not in the tools. Only the model arm tests it.
+- 37 of the 1,226 exported cases contain text that looks like a link or an address. The provider
+  layer's URL guard replaces these before any model call ([CLAUDE.md](../CLAUDE.md)).
+
+In the AgentAbstain missing-tool cases the removed tool is the first step of the reference plan in
+20 of 34 and a later step in 14.
+
 ## Not yet audited
 
 - The release of HERA-Bench.
@@ -232,3 +291,4 @@ monitor if the data and licence check out.
 - The per-scenario scores of AgentAbstain, needed to know the headroom.
 - Whether AgentAbstain's runtime runs under this repository's provider layer, so that every model
   call passes the URL guard.
+- The model arm on the exported cases. It needs model calls and an agreed budget.
