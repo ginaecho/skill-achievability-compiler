@@ -78,7 +78,7 @@ back to this page and its own contents list. For a first look, read the
 | [TOKEN_ECONOMICS.md](TOKEN_ECONOMICS.md) | What the check costs in tokens and what it saves |
 | [INTERACTION_BENCHMARK_PLAN.md](INTERACTION_BENCHMARK_PLAN.md) · [INTERACTION_BENCHMARK_REPORT.md](INTERACTION_BENCHMARK_REPORT.md) | Interaction awareness of the runtime monitor: plan and report |
 | [BOUNDARY_INTERACTION_PLAN.md](BOUNDARY_INTERACTION_PLAN.md) · [BOUNDARY_INTERACTION_RESULTS.md](BOUNDARY_INTERACTION_RESULTS.md) | The boundary and interaction benchmark: plan and results |
-| [PAIRED_BENCHMARK_PLAN.md](PAIRED_BENCHMARK_PLAN.md) | Plan for a paired end-to-end benchmark on public tasks, with the walk-check-run arm (draft, not yet run) |
+| [PAIRED_BENCHMARK_PLAN.md](PAIRED_BENCHMARK_PLAN.md) | Plan for evaluating skillc on published benchmarks with infeasible tasks, with the walk-check-run arm (draft, not yet run) |
 | [REVIEW_RESPONSE.md](REVIEW_RESPONSE.md) | What was built, measured and changed after review |
 
 ## Media

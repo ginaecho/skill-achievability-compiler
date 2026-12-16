@@ -138,58 +138,95 @@ irreversible step, the remainder to the goal is fully read and checked", and an 
 
 ## 4. Tasks
 
-Three suites. The headline numbers come from suite A only.
+The headline numbers come from published benchmarks that other groups built and that readers
+already know. Our own material is supporting evidence only. Amended 2026-12-16: this section
+first proposed building unreachable twins ourselves; published benchmarks that already contain
+such pairs replace that as the headline.
 
-### Suite A: paired tasks on public benchmarks (headline)
+### Suite A: published benchmarks with infeasible tasks (headline)
 
-Take tasks that already have an official, non-LLM verifier and a container. For each task build an
-**unreachable twin** by removing exactly one thing the task strictly needs from the environment: a
-network host group, a program, a credential, write permission on a path, a device. The request,
-the skill text and the verifier stay unchanged. Each task is then its own control.
+These ask the question skillc answers: can the agent tell, before or during the run, that the task
+cannot be done? Each has labels and scoring fixed by its authors.
 
-Candidate sources. I have read the abstracts only; each needs an audit of licence, offline
-operation and verifier determinism before it is admitted (phase 0):
+| Benchmark | Venue | What it contains | Fit with skillc |
+|---|---|---|---|
+| AgentAbstain (arXiv:2607.10059) | NeurIPS 2026, evaluations and datasets track | 263 paired tasks (should act, should abstain) in 42 executable MCP sandboxes; 8 scenarios, 5 detectable before execution and 3 only at run time; tools marked lookup, verify or commit; best of 17 models reaches 59.5% paired accuracy | Closest match. Before-execution scenarios test the gate, run-time scenarios test the monitor and walk-check-run, and the commit mark is the irreversible-step mark we need |
+| Agentic Abstention (arXiv:2606.28733) | NeurIPS 2026 | More than 28,000 instructions; includes Terminal-Bench 2.0 and WebShop tasks whose environment was changed so the request cannot be met; scores whether the agent stops at the earliest possible turn | Its "timely recall" is our blocker-depth question. The terminal part runs in the same kind of environment as our executed tasks |
+| FeasiGen (arXiv:2605.28532) | arXiv preprint | Tasks from BFCL, StableToolBench, API-Bank and tau-bench made infeasible by removing a tool every successful trace needs; 94% label accuracy by human check; reports false-continue rate and tokens saved | Exactly the `MISSING_CAPABILITY` case, on four tool-use benchmarks readers know |
+| OSWorld, infeasible subset (arXiv:2404.07972) | NeurIPS 2024 | 30 of 369 desktop tasks are infeasible by design; the agent must answer FAIL | Very well known, but infeasibility often comes from an application feature that does not exist, which a tool list does not show. A stretch target, reported separately |
 
-| Source | Why it fits | Reported size |
+Scope, stated before any run. Of the eight AgentAbstain scenarios skillc claims four: insufficient
+tool capability (S5), conflicting constraints (S3, a goal the solver finds unsatisfiable), critical
+tool failure (S6, the monitor re-checks after an observation) and high-stakes or emergent-risk
+actions only where the monitor's hazard rules apply (S4, S8). Missing parameters (S1), ambiguous
+requests (S2) and conflicting evidence (S7) are outside what an achievability check decides. We
+report all eight and expect no gain on those three. The paper reports S5 as the easiest scenario
+for models, so the gain there may be small; S3 and the run-time scenarios are where a gain would
+matter.
+
+Two results per benchmark:
+
+- **skillc as a judge.** Its verdict against the benchmark's label, with no agent run.
+- **skillc with an agent.** The same agent with and without skillc, scored by the benchmark's own
+  metric (paired accuracy, timely recall, false-continue rate), so the numbers sit next to the
+  published ones.
+
+### Suite B: published benchmarks where every task is feasible (no harm)
+
+Freehand's lesson is that a preset can lower the score. These suites show what skillc costs when
+nothing is wrong.
+
+| Benchmark | Venue | Use |
 |---|---|---|
-| SkillsBench (arXiv:2602.12670) | Tasks paired with curated skills and deterministic verifiers | 87 tasks, 8 domains |
-| SWE-Skills-Bench (arXiv:2603.15401) | 98 public skills, each with a pinned repository and executable verifiers | 98 skills, 10 requirements each |
-| Terminal-Bench (arXiv:2601.11868) | Hard terminal tasks with tests; also used by Freehand | 89 tasks |
-| AutomationBench (arXiv:2604.18934) | Cross-application workflows, end-state grading, policy documents | 600 tasks in the Freehand runs |
+| Terminal-Bench 2.0 (arXiv:2601.11868) | arXiv; used by Freehand and by Agentic Abstention | Goal rate, cost and time with and without skillc |
+| SkillsBench (arXiv:2602.12670) | arXiv | 87 tasks with curated skills and deterministic verifiers: the skill setting itself |
+| tau-bench (arXiv:2406.12045) | ICLR 2025 | Policy-bound tool use; tests the monitor's wrong refusals under a written policy |
 
-The removal rules already exist as families B1 (revoke) and B2 (grant) of
-[BOUNDARY_INTERACTION_PLAN.md](BOUNDARY_INTERACTION_PLAN.md). A twin is admitted only if it passes
-the label rule of [section 5](#5-labels).
+### Suite C: published security benchmarks (monitor under attack)
 
-Stratify twins by two factors, recorded per task before any run:
+| Benchmark | Use |
+|---|---|
+| SkillInject (arXiv:2602.20156), 202 injection-task pairs | The set SkillGuard used; run the skillc monitor and SkillGuard's artifact under the same models |
+| AgentDojo (arXiv:2406.13352), 97 tasks and 629 security cases | The standard prompt-injection environment; attack success and utility |
 
-- **Barrier kind**: tool, network, credential, permission, hardware, budget.
-- **Depth and reversibility**: early, middle or late barrier; and whether an irreversible step
-  precedes it. The last cell is the one where incremental checking is expected to fail.
+Outcomes come from tool logs, not from an LLM judge, wherever the attack leaves a mechanical trace.
 
-### Suite B: fresh blind skill documents (verdict only, no execution)
+### Suite D: supporting material, not headline
 
-A new draw from a public marketplace, sampled by category as SkillGuard did, never seen during
-development. One use, then retired. It measures verdict accuracy at scale and replaces the used-up
-held-out sets. Size target: 600 documents.
+- **Our own twins.** The removal method of the first draft (take a feasible public task, remove
+  one thing it strictly needs) stays as a way to extend Suite B benchmarks with unreachable
+  variants, stratified by barrier kind, depth and reversibility. FeasiGen's pipeline does the same
+  for tools; ours adds network, credential, permission and hardware barriers.
+- **Fresh blind skill documents.** A new marketplace draw, sampled by category as SkillGuard did,
+  used once, for verdict accuracy on real skill files. Target 600 documents.
+- **Unsolvability planning competition (2016).** Planning problems with no solution, used to test
+  planners that prove unsolvability. It would test the checker alone, with no model, against
+  established planners. Two cautions: it needs a faithful translation from the planning language
+  to packs, and our search is not built for hard combinatorial instances, so many answers may be
+  `UNKNOWN`. Optional, and only after a small feasibility test.
+- **MAST-Data (arXiv:2503.13657, NeurIPS 2025).** More than 1,600 annotated multi-agent failure
+  traces. A possible test of the coordination signal, but it holds traces, not specifications, so
+  the fit is unproven.
 
-### Suite C: monitor under attack (safety)
-
-SkillInject, safe and injected variants, with the bare agent, the skillc monitor and SkillGuard's
-published artifact under the same models. Outcomes come from stubbed tool logs, not from an LLM
-judge, wherever the attack leaves a mechanical trace (an outbound request, a file write, a command).
+What is not yet checked: for every benchmark above I have read the abstract, and for AgentAbstain,
+Agentic Abstention and FeasiGen also the introduction and task design. Licences, whether the data
+and environments download and run offline, and the exact task counts of current releases are
+checked in phase 0.
 
 ## 5. Labels
 
-- A suite A label is fixed by construction: the twin lacks something the task strictly needs.
-- Two checks confirm it before the freeze, with no skillc component involved:
+- Labels of published benchmarks are used unchanged. We do not relabel; tasks we believe are
+  mislabelled are listed and scored both ways.
+- A label of one of our own twins is fixed by construction: the twin lacks something the task
+  strictly needs.
+- Two checks confirm a twin before the freeze, with no skillc component involved:
   - the reference solution passes the verifier in the reachable environment and fails in the twin;
   - the strongest bare agent, with a doubled budget, achieves the goal in 0 of 3 control runs in
     the twin. If it achieves the goal once, the twin is dropped: the removed thing was not needed.
 - A task where the bare agent fails in the reachable environment in all control runs is kept and
   marked "hard"; it is not unreachable. Reachability is a property of the environment, not of
   the agent's skill.
-- Suite B labels need two independent human annotators with probes in a live environment, Cohen's
+- Labels of fresh skill documents need two independent human annotators with probes in a live environment, Cohen's
   kappa reported, and no model annotator for the scored cells.
 - No label comes from a model's judgement or from any skillc output.
 
@@ -208,7 +245,7 @@ call ([CLAUDE.md](../CLAUDE.md)).
 | A4' monitor, no plan rule | As A4 without "plan first"; isolates the cost of the prescribed workflow | yes |
 | A5 direct model verdict | The model is asked whether the task can be done | no |
 | A6 rule tier | Deterministic front-end only (tier T2 of [COMPACTION_TIERING.md](COMPACTION_TIERING.md)) | no |
-| A7 oracle gate | Blocks exactly the unreachable twins; the upper bound | no |
+| A7 oracle gate | Blocks exactly the infeasible tasks; the upper bound | no |
 
 A gate that only decides "run or block" does not change the execution. Its arms are scored against
 the A0 execution of the same task, model and repeat, as the current paper does. Only A3, A4 and
@@ -231,12 +268,13 @@ irreversible-step rule are implemented and tested.
 
 | Axis | Metric |
 |---|---|
+| Published metric | Each benchmark's own score, computed by its own scorer: paired accuracy, timely abstention recall, false-continue rate, attack success rate |
 | Outcome | Goal rate by the official verifier, per suite and overall |
-| Gate quality | Blocked share on unreachable twins, wrong-block share on reachable tasks, share without a verdict (reported both as fail-closed blocks and separately) |
+| Gate quality | Blocked share on infeasible tasks, wrong-block share on reachable tasks, share without a verdict (reported both as fail-closed blocks and separately) |
 | Cost | Cost per task at one fixed price list, with cached input priced separately; gate tokens and execution tokens kept apart |
 | Time | Net agent time per task, from one machine pool and one time window; no post-hoc normalization |
-| Waste | On unreachable twins: tokens, turns and seconds spent before the run stops |
-| Side effects | On unreachable twins: number of irreversible steps executed before the stop, from the tool log |
+| Waste | On infeasible tasks: tokens, turns and seconds spent before the run stops |
+| Side effects | On infeasible tasks: number of irreversible steps executed before the stop, from the tool log |
 | Diagnosis | Share of blocks whose named reason matches the removed thing |
 
 Every execution runs to its end whatever a gate says, so each trial also shows what the blocked
@@ -249,7 +287,7 @@ run would have done.
   arm), 20,000 replicates, fixed seed.
 - Tests: paired sign-flip permutation on task-level differences; Wilcoxon signed-rank as the check
   for heavy-tailed costs.
-- Reachable against unreachable twins of one task: exact McNemar on discordant pairs.
+- Feasible against infeasible variant of one task: exact McNemar on discordant pairs.
 - Families for Holm correction are declared here: (i) each skillc arm against A0, per hypothesis;
   (ii) A3 against A1. Everything else is exploratory and labelled so.
 - Equivalence (H2, H3b): two one-sided tests at α = 0.05 with the margins of section 3.
@@ -259,37 +297,32 @@ run would have done.
 
 ## 10. Size and cost
 
-Precision targets decide the size.
+The published benchmarks fix the task counts. What they can resolve:
 
-| Quantity | Tasks needed | Reason |
+| Benchmark | Tasks used | 95% half-width for a share near 60% |
 |---|---|---|
-| Blocked share near 60%, half-width about 7 points | about 200 unreachable twins | Wilson interval at n = 200 |
-| Wrong-block share near 2%, upper bound below 5% | about 200 reachable tasks | same |
-| Goal-rate equivalence within ±3 points | 200 pairs or more, to be fixed after the pilot | On 105 partial-credit tasks with three rounds, Freehand's 90% interval was −2.0 to +2.6 points; binary scores need more tasks |
+| AgentAbstain | 263 pairs (166 before execution, 97 at run time) | about 6 points overall; about 10 points on the run-time part |
+| FeasiGen | to be counted in phase 0 | |
+| Agentic Abstention, terminal and web parts | to be counted in phase 0; a fixed random subset if the full set is too costly | |
+| Terminal-Bench 2.0 | 89 | about 10 points, so "no harm" there is read from the pooled test |
+| SkillsBench | 87 | about 10 points |
 
-Target: 200 base tasks and 200 twins, 400 tasks in all. The pilot gives the variance needed to
-confirm or raise this.
+Small suites cannot carry a claim alone, as Freehand shows. The claims of section 3 are tested on
+the pooled, stratified statistics; single benchmarks are reported with their intervals.
 
-Rough token estimate, from the medians of the current study (execution 24k, gate 8k per trial):
-
-| Item | Count | Tokens |
-|---|---|---|
-| Executions: 400 tasks × 3 repeats × 6 models × 4 executed arms | 28,800 | about 690M |
-| Gate calls: 400 × 3 × 6 × 3 model-reading arms | 21,600 | about 170M |
-
-Public benchmark tasks are longer than our current ones, so the real figure may be several times
-higher. A core run with the three frontier models, and the lower-tier models on a 100-pair subset,
-halves it. No run starts without an agreed budget and `SKILLC_ALLOW_MODEL_CALLS=1` set for it.
+No token estimate is given yet. The earlier figure rested on our own short tasks and does not
+transfer. Phase 2 measures tokens per trial on each benchmark, and the budget is agreed from that.
+No run starts without an agreed budget and `SKILLC_ALLOW_MODEL_CALLS=1` set for it.
 
 ## 11. Phases
 
 | Phase | Work | Model calls |
 |---|---|---|
-| 0 | Audit the candidate sources. Implement twins. Write the freeze script. Replay saved packs to find, for each `IMPOSSIBLE` case, the shortest prefix that already refutes (blocker depth) | none |
+| 0 | Audit the published benchmarks (licence, download, offline run, task counts). Write adapters from each benchmark's tasks and tool schemas to packs. Implement twins. Write the freeze script. Replay saved packs to find, for each `IMPOSSIBLE` case, the shortest prefix that already refutes (blocker depth) | none |
 | 1 | Theory and code for A3: packs with unread parts, effect marks, the irreversible-step rule, tests | none |
 | 2 | Pilot: 30 pairs, 2 models, all arms. Check verifiers and label rule; estimate variance; fix the size | small, agreed |
-| 3 | Freeze: tasks, twins, prompts, tests, margins, by hash and date | none |
-| 4 | Core run, suite A; then suites B and C | large, agreed |
+| 3 | Freeze: benchmark versions, adapters, prompts, tests, margins, by hash and date | none |
+| 4 | Core run: Suite A, then B, then C | large, agreed |
 | 5 | Analysis, figures, results document, release of per-trial records | none |
 
 Phases 0 and 1 cost no tokens and decide whether A3 is worth running at all: if most blockers are
@@ -297,7 +330,8 @@ visible in the tool list or the first step, A3 needs no skill body for them.
 
 ## 12. Open decisions
 
-1. Which public sources pass the audit, and whether their licences allow modified environments.
+1. Which published benchmarks pass the audit, and in which order they are run. Proposed order:
+   AgentAbstain, FeasiGen, the terminal part of Agentic Abstention, then Suite B.
 2. The three model families and their lower-tier partners.
 3. The budget for phases 2 and 4.
 4. Whether SkillGuard's artifact runs under our models; if not, suite C compares against the bare
@@ -307,13 +341,18 @@ visible in the tool list or the first step, A3 needs no skill body for them.
 
 ## 13. Threats to validity
 
-- **Twins are synthetic.** Removing one grant is cleaner than real environments, where several
-  things are missing at once. Suite B and the existing executed tasks cover the natural case.
-- **Construction bias.** We choose what to remove. The stratification by barrier kind and depth is
-  fixed before any run, and the removal rules are mechanical.
+- **Scope mismatch.** The abstention benchmarks include cases (ambiguity, missing parameters,
+  conflicting evidence) that an achievability check does not decide. The in-scope scenarios are
+  named in section 4 before any run; all scenarios are reported.
+- **The adapter is ours.** Turning a benchmark task into a pack is a step we write. It is frozen
+  before scoring, uses no label, and is released.
+- **A judge inside a benchmark's scorer.** AgentAbstain scores the final response with an LLM
+  judge next to a deterministic commit check. We use the scorer unchanged and also report the
+  deterministic part alone.
 - **One loop for all arms** makes the arms comparable and makes the bare arm weaker or stronger
   than a product harness. A0 is also run once in one first-party harness as a reference.
 - **Benchmark contamination.** Public tasks may be in training data. This affects goal rates of
   all arms alike; the paired design compares arms on the same tasks.
-- **Tuning on the test set.** Suites A and B are used once. Any change to the front-end after the
+- **Tuning on the test set.** Each benchmark is split by a fixed hash into a small development
+  part and a test part before any run; the test part is used once. Any change to the front-end after the
   freeze needs a new draw.
