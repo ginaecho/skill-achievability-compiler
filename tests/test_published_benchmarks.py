@@ -314,3 +314,17 @@ def test_compare_arms_counts_discordant_pairs():
     assert both["difference"] == pytest.approx(0.25)
     assert both["ci95"][0] <= both["difference"] <= both["ci95"][1]
     assert out["feasible_admitted"]["only_a"] == out["feasible_admitted"]["only_b"] == 0
+
+
+def test_strict_baseline_differs_from_the_baseline_by_one_passage(data, monkeypatch):
+    from skillc.frontend import providers
+    from skillc.frontend.coverage import COVERAGE_SYSTEM
+    assert pb.DIRECT_STRICT_SYSTEM == pb.DIRECT_SYSTEM + pb.STRICT_SENTENCE
+    flat = " ".join(COVERAGE_SYSTEM.split())
+    assert "A tool that does something related, or works on the same kind of data, does not do the step." in flat
+    seen = []
+    monkeypatch.setattr(providers, "complete",
+                        lambda provider, system, *a, **k: seen.append(system) or '{"solvable": true}')
+    rec = pb.decide_direct_strict(_case(pb.load_all(data), "iter/9/feasible"), model="m",
+                                  provider="anthropic")
+    assert rec["mode"] == "direct-strict" and seen == [pb.DIRECT_STRICT_SYSTEM]

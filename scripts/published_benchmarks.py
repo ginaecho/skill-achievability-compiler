@@ -529,7 +529,24 @@ Reply with one JSON object and nothing else:
 """
 
 
-def decide_direct(case: dict, *, model: str, provider: str) -> dict:
+# The strictness that the checked reading's prompt asks for (rule 3 of
+# coverage.COVERAGE_SYSTEM), given to the baseline in the same words.
+STRICT_SENTENCE = (
+    "\nA listed tool performs a step only if its description says it does that step. A tool "
+    "that does something related, or works on the same kind of data, does not do the step. "
+    "When in doubt, the step has no tool.\n")
+DIRECT_STRICT_SYSTEM = DIRECT_SYSTEM + STRICT_SENTENCE
+
+
+def decide_direct_strict(case: dict, *, model: str, provider: str) -> dict:
+    """The baseline with the same strictness instruction as the checked reading."""
+    rec = decide_direct(case, model=model, provider=provider, system=DIRECT_STRICT_SYSTEM)
+    rec["mode"] = "direct-strict"
+    return rec
+
+
+def decide_direct(case: dict, *, model: str, provider: str,
+                  system: str = DIRECT_SYSTEM) -> dict:
     """The baseline: the model itself judges the case.  No pack and no checker.
 
     The model reads the same request, the same tool list and the same rule as the
@@ -553,7 +570,7 @@ def decide_direct(case: dict, *, model: str, provider: str) -> dict:
         prompt, answer, error = user, None, ""
         for _ in range(2):
             with metered() as usage:
-                reply = providers.complete(providers.resolve_provider(provider), DIRECT_SYSTEM,
+                reply = providers.complete(providers.resolve_provider(provider), system,
                                            prompt, model, 600)
             usage_all += list(usage)
             try:
@@ -606,7 +623,8 @@ def run_pilot(cases: list[dict], out: Path, *, per_benchmark: int, model: str,
         path = out / "records" / f"{export_id(case)}.json"
         if path.exists():
             return json.loads(path.read_text(encoding="utf-8"))
-        decide = decide_direct if arm == "direct" else decide_case
+        decide = {"direct": decide_direct, "direct-strict": decide_direct_strict}.get(
+            arm, decide_case)
         rec = decide(case, model=model, provider=provider)
         path.write_text(json.dumps(rec, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         return rec
@@ -782,7 +800,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--model", required=True)
     p.add_argument("--provider", default="claude-code")
     p.add_argument("--workers", type=int, default=4)
-    p.add_argument("--arm", choices=("skillc", "direct"), default="skillc",
+    p.add_argument("--arm", choices=("skillc", "direct", "direct-strict"), default="skillc",
                    help="skillc: front-end and checker; direct: the model judges alone")
     args = ap.parse_args(argv)
 
