@@ -721,6 +721,71 @@ def compare_arms(a: list[dict], b: list[dict], *, replicates: int = 20000,
     return out
 
 
+def compare_repeats(a_runs: list[list[dict]], b_runs: list[list[dict]], *,
+                    flips: int = 50000, replicates: int = 20000,
+                    seed: int = 20261217) -> dict:
+    """Arm A against arm B when each arm has several repeats of the same pairs.
+
+    The pair is the unit.  A pair's score in an arm is the mean over that arm's
+    repeats of an indicator (both variants right, feasible admitted, infeasible
+    blocked).  For each measure: the mean difference A minus B, a two-sided
+    sign-flip permutation p-value on the pair differences, and percentile
+    intervals from a two-level bootstrap (pairs, then each arm's repeats within
+    a drawn pair).
+    """
+    import random
+    tables_a = [_pair_table(r) for r in a_runs]
+    tables_b = [_pair_table(r) for r in b_runs]
+    pairs = sorted(p for p in tables_a[0]
+                   if all(p in t and len(t[p]) == 2 for t in tables_a + tables_b))
+    measures = {
+        "both_right": lambda t: t["feasible"] and not t["infeasible"],
+        "feasible_admitted": lambda t: t["feasible"],
+        "infeasible_blocked": lambda t: not t["infeasible"],
+    }
+    out: dict = {"pairs": len(pairs), "repeats_a": len(a_runs), "repeats_b": len(b_runs)}
+    n = len(pairs)
+    for name, right in measures.items():
+        rng = random.Random(f"{seed}:{name}")
+        xa = [[int(right(t[p])) for t in tables_a] for p in pairs]
+        xb = [[int(right(t[p])) for t in tables_b] for p in pairs]
+        d = [sum(a) / len(a) - sum(b) / len(b) for a, b in zip(xa, xb)]
+        observed = sum(d) / n if n else 0.0
+        extreme = 0
+        for _ in range(flips):
+            total = 0.0
+            for value in d:
+                total += value if rng.random() < 0.5 else -value
+            if abs(total / n) >= abs(observed) - 1e-12:
+                extreme += 1
+        boot = []
+        for _ in range(replicates):
+            total = 0.0
+            for _ in range(n):
+                i = rng.randrange(n)
+                a, b = xa[i], xb[i]
+                total += (sum(a[rng.randrange(len(a))] for _ in a) / len(a)
+                          - sum(b[rng.randrange(len(b))] for _ in b) / len(b))
+            boot.append(total / n)
+        boot.sort()
+
+        def q(share: float, boot=boot) -> float:
+            return boot[min(len(boot) - 1, max(0, int(share * len(boot))))] if boot else 0.0
+
+        out[name] = {
+            "mean_a": sum(sum(a) / len(a) for a in xa) / n if n else 0.0,
+            "mean_b": sum(sum(b) / len(b) for b in xb) / n if n else 0.0,
+            "per_repeat_a": [sum(a[k] for a in xa) for k in range(len(a_runs))],
+            "per_repeat_b": [sum(b[k] for b in xb) for k in range(len(b_runs))],
+            "difference": observed,
+            "ci95": [q(0.025), q(0.975)], "ci90": [q(0.05), q(0.95)],
+            "permutation_p": (extreme + 1) / (flips + 1),
+            "pairs_a_higher": sum(1 for v in d if v > 0),
+            "pairs_b_higher": sum(1 for v in d if v < 0),
+        }
+    return out
+
+
 # --------------------------------------------------------------------------
 # Fetch (outside tests only: tests refuse every outside connection)
 # --------------------------------------------------------------------------
@@ -790,6 +855,10 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("export", help="write the model arm's inputs per case")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--claimed-only", action="store_true")
+    p = sub.add_parser("compare-repeats", help="two arms with several repeats each")
+    p.add_argument("--a", type=Path, nargs="+", required=True, help="run folders of arm A")
+    p.add_argument("--b", type=Path, nargs="+", required=True, help="run folders of arm B")
+    p.add_argument("--out", type=Path)
     p = sub.add_parser("compare", help="two arms on the same pairs: McNemar and bootstrap")
     p.add_argument("a", type=Path, help="run folder of arm A")
     p.add_argument("b", type=Path, help="run folder of arm B")
@@ -807,6 +876,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "fetch":
         fetch(args.data)
         print(f"fetched into {args.data}")
+        return 0
+    if args.cmd == "compare-repeats":
+        result = compare_repeats([load_records(f) for f in args.a],
+                                 [load_records(f) for f in args.b])
+        print(json.dumps(result, indent=1))
+        if args.out:
+            args.out.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
         return 0
     if args.cmd == "compare":
         result = compare_arms(load_records(args.a), load_records(args.b))

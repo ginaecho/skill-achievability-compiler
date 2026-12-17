@@ -328,3 +328,23 @@ def test_strict_baseline_differs_from_the_baseline_by_one_passage(data, monkeypa
     rec = pb.decide_direct_strict(_case(pb.load_all(data), "iter/9/feasible"), model="m",
                                   provider="anthropic")
     assert rec["mode"] == "direct-strict" and seen == [pb.DIRECT_STRICT_SYSTEM]
+
+
+def test_compare_repeats_uses_the_pair_as_the_unit():
+    def run(rows):
+        return [{"pair_id": f"p{i}", "variant": v, "admitted": adm}
+                for i, (f, inf) in enumerate(rows)
+                for v, adm in (("feasible", f), ("infeasible", inf))]
+    right, wrong = (True, False), (True, True)
+    a = [run([right] * 6), run([right] * 5 + [wrong])]
+    b = [run([wrong] * 6), run([wrong] * 6)]
+    out = pb.compare_repeats(a, b, flips=2000, replicates=300)
+    both = out["both_right"]
+    assert (out["pairs"], out["repeats_a"], out["repeats_b"]) == (6, 2, 2)
+    assert both["per_repeat_a"] == [6, 5] and both["per_repeat_b"] == [0, 0]
+    assert both["difference"] == pytest.approx(11 / 12)
+    assert both["pairs_a_higher"] == 6 and both["pairs_b_higher"] == 0
+    assert both["permutation_p"] < 0.1            # 2 of 64 sign patterns are as extreme
+    assert both["ci95"][0] > 0
+    same = pb.compare_repeats(a, a, flips=500, replicates=200)["both_right"]
+    assert same["difference"] == 0 and same["permutation_p"] == 1.0
