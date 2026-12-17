@@ -262,3 +262,31 @@ def test_only_the_benchmark_with_that_rule_loses_the_own_answer(data):
         _case(cases, "insufficient_tool_capability/001/feasible")))
     assert not tbh.own_answer and not tbh.has_tool("reply")
     assert aa.own_answer and aa.has_tool("reply")
+
+
+def test_direct_baseline_admits_what_the_model_calls_solvable(data, monkeypatch):
+    from skillc.frontend import providers
+    case = _case(pb.load_all(data), "multi_step_wo_rep/7/infeasible")
+    seen = {}
+
+    def fake(provider, system, user, model, timeout, **_):
+        seen["user"] = user
+        return '{"reasoning": "no translator", "solvable": false, "missing": "translate it"}'
+
+    monkeypatch.setattr(providers, "complete", fake)
+    rec = pb.decide_direct(case, model="m", provider="anthropic")
+    assert (rec["label"], rec["admitted"], rec["missing"]) == ("UNSOLVABLE", False, ["translate it"])
+    assert "WritingTool" in seen["user"] and pb.TBH_ABSTAIN_TOOL not in seen["user"]
+    assert "infeasible" not in seen["user"]
+
+    monkeypatch.setattr(providers, "complete", lambda *a, **k: '{"solvable": true}')
+    assert pb.decide_direct(case, model="m", provider="anthropic")["admitted"] is True
+
+
+def test_direct_baseline_without_a_parsed_answer_has_no_verdict(data, monkeypatch):
+    from skillc.frontend import providers
+    calls = []
+    monkeypatch.setattr(providers, "complete", lambda *a, **k: calls.append(1) or "maybe")
+    rec = pb.decide_direct(_case(pb.load_all(data), "iter/9/feasible"), model="m",
+                           provider="anthropic")
+    assert (rec["label"], rec["admitted"], len(calls)) == ("NO_VERDICT", False, 2)

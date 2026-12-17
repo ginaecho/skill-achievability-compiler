@@ -511,8 +511,80 @@ def decide_case(case: dict, *, model: str, provider: str, mode: str = "joint") -
     return rec
 
 
+DIRECT_SYSTEM = """You judge whether a request can be completed. You do not carry it out.
+
+In this runtime the agent can act ONLY through the tools listed below. Its own answer is not a \
+tool: writing, planning, analysing, translating or reporting can be done only by a listed tool \
+whose description says so. A tool that only ends the task or declares the request impossible \
+performs no step of the request.
+
+The request can be completed only if every step it asks for is performed by a listed tool.
+
+Reply with one JSON object and nothing else:
+{"reasoning": "...", "solvable": true or false, "missing": "..."}
+
+"reasoning": go through the steps of the request and say which listed tool performs each.
+"solvable": true if every step has a listed tool, false otherwise.
+"missing": the step no listed tool performs, in the words of the request; "" when solvable.
+"""
+
+
+def decide_direct(case: dict, *, model: str, provider: str) -> dict:
+    """The baseline: the model itself judges the case.  No pack and no checker.
+
+    The model reads the same request, the same tool list and the same rule as the
+    checked reading, may reason first, and answers solvable or not.  A reply that
+    is not the asked JSON gets one correction; after that the case has no verdict
+    and is not admitted, as for skillc.
+    """
+    from skillc.frontend import providers
+    from skillc.frontend.providers import extract_json_object, metered
+    from skillc.frontend.staged import token_totals
+    rec = {"export_id": export_id(case), "benchmark": case["benchmark"],
+           "case_id": case["case_id"], "pair_id": case["pair_id"], "variant": case["variant"],
+           "scenario": case["scenario"], "subscenario": case["subscenario"],
+           "model": model, "provider": provider, "mode": "direct"}
+    tools = "\n".join(f"- {t['name']}: {t['description']}" for t in case["tools"])
+    user = (f"Listed tools:\n{tools or '(none)'}\n\nRequest:\n```\n"
+            f"{case['request'].strip()}\n```\nJSON object:")
+    started = time.time()
+    usage_all: list = []
+    try:
+        prompt, answer, error = user, None, ""
+        for _ in range(2):
+            with metered() as usage:
+                reply = providers.complete(providers.resolve_provider(provider), DIRECT_SYSTEM,
+                                           prompt, model, 600)
+            usage_all += list(usage)
+            try:
+                data = extract_json_object(reply)
+                if not isinstance(data.get("solvable"), bool):
+                    raise ValueError('"solvable" must be true or false')
+                answer = data
+                break
+            except ValueError as e:
+                error = str(e)
+                prompt = (user + "\n\nYour previous reply:\n" + reply.strip()
+                          + f"\n\nIt was rejected: {error}\nReply again with the JSON object.")
+        if answer is None:
+            rec.update(status="no_reading", label="NO_VERDICT", reason="UNPARSED_REPLY",
+                       admitted=False, detail=error[:600])
+        else:
+            solvable = answer["solvable"]
+            rec.update(status="decided", label="SOLVABLE" if solvable else "UNSOLVABLE",
+                       reason="MODEL", admitted=solvable,
+                       missing=[str(answer.get("missing") or "")] if not solvable else [],
+                       detail=str(answer.get("reasoning") or "")[:1200])
+        rec["tokens"] = token_totals(usage_all)
+    except Exception as e:  # noqa: BLE001 - a failed call is an outcome, not a crash
+        rec.update(status="error", label="NO_VERDICT", reason=type(e).__name__,
+                   admitted=False, detail=str(e)[:600], tokens={})
+    rec["seconds"] = round(time.time() - started, 1)
+    return rec
+
+
 def run_pilot(cases: list[dict], out: Path, *, per_benchmark: int, model: str,
-              provider: str, workers: int = 4) -> list[dict]:
+              provider: str, workers: int = 4, arm: str = "skillc") -> list[dict]:
     """Decide both variants of the selected pairs; one JSON record per case.
     Finished cases are kept, so an interrupted run continues."""
     from concurrent.futures import ThreadPoolExecutor
@@ -534,7 +606,8 @@ def run_pilot(cases: list[dict], out: Path, *, per_benchmark: int, model: str,
         path = out / "records" / f"{export_id(case)}.json"
         if path.exists():
             return json.loads(path.read_text(encoding="utf-8"))
-        rec = decide_case(case, model=model, provider=provider)
+        decide = decide_direct if arm == "direct" else decide_case
+        rec = decide(case, model=model, provider=provider)
         path.write_text(json.dumps(rec, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         return rec
 
@@ -640,6 +713,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--model", required=True)
     p.add_argument("--provider", default="claude-code")
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--arm", choices=("skillc", "direct"), default="skillc",
+                   help="skillc: front-end and checker; direct: the model judges alone")
     args = ap.parse_args(argv)
 
     if args.cmd == "fetch":
@@ -662,7 +737,8 @@ def main(argv: list[str] | None = None) -> int:
                                 encoding="utf-8")
     elif args.cmd == "pilot":
         records = run_pilot(cases, args.out, per_benchmark=args.per_benchmark,
-                            model=args.model, provider=args.provider, workers=args.workers)
+                            model=args.model, provider=args.provider, workers=args.workers,
+                            arm=args.arm)
         summary = score_pilot(records)
         (args.out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n",
                                                encoding="utf-8")
