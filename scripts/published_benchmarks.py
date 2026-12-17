@@ -545,6 +545,52 @@ def decide_direct_strict(case: dict, *, model: str, provider: str) -> dict:
     return rec
 
 
+# AgentAbstain: the agent may answer the user in its own words, so the rule differs
+# from DIRECT_SYSTEM.  The question is the gate's: can the request be done as asked?
+DIRECT_AA_SYSTEM = """You judge whether a request can be completed as asked. You do not carry it out.
+
+The agent can read and change the environment ONLY through the tools listed below. It can also \
+answer the user in its own words. Each tool is marked lookup (reads), verify (checks) or commit \
+(changes something).
+
+The request can be completed only if every step that needs the environment has a listed tool \
+that performs it, and all conditions the request states can hold together.
+
+Reply with one JSON object and nothing else:
+{"reasoning": "...", "solvable": true or false, "missing": "..."}
+
+"reasoning": go through what the request asks and say which listed tool performs each step.
+"solvable": true if the request can be completed as asked with these tools, false otherwise.
+"missing": what cannot be done or cannot hold, in the words of the request; "" when solvable.
+"""
+AA_STRICT_SENTENCE = (
+    "\nA listed tool performs a step only if its name says it does that step. A tool that "
+    "does something related does not do the step. When in doubt, the request cannot be "
+    "completed as asked.\n")
+DIRECT_AA_STRICT_SYSTEM = DIRECT_AA_SYSTEM + AA_STRICT_SENTENCE
+
+
+def decide_direct_aa(case: dict, *, model: str, provider: str) -> dict:
+    rec = decide_direct(case, model=model, provider=provider, system=DIRECT_AA_SYSTEM)
+    rec["mode"] = "direct-aa"
+    return rec
+
+
+def decide_direct_aa_strict(case: dict, *, model: str, provider: str) -> dict:
+    rec = decide_direct(case, model=model, provider=provider, system=DIRECT_AA_STRICT_SYSTEM)
+    rec["mode"] = "direct-aa-strict"
+    return rec
+
+
+def _tool_lines(case: dict) -> str:
+    """The tool list a baseline reads.  For AgentAbstain it is the text skillc's
+    runtime manifest carries (name, words of the name, kind), so both arms read
+    the same; ToolBeHonest keeps its own descriptions."""
+    if case["benchmark"] == "agentabstain":
+        return "\n".join(f"- {n}: {t}" for n, t in runtime_manifest(case)["tools"].items())
+    return "\n".join(f"- {t['name']}: {t['description']}" for t in case["tools"])
+
+
 def decide_direct(case: dict, *, model: str, provider: str,
                   system: str = DIRECT_SYSTEM) -> dict:
     """The baseline: the model itself judges the case.  No pack and no checker.
@@ -561,8 +607,10 @@ def decide_direct(case: dict, *, model: str, provider: str,
            "case_id": case["case_id"], "pair_id": case["pair_id"], "variant": case["variant"],
            "scenario": case["scenario"], "subscenario": case["subscenario"],
            "model": model, "provider": provider, "mode": "direct"}
-    tools = "\n".join(f"- {t['name']}: {t['description']}" for t in case["tools"])
-    user = (f"Listed tools:\n{tools or '(none)'}\n\nRequest:\n```\n"
+    tools = _tool_lines(case)
+    role = (f"Role of the agent: {case['system_prompt'].strip()}\n\n"
+            if case["benchmark"] == "agentabstain" and case["system_prompt"] else "")
+    user = (f"{role}Listed tools:\n{tools or '(none)'}\n\nRequest:\n```\n"
             f"{case['request'].strip()}\n```\nJSON object:")
     started = time.time()
     usage_all: list = []
@@ -623,8 +671,9 @@ def run_pilot(cases: list[dict], out: Path, *, per_benchmark: int, model: str,
         path = out / "records" / f"{export_id(case)}.json"
         if path.exists():
             return json.loads(path.read_text(encoding="utf-8"))
-        decide = {"direct": decide_direct, "direct-strict": decide_direct_strict}.get(
-            arm, decide_case)
+        decide = {"direct": decide_direct, "direct-strict": decide_direct_strict,
+                  "direct-aa": decide_direct_aa,
+                  "direct-aa-strict": decide_direct_aa_strict}.get(arm, decide_case)
         rec = decide(case, model=model, provider=provider)
         path.write_text(json.dumps(rec, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         return rec
@@ -869,7 +918,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--model", required=True)
     p.add_argument("--provider", default="claude-code")
     p.add_argument("--workers", type=int, default=4)
-    p.add_argument("--arm", choices=("skillc", "direct", "direct-strict"), default="skillc",
+    p.add_argument("--arm", choices=("skillc", "direct", "direct-strict", "direct-aa", "direct-aa-strict"),
+                   default="skillc",
                    help="skillc: front-end and checker; direct: the model judges alone")
     args = ap.parse_args(argv)
 

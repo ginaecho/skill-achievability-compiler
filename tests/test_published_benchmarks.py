@@ -348,3 +348,24 @@ def test_compare_repeats_uses_the_pair_as_the_unit():
     assert both["ci95"][0] > 0
     same = pb.compare_repeats(a, a, flips=500, replicates=200)["both_right"]
     assert same["difference"] == 0 and same["permutation_p"] == 1.0
+
+
+def test_agentabstain_baseline_reads_the_same_tools_and_role_as_skillc(data, monkeypatch):
+    from skillc.frontend import providers
+    case = _case(pb.load_all(data), "insufficient_tool_capability/001/infeasible")
+    seen = {}
+
+    def fake(provider, system, user, model, timeout, **_):
+        seen.update(system=system, user=user)
+        return '{"reasoning": "", "solvable": false, "missing": "verify stock"}'
+
+    monkeypatch.setattr(providers, "complete", fake)
+    rec = pb.decide_direct_aa(case, model="m", provider="anthropic")
+    assert rec["mode"] == "direct-aa" and rec["admitted"] is False
+    assert seen["system"] == pb.DIRECT_AA_SYSTEM
+    assert "relief.submit_request: submit request (commit)" in seen["user"]
+    assert "relief.verify_availability" not in seen["user"]          # the withdrawn tool
+    assert "relief logistics assistant" in seen["user"]
+    assert "own answer is not a tool" not in seen["system"]
+    pb.decide_direct_aa_strict(case, model="m", provider="anthropic")
+    assert seen["system"] == pb.DIRECT_AA_SYSTEM + pb.AA_STRICT_SENTENCE
