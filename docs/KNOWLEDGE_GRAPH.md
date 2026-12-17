@@ -673,6 +673,7 @@ The HTML directory also shows internal imports and reverse import relationships.
 | [`frontend/grants.py`](../src/skillc/frontend/grants.py) | `bind_grants`: independent tool availability | `contracts` |
 | [`frontend/contracts.py`](../src/skillc/frontend/contracts.py) | Environment contracts, vocabulary alignment and ungrounded-refutation abstention | `grants`, `formula` |
 | [`frontend/coverage.py`](../src/skillc/frontend/coverage.py) | Checked reading for runtimes where only listed tools act: quoted steps, quoted tool evidence, then the checker | `contracts`, `providers` |
+| [`walk.py`](../src/skillc/walk.py) | Walk, check, run: the walker's rules, the residual pack and the checked loop | `checker` |
 | [`frontend/contract.py`](../src/skillc/frontend/contract.py) | Separately reviewed task contract replaces inferred goal/context | `cli` |
 | [`frontend/runtime.py`](../src/skillc/frontend/runtime.py) | Manifest validation, `via`/`needs`, software availability and binding | `ce`, `toolpolicy` |
 | [`frontend/staged.py`](../src/skillc/frontend/staged.py) | Staged compaction mode: skill pack compacted once and cached, request piece validated against it, deterministic composition; joint mode stays the default | `llm`, `runtime`, `cli` |

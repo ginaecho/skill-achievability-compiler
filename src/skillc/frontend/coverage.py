@@ -1,8 +1,10 @@
-"""Coverage reading: a front-end for runtimes where only listed tools can act.
+"""Coverage reading: which tool performs each step a request asks for.
 
-In a runtime whose manifest says `"own_answer": false` the question "can the
-request be done here?" has a narrow form: does every step the request asks for
-have a listed tool that performs it?  This module asks a model exactly that,
+The question "can the request be done here?" has a narrow form: does every
+step the request asks for have a listed tool that performs it?  In a runtime
+whose manifest says `"own_answer": false` only listed tools count; otherwise
+the agent's own answer (`reply`) may perform a step that only reports.  This
+module asks a model exactly that,
 and accepts the answer only where it can be checked against the inputs:
 
   * each step is a QUOTE: a span copied from the request.  A step whose quote
@@ -63,6 +65,35 @@ step. With "tool": null, "evidence" is "".
 6. A tool that only ends the task or declares the request impossible performs no step.
 """
 
+# For a runtime where the agent may also answer in its own words.  The closed
+# prompt above is frozen (its hash is in pre-registrations) and is not edited.
+COVERAGE_OPEN_SYSTEM = """You decide which tool performs each step of a request. You do not carry \
+out the request.
+
+The agent can read or change the environment ONLY through the tools listed below. It can also \
+answer the user in its own words: that is the tool `reply`. `reply` performs a step only if the \
+step asks to tell, report, summarise or decide something from results already obtained. It \
+cannot look anything up, check anything, send anything or change anything.
+
+Reply with one JSON object and nothing else:
+{"steps": [{"quote": "...", "tool": "..." or null, "evidence": "..."}]}
+
+Rules.
+1. A step is one thing the request asks to be done. List every step, in the order the request \
+gives them. Where the request lists separate items, each item is at least one step. Do not add \
+a step the request does not ask for, and do not split one requested thing into finer steps \
+than the request states. A sentence that only introduces a list of items states the overall \
+aim; the items are the steps and that sentence is not a step.
+2. "quote" is copied exactly from the request: the words that ask for this step. Keep it short, \
+at most one sentence. Do not rephrase.
+3. "tool" is the exact name of ONE listed tool that does this step, or null when no listed tool \
+does it. A tool that does something related, or works on the same kind of data, does not do \
+the step. When in doubt, write null.
+4. "evidence" is copied exactly from that tool's name or description: the words that say it \
+does this step. With "tool": null, "evidence" is "".
+5. One tool may perform several steps if it covers each of them.
+"""
+
 RETRY = ("Your reply was rejected: {error}\nFix exactly that and reply again with the whole "
          "JSON object.")
 
@@ -92,10 +123,10 @@ def _flat(text: str) -> str:
 
 
 def coverage_messages(request: str, runtime) -> tuple[str, str]:
-    tools = "\n".join(f"- {name}: {text}" for name, text in runtime.tools.items())
+    tools = "\n".join(f"- {name}: {text}" for name, text in runtime.all_tools.items())
     user = (f"Listed tools:\n{tools or '(none)'}\n\nRequest:\n```\n{request.strip()}\n```\n"
             "JSON object:")
-    return COVERAGE_SYSTEM, user
+    return (COVERAGE_OPEN_SYSTEM if runtime.own_answer else COVERAGE_SYSTEM), user
 
 
 def parse_coverage(reply: str, request: str, runtime) -> list[Step]:
@@ -126,10 +157,10 @@ def parse_coverage(reply: str, request: str, runtime) -> list[Step]:
         if tool is None:
             steps.append(Step(quote.strip(), None, ""))
             continue
-        if tool not in runtime.tools:
+        if tool not in runtime.all_tools:
             raise CoverageError(
                 f"step {i}: {tool!r} is not a listed tool; use an exact listed name or null")
-        described = _flat(runtime.tools[tool] + " " + tool)
+        described = _flat(runtime.all_tools[tool] + " " + tool.replace("_", " ") + " " + tool)
         if not evidence.strip() or _flat(evidence) not in described:
             raise CoverageError(
                 f"step {i}: the evidence {evidence!r} is not copied from the description of "
@@ -187,9 +218,6 @@ def decide_coverage(request: str, runtime, *, model: str | None = None,
     """
     from .llm import _as_runtime
     rt = _as_runtime(runtime)
-    if rt.own_answer:
-        raise ValueError("coverage reading is for runtimes with \"own_answer\": false; in other "
-                         "runtimes the agent's own answer can perform a step")
     system, user = coverage_messages(request, rt)
     selected = providers.resolve_provider(provider)
     out: dict = {"verdict": None, "pack": None, "steps": None, "missing": [], "rounds": [],

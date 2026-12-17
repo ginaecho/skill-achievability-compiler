@@ -79,6 +79,7 @@ back to this page and its own contents list. For a first look, read the
 | [INTERACTION_BENCHMARK_PLAN.md](INTERACTION_BENCHMARK_PLAN.md) · [INTERACTION_BENCHMARK_REPORT.md](INTERACTION_BENCHMARK_REPORT.md) | Interaction awareness of the runtime monitor: plan and report |
 | [BOUNDARY_INTERACTION_PLAN.md](BOUNDARY_INTERACTION_PLAN.md) · [BOUNDARY_INTERACTION_RESULTS.md](BOUNDARY_INTERACTION_RESULTS.md) | The boundary and interaction benchmark: plan and results |
 | [PAIRED_BENCHMARK_PLAN.md](PAIRED_BENCHMARK_PLAN.md) | Plan for evaluating skillc on published benchmarks with infeasible tasks, with the walk-check-run arm (draft, not yet run) |
+| [WALK_CHECK_RUN.md](WALK_CHECK_RUN.md) | Checking a task one step at a time while it runs: the loop, its rules, the safe-stop property and its status |
 | [PUBLISHED_BENCHMARKS_SUMMARY.md](PUBLISHED_BENCHMARKS_SUMMARY.md) | Results on two published benchmarks against the model alone, and what they support for the paper |
 | [BENCHMARK_AUDIT.md](BENCHMARK_AUDIT.md) | Audit of published benchmarks for that plan: what each releases, its licence, and which cases skillc can decide |
 | [REVIEW_RESPONSE.md](REVIEW_RESPONSE.md) | What was built, measured and changed after review |

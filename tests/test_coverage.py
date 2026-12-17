@@ -67,10 +67,25 @@ def test_every_step_with_a_tool_is_achievable():
     assert v.label == "ACHIEVABLE" and v.admissible
 
 
-def test_coverage_reading_refuses_a_runtime_with_the_own_answer():
-    open_rt = Runtime.from_dict({"name": "open", "description": "", "tools": {"A": "does a"}})
-    with pytest.raises(ValueError, match="own_answer"):
-        cov.decide_coverage(REQUEST, open_rt, provider="anthropic")
+def test_an_open_runtime_lets_the_reply_perform_a_reporting_step(monkeypatch):
+    open_rt = Runtime.from_dict({"name": "open", "description": "",
+                                 "tools": {"DataTool": "for collecting scientific data"}})
+    system, user = cov.coverage_messages("Collect the data. Tell me what you found.", open_rt)
+    assert system == cov.COVERAGE_OPEN_SYSTEM and "- reply:" in user
+    assert cov.coverage_messages("x", RT)[0] == cov.COVERAGE_SYSTEM
+    request = "Collect the data. Tell me what you found."
+    steps = cov.parse_coverage(reply(("Collect the data", "DataTool", "collecting scientific data"),
+                                     ("Tell me what you found", "reply", "the agent's own answer")),
+                               request, open_rt)
+    assert [s.tool for s in steps] == ["DataTool", "reply"]
+    with pytest.raises(cov.CoverageError, match="not a listed tool"):
+        cov.parse_coverage(reply(("Tell me what you found", "reply", "answer")), request, RT)
+
+
+def test_the_frozen_closed_prompt_is_unchanged():
+    import hashlib
+    digest = hashlib.sha256((cov.COVERAGE_SYSTEM + cov.RETRY).encode()).hexdigest()
+    assert digest.startswith("4f7669d6")
 
 
 def test_one_correction_round_then_a_verdict(monkeypatch):
