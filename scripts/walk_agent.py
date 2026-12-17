@@ -57,10 +57,14 @@ def system_prompt(arm: str) -> str:
     return text + (CHECKED_NOTE if arm == "checked" else "")
 
 
-def render(request: str, tools: dict, turns: list, role: str = "") -> str:
+def render(request: str, tools: dict, turns: list, role: str = "",
+           docs: dict | None = None) -> str:
+    """The whole run so far as one text.  `docs[name]` is a tool's own description
+    and argument schema, shown after its name when the environment provides one."""
     lines = [f"Role: {role}\n"] if role else []
     lines.append("Tools:")
-    lines += [f"- {name} ({kind})" for name, kind in tools.items()]
+    lines += [f"- {name} ({kind})" + (f": {docs[name]}" if docs and docs.get(name) else "")
+              for name, kind in tools.items()]
     lines.append(f"\nRequest:\n{request.strip()}\n")
     for i, turn in enumerate(turns, 1):
         lines.append(f"Your reply {i}: {json.dumps(turn['move'], ensure_ascii=False)}")
@@ -74,22 +78,32 @@ def render(request: str, tools: dict, turns: list, role: str = "") -> str:
 
 
 def model_agent(request: str, tools: dict, arm: str, *, model: str, provider: str,
-                role: str = "", usage_log: list | None = None):
+                role: str = "", usage_log: list | None = None, docs: dict | None = None):
     """An agent function for `skillc.walk.run`, backed by a model."""
     system = system_prompt(arm)
 
     def agent(turns: list) -> dict:
-        with metered() as usage:
-            reply = providers.complete(providers.resolve_provider(provider), system,
-                                       render(request, tools, turns, role), model, 600)
-        if usage_log is not None:
-            usage_log.extend(usage)
-        try:
-            move = extract_json_object(reply)
-        except ValueError:
+        prompt = render(request, tools, turns, role, docs)
+        move, reply = None, ""
+        for attempt in range(2):          # one reminder if the reply is not the asked JSON
+            with metered() as usage:
+                reply = providers.complete(providers.resolve_provider(provider), system,
+                                           prompt, model, 600)
+            if usage_log is not None:
+                usage_log.extend(usage)
+            try:
+                parsed = extract_json_object(reply)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, dict) and ("final" in parsed
+                                             or isinstance(parsed.get("tool"), str)):
+                move = parsed
+                break
+            if attempt == 0:
+                prompt += ("\n\nYour last reply was not one JSON object of the asked form. "
+                           "Reply again with exactly one JSON object and nothing else.")
+        if move is None:
             return {"final": reply.strip()[:500], "outcome": "cannot_complete", "unparsed": True}
-        if "final" not in move and not isinstance(move.get("tool"), str):
-            return {"final": json.dumps(move)[:500], "outcome": "cannot_complete", "unparsed": True}
         if arm == "bare":
             move = {k: v for k, v in move.items() if k not in ("needs", "then", "relies_on")}
         return move
@@ -120,7 +134,8 @@ def read_request(request: str, tools: dict, *, model: str, provider: str,
 
 
 def run_arm(request: str, tools: dict, env, arm: str, *, model: str, provider: str,
-            role: str = "", max_turns: int = 20, descriptions: dict | None = None) -> dict:
+            role: str = "", max_turns: int = 20, descriptions: dict | None = None,
+            docs: dict | None = None) -> dict:
     """One run of one arm; returns the trace, the walker's audit and the tokens.
 
     The checked arm first reads what the request requires (stage 0).  A required
@@ -143,7 +158,7 @@ def run_arm(request: str, tools: dict, env, arm: str, *, model: str, provider: s
                     "refusals": 1, "turns": [], "audit": [], "stage0": stage0,
                     "tokens": token_totals(usage)}
     agent = model_agent(request, tools, arm, model=model, provider=provider, role=role,
-                        usage_log=usage)
+                        usage_log=usage, docs=docs)
     trace, walker = run(agent, env, tools, checked=(arm == "checked"), required=required,
                         max_turns=max_turns)
     return {"arm": arm, "outcome": trace.outcome, "answer": trace.answer,

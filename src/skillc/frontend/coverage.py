@@ -30,10 +30,10 @@ from __future__ import annotations
 
 import json
 import re
-import threading
 from dataclasses import dataclass
 
 from ..checker import check
+from ..walk import _CHECK_LOCK   # one lock for every solver call made from threads
 from . import providers
 from .contracts import abstain_ungrounded
 from .providers import extract_json_object, metered
@@ -98,9 +98,6 @@ RETRY = ("Your reply was rejected: {error}\nFix exactly that and reply again wit
          "JSON object.")
 
 
-# The solver is not safe to call from several threads at once; callers that read
-# many requests in parallel (benchmark runners) share this lock for the check.
-_CHECK_LOCK = threading.Lock()
 
 
 class CoverageError(ValueError):
