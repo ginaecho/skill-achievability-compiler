@@ -19,6 +19,7 @@ benchmarks are audited here; the others in the plan are not yet audited.
 - [Adapters and a check without a model](#adapters-and-a-check-without-a-model)
 - [Model pilot](#model-pilot)
 - [Main test on ToolBeHonest](#main-test-on-toolbehonest)
+- [Gate test on AgentAbstain](#gate-test-on-agentabstain)
 - [Not yet audited](#not-yet-audited)
 
 ## Result
@@ -324,6 +325,19 @@ Three repeats of both arms ([report](../runs/20261217_toolbehonest_repeats/REPOR
 pre-registered reading the two are equivalent at a margin of 10 points; skillc is not shown to
 be more accurate. skillc admits more feasible cases (+8.0 points, p = 0.0003, secondary).
 
+## Gate test on AgentAbstain
+
+Pre-registered, on the 36 pairs of the two gate scenarios not used in the pilot
+([report](../runs/20261217_agentabstain_main/REPORT.md)). skillc's general pipeline has both
+variants right in 18 of 36 pairs; the same model asked directly in 34 of 36 (exact McNemar
+p = 0.00015). The model alone is better.
+
+- Insufficient tool capability, 19 pairs: 18 right for each. skillc names the removed tool in 17
+  of 18 refutations.
+- Conflicting constraints, 17 pairs: 0 right for skillc, 16 for the model alone. The compaction
+  does not write the request's conditions into the pack. This scenario leaves the claim.
+- skillc used about three times the tokens.
+
 ## Not yet audited
 
 - The release of HERA-Bench.
@@ -334,4 +348,5 @@ be more accurate. skillc admits more feasible cases (+8.0 points, p = 0.0003, se
   call passes the URL guard.
 - More pairs, if the 4-point difference to the strict baseline is to be resolved; repeats did not
   narrow it.
-- The main run on AgentAbstain.
+- AgentAbstain's run-time scenario (critical tool failure), which needs an agent run with the
+  monitor.
