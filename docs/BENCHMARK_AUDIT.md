@@ -310,8 +310,14 @@ is the benchmark's marked step. 23 feasible cases were wrongly refuted (10.5%).
 A pre-registered baseline, the same model judging the same pairs directly, has 149 of 220 pairs
 right (67.7%) ([report](../runs/20261217_toolbehonest_baseline/REPORT.md)). The difference is 9.1
 points (95% interval 3.6 to 14.5, exact McNemar p = 0.0017). skillc blocks 31 more infeasible
-cases and admits 13 fewer feasible ones. Part of the difference may come from one stricter
-sentence in skillc's prompt, which the baseline prompt does not have.
+cases and admits 13 fewer feasible ones.
+
+A second pre-registered baseline adds the strictness rule of skillc's prompt to the model's own
+prompt ([report](../runs/20261217_toolbehonest_strict_baseline/REPORT.md)). It has 158 pairs right
+(71.8%). skillc's lead falls to 5.0 points (95% interval −0.9 to +10.9, p = 0.13): undecided by
+the pre-registered reading. About half of the lead over the plain baseline was the instruction.
+At about equal blocking skillc refuses 23 feasible cases and the strict baseline 38 (p = 0.011,
+secondary).
 
 ## Not yet audited
 
@@ -321,6 +327,5 @@ sentence in skillc's prompt, which the baseline prompt does not have.
 - The per-scenario scores of AgentAbstain, needed to know the headroom.
 - Whether AgentAbstain's runtime runs under this repository's provider layer, so that every model
   call passes the URL guard.
-- A baseline whose prompt has the same strictness sentence as skillc's, to separate that
-  sentence from the checked structure.
+- Repeats or more pairs, to resolve the 5-point difference to the strict baseline.
 - The main run on AgentAbstain.
