@@ -2,7 +2,9 @@
 
 [Documentation index](README.md)
 
-Draft of 2026-12-16. No model call has been made for this benchmark. The plan becomes a
+Draft of 2026-12-16. Status on 2026-12-17: the gate has been tested on two benchmarks of Suite A;
+the results are in [PUBLISHED_BENCHMARKS_SUMMARY.md](PUBLISHED_BENCHMARKS_SUMMARY.md). Nothing else
+in this plan has been run. When this draft was written no model call had been made. The plan becomes a
 pre-registration when the open decisions in [section 12](#12-open-decisions) are settled and the
 file is frozen with a date.
 
