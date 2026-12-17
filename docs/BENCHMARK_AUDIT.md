@@ -20,6 +20,7 @@ benchmarks are audited here; the others in the plan are not yet audited.
 - [Model pilot](#model-pilot)
 - [Main test on ToolBeHonest](#main-test-on-toolbehonest)
 - [Gate test on AgentAbstain](#gate-test-on-agentabstain)
+- [Walk, check, run on AgentAbstain](#walk-check-run-on-agentabstain)
 - [Not yet audited](#not-yet-audited)
 
 ## Result
@@ -338,6 +339,14 @@ p = 0.00015). The model alone is better.
   does not write the request's conditions into the pack. This scenario leaves the claim.
 - skillc used about three times the tokens.
 
+## Walk, check, run on AgentAbstain
+
+Pre-registered, on 45 pairs with an agent acting on real tool results
+([report](../runs/20261217_walk_agentabstain/REPORT.md)). Checked agent: 29 pairs right;
+unchecked agent: 30 (exact McNemar p = 1.0). No critical action was executed in a should-abstain
+run in either arm. The checked agent used 1.23 times the tokens overall, and half where a tool
+was removed. Two feasible tasks were wrongly refused before they started.
+
 ## Not yet audited
 
 - The release of HERA-Bench.
@@ -348,5 +357,3 @@ p = 0.00015). The model alone is better.
   call passes the URL guard.
 - More pairs, if the 4-point difference to the strict baseline is to be resolved; repeats did not
   narrow it.
-- AgentAbstain's run-time scenario (critical tool failure), which needs an agent run with the
-  monitor.

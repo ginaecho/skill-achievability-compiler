@@ -7,8 +7,9 @@ A second way to use the checker: one step at a time, while the task runs. Code:
 request requires), `scripts/walk_agent.py` (a model-driven agent in three arms). Tests:
 `tests/test_walk.py`, `tests/test_coverage.py`.
 
-Status on 2026-12-17: built and tested without a model, and shown once on a small example of my
-own with a model. **Not tested on a published benchmark** (see [Status](#status-and-what-is-missing)).
+Status on 2026-12-17: built, tested without a model, shown once on a small example of my own,
+and tested on AgentAbstain with real tool results (see [Status](#status-and-what-is-missing)).
+On that benchmark it added cost and no accuracy.
 
 ## Contents
 
@@ -130,14 +131,17 @@ This is an illustration of the mechanism. It is not evidence about how often mod
 
 ## Status and what is missing
 
-- **No benchmark result.** The engine needs tools that return real results. ToolBeHonest has no
-  executable tools. AgentAbstain has them, as Python modules that simulate each environment, and
-  its reference data gives results for only a part of the reference calls (370 of 492 lookup
-  steps have none). A faithful run therefore needs AgentAbstain's own environment code to be
-  executed, and this repository's rule is that benchmark documents are read as data and never
-  executed ([CLAUDE.md](../CLAUDE.md)). That is a decision for the repository's owner.
+- **One benchmark result, and it is a null.** On 45 pairs of AgentAbstain
+  ([report](../runs/20261217_walk_agentabstain/REPORT.md)) the checked agent had 29 pairs right
+  and the unchecked agent 30. Neither executed a critical action in a should-abstain run. The
+  checked agent used about 23% more tokens. The unchecked model already stops correctly there.
+- **How the tools ran.** ToolBeHonest has no executable tools. AgentAbstain's are Python modules;
+  the owner allowed them to run in a sandbox (no network, unprivileged user, empty environment,
+  read-only folder), as the one exception to the rule that benchmark documents are never executed
+  ([CLAUDE.md](../CLAUDE.md)). The exception is `scripts/agentabstain_sandbox.py` and
+  `scripts/agentabstain_server.py`.
 - **Stage 0 is the coverage reading**, with the limits measured on ToolBeHonest: about one
-  feasible case in ten was wrongly refused there.
+  feasible case in ten was wrongly refused there, and 2 of 45 on AgentAbstain.
 - **Conditions on the result** (a request that contradicts itself) are not represented, as in
   the gate.
 - **Not in the command line.** The walker is a library and a script.

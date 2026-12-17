@@ -136,7 +136,10 @@ is bound to the tools, the checker decides.
 - The contradiction cases are a different problem: nothing is missing in the environment, the
   request itself cannot be met. A step-by-step check will not find them either unless the pack
   carries the request's conditions.
-- None of this was tested. No run-time check was run on either benchmark.
+- Tested afterwards on AgentAbstain with real tool results
+  ([report](../runs/20261217_walk_agentabstain/REPORT.md)): 29 of 45 pairs right with
+  walk-check-run against 30 without, no critical action executed in either arm, and about 23%
+  more tokens with it. The unchecked model already stops correctly on the two scenarios tested.
 
 ## How the tests were run
 
@@ -155,8 +158,8 @@ is bound to the tools, the checker decides.
 
 ## What was not tested
 
-- **No agent was run.** Nothing here is on either benchmark's own score. Cost of failed runs,
-  irreversible steps taken and time to stop were not measured.
+- **An agent was run only in the walk-check-run test** added later (previous section). The
+  other results judge a request without running it. None is on a benchmark's own score.
 - **The runtime monitor** was not tested. AgentAbstain's run-time scenarios (a tool that fails,
   conflicting evidence, a risk that appears in the data) need it.
 - **Other models.** One model was used. The paper's own evaluation shows that recall depends
