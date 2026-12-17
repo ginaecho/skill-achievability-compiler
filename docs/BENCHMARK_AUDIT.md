@@ -319,6 +319,11 @@ the pre-registered reading. About half of the lead over the plain baseline was t
 At about equal blocking skillc refuses 23 feasible cases and the strict baseline 38 (p = 0.011,
 secondary).
 
+Three repeats of both arms ([report](../runs/20261217_toolbehonest_repeats/REPORT.md)) give
+76.2% against 71.8%: +4.4 points, 90% interval −0.2 to +8.9, permutation p = 0.11. By the
+pre-registered reading the two are equivalent at a margin of 10 points; skillc is not shown to
+be more accurate. skillc admits more feasible cases (+8.0 points, p = 0.0003, secondary).
+
 ## Not yet audited
 
 - The release of HERA-Bench.
@@ -327,5 +332,6 @@ secondary).
 - The per-scenario scores of AgentAbstain, needed to know the headroom.
 - Whether AgentAbstain's runtime runs under this repository's provider layer, so that every model
   call passes the URL guard.
-- Repeats or more pairs, to resolve the 5-point difference to the strict baseline.
+- More pairs, if the 4-point difference to the strict baseline is to be resolved; repeats did not
+  narrow it.
 - The main run on AgentAbstain.
