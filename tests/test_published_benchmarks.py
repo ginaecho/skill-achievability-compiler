@@ -290,3 +290,27 @@ def test_direct_baseline_without_a_parsed_answer_has_no_verdict(data, monkeypatc
     rec = pb.decide_direct(_case(pb.load_all(data), "iter/9/feasible"), model="m",
                            provider="anthropic")
     assert (rec["label"], rec["admitted"], len(calls)) == ("NO_VERDICT", False, 2)
+
+
+def test_mcnemar_exact_values():
+    assert pb.mcnemar_exact(0, 0) == 1.0
+    assert pb.mcnemar_exact(5, 5) == 1.0
+    assert pb.mcnemar_exact(0, 5) == pytest.approx(2 / 32)
+    assert pb.mcnemar_exact(1, 9) == pytest.approx(2 * 11 / 1024)
+
+
+def test_compare_arms_counts_discordant_pairs():
+    def arm(rows):
+        return [{"pair_id": f"p{i}", "variant": v, "admitted": adm}
+                for i, (f, inf) in enumerate(rows)
+                for v, adm in (("feasible", f), ("infeasible", inf))]
+    right, wrong = (True, False), (True, True)
+    a = arm([right, right, right, wrong])
+    b = arm([right, wrong, wrong, right])
+    out = pb.compare_arms(a, b, replicates=200)
+    both = out["both_right"]
+    assert out["pairs"] == 4
+    assert (both["a"], both["b"], both["only_a"], both["only_b"]) == (3, 2, 2, 1)
+    assert both["difference"] == pytest.approx(0.25)
+    assert both["ci95"][0] <= both["difference"] <= both["ci95"][1]
+    assert out["feasible_admitted"]["only_a"] == out["feasible_admitted"]["only_b"] == 0

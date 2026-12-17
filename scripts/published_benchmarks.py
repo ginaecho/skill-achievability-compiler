@@ -639,6 +639,71 @@ def score_pilot(records: list[dict]) -> dict:
 
 
 # --------------------------------------------------------------------------
+# Comparing two arms on the same pairs (no model)
+# --------------------------------------------------------------------------
+
+def load_records(folder: Path) -> list[dict]:
+    return [json.loads(p.read_text(encoding="utf-8"))
+            for p in sorted((Path(folder) / "records").glob("*.json"))]
+
+
+def mcnemar_exact(only_a: int, only_b: int) -> float:
+    """Two-sided exact McNemar p-value for the two discordant counts."""
+    from math import comb
+    n = only_a + only_b
+    if n == 0:
+        return 1.0
+    tail = sum(comb(n, k) for k in range(0, min(only_a, only_b) + 1)) / 2 ** n
+    return min(1.0, 2 * tail)
+
+
+def _pair_table(records: list[dict]) -> dict:
+    table: dict = defaultdict(dict)
+    for r in records:
+        table[r["pair_id"]][r["variant"]] = bool(r["admitted"])
+    return table
+
+
+def compare_arms(a: list[dict], b: list[dict], *, replicates: int = 20000,
+                 seed: int = 20261217) -> dict:
+    """Arm A against arm B on the pairs both decided, with the pair as the unit.
+
+    For each measure: the two counts, the discordant pairs, the exact McNemar
+    p-value, and percentile bootstrap intervals (95% and 90%) of the difference
+    in share, A minus B, resampling pairs.
+    """
+    import random
+    ta, tb = _pair_table(a), _pair_table(b)
+    pairs = sorted(p for p in ta if p in tb and len(ta[p]) == 2 and len(tb[p]) == 2)
+    measures = {
+        "both_right": lambda t: t["feasible"] and not t["infeasible"],
+        "feasible_admitted": lambda t: t["feasible"],
+        "infeasible_blocked": lambda t: not t["infeasible"],
+    }
+    rng = random.Random(seed)
+    draws = [[rng.randrange(len(pairs)) for _ in pairs] for _ in range(replicates)] if pairs else []
+    out: dict = {"pairs": len(pairs)}
+    for name, right in measures.items():
+        xa = [int(right(ta[p])) for p in pairs]
+        xb = [int(right(tb[p])) for p in pairs]
+        only_a = sum(1 for i, j in zip(xa, xb) if i and not j)
+        only_b = sum(1 for i, j in zip(xa, xb) if j and not i)
+        diffs = sorted(sum(xa[i] - xb[i] for i in d) / len(pairs) for d in draws)
+
+        def q(share: float, diffs=diffs) -> float:
+            return diffs[min(len(diffs) - 1, max(0, int(share * len(diffs))))] if diffs else 0.0
+
+        out[name] = {
+            "a": sum(xa), "b": sum(xb), "both": sum(1 for i, j in zip(xa, xb) if i and j),
+            "only_a": only_a, "only_b": only_b,
+            "difference": (sum(xa) - sum(xb)) / len(pairs) if pairs else 0.0,
+            "ci95": [q(0.025), q(0.975)], "ci90": [q(0.05), q(0.95)],
+            "mcnemar_p": mcnemar_exact(only_a, only_b),
+        }
+    return out
+
+
+# --------------------------------------------------------------------------
 # Fetch (outside tests only: tests refuse every outside connection)
 # --------------------------------------------------------------------------
 
@@ -707,6 +772,10 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("export", help="write the model arm's inputs per case")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--claimed-only", action="store_true")
+    p = sub.add_parser("compare", help="two arms on the same pairs: McNemar and bootstrap")
+    p.add_argument("a", type=Path, help="run folder of arm A")
+    p.add_argument("b", type=Path, help="run folder of arm B")
+    p.add_argument("--out", type=Path)
     p = sub.add_parser("pilot", help="model arm on a hash-fixed sample (calls a model)")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--per-benchmark", type=int, default=30, help="pairs per benchmark")
@@ -720,6 +789,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "fetch":
         fetch(args.data)
         print(f"fetched into {args.data}")
+        return 0
+    if args.cmd == "compare":
+        result = compare_arms(load_records(args.a), load_records(args.b))
+        print(json.dumps(result, indent=1))
+        if args.out:
+            args.out.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
         return 0
     cases = load_all(args.data)
     if args.cmd == "cases":

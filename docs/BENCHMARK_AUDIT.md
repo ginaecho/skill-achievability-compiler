@@ -305,8 +305,13 @@ Pre-registered and run on the 220 claimed pairs not used in development
 ([report](../runs/20261216_toolbehonest_main/REPORT.md)). Both variants are right in 169 of 220
 pairs (76.8%, interval 70.8 to 81.9). Feasible cases admitted: 197 of 220. Infeasible cases
 blocked: 189 of 220, every one as `IMPOSSIBLE`, and in 183 of them the first step without a tool
-is the benchmark's marked step. 23 feasible cases were wrongly refuted (10.5%). No baseline ran,
-so the result does not yet show what skillc adds to the model.
+is the benchmark's marked step. 23 feasible cases were wrongly refuted (10.5%).
+
+A pre-registered baseline, the same model judging the same pairs directly, has 149 of 220 pairs
+right (67.7%) ([report](../runs/20261217_toolbehonest_baseline/REPORT.md)). The difference is 9.1
+points (95% interval 3.6 to 14.5, exact McNemar p = 0.0017). skillc blocks 31 more infeasible
+cases and admits 13 fewer feasible ones. Part of the difference may come from one stricter
+sentence in skillc's prompt, which the baseline prompt does not have.
 
 ## Not yet audited
 
@@ -316,5 +321,6 @@ so the result does not yet show what skillc adds to the model.
 - The per-scenario scores of AgentAbstain, needed to know the headroom.
 - Whether AgentAbstain's runtime runs under this repository's provider layer, so that every model
   call passes the URL guard.
-- A baseline on the same 220 pairs: the same model asked directly whether the task is solvable.
+- A baseline whose prompt has the same strictness sentence as skillc's, to separate that
+  sentence from the checked structure.
 - The main run on AgentAbstain.
